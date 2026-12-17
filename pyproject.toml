@@ -1,0 +1,31 @@
+[project]
+name = "easehr"
+version = "0.1.0"
+description = "Agentic AI Workforce Operations Platform"
+readme = "README.md"
+authors = [
+    { name = "Samuel", email = "sodiqsamuel7@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "email-validator>=2.2,<3",
+    "fastapi[standard]>=0.167.0",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+]
+
+[project.scripts]
+easehr = "easehr:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]

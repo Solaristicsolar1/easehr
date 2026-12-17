@@ -1,0 +1,103 @@
+from functools import lru_cache
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env", ".env.runtime"),
+        env_file_encoding="utf-8",
+        env_prefix="EASEHR_",
+        case_sensitive=False,
+        extra="ignore",
+        frozen=True,
+        hide_input_in_errors=True,
+    )
+
+    # Application configuration
+    app_name: str = "EaseHR"
+    app_version: str = "0.1.0"
+
+    environment: Literal[
+        "development",
+        "testing",
+        "staging",
+        "production",
+    ] = "development"
+
+    debug: bool = False
+
+    # PostgreSQL runtime configuration
+    db_host: str = Field(default="127.0.0.1", min_length=1)
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_name: str = Field(default="easehr", min_length=1)
+
+    db_user: str = Field(
+        default="easehr_runtime",
+        pattern="^easehr_runtime$",
+    )
+
+    db_password: SecretStr = Field(
+        validation_alias="EASEHR_DB_PASSWORD",
+        min_length=1,
+        repr=False,
+        exclude=True,
+    )
+
+    # Database connection pool
+    db_pool_size: int = Field(default=5, gt=0)
+    db_max_overflow: int = Field(default=5, ge=0)
+    db_pool_timeout: int = Field(default=30, gt=0)
+
+    @property
+    def database_url(self) -> URL:
+        """Build the asynchronous PostgreSQL connection URL."""
+
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
+
+    @model_validator(mode="after")
+    def validate_environment(self) -> Self:
+        """Validate environment-specific settings."""
+
+        if self.environment == "production" and self.debug:
+            raise ValueError("Debug mode must be disabled in production.")
+
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings."""
+
+    return Settings()
+
+
+class MigrationSettings(Settings):
+    """Database configuration exclusively for Alembic."""
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", ".env.migrator"),
+    )
+
+    db_user: str = Field(
+        default="easehr_migrator",
+        validation_alias="EASEHR_MIGRATOR_USER",
+        pattern="^easehr_migrator$",
+    )
+
+    db_password: SecretStr = Field(
+        validation_alias="EASEHR_MIGRATOR_PASSWORD",
+        min_length=1,
+        repr=False,
+        exclude=True,
+    )

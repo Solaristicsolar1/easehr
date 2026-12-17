@@ -1,0 +1,29 @@
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: easehr-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: easehr
+      POSTGRES_USER: easehr_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - easehr_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U easehr_app -d easehr
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  easehr_postgres_data:
