@@ -1,12 +1,15 @@
 import smtplib
 from datetime import UTC, datetime
+from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from anyio import CapacityLimiter, to_thread
+from email_validator import EmailNotValidError, validate_email
 
 from easehr.integrations.email.config import LocalEmailSettings
+from easehr.integrations.email.templates import verification_html, verification_text
 from easehr.modules.authentication.email_verification import VerificationMail
 
 _LIMIT = CapacityLimiter(2)
@@ -16,7 +19,12 @@ def build_verification_message(
     settings: LocalEmailSettings,
     mail: VerificationMail,
 ) -> EmailMessage:
-    """Build a plain-text local verification email without logging its token."""
+    """Build a multipart local verification email without logging its token."""
+
+    try:
+        address = validate_email(mail.recipient, check_deliverability=False)
+    except EmailNotValidError:
+        raise ValueError("Expected a single verification recipient") from None
 
     query = urlencode({"token": mail.token.get_secret_value()})
     verification_url = urlunsplit(
@@ -26,17 +34,12 @@ def build_verification_message(
     message = EmailMessage()
     message["Subject"] = "Verify your EaseHR email"
     message["From"] = str(settings.mail_from)
-    message["To"] = mail.recipient
+    message["To"] = Address(username=address.local_part, domain=address.domain)
     message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)
     message["Message-ID"] = make_msgid("easehr", "example.com")
 
-    message.set_content(
-        "Hello,\n\n"
-        "Use the link below to verify your EaseHR email address:\n\n"
-        f"{verification_url}\n\n"
-        "This verification link expires in 30 minutes.\n\n"
-        "If you did not request this email, you can ignore it.\n"
-    )
+    message.set_content(verification_text(verification_url))
+    message.add_alternative(verification_html(verification_url), subtype="html")
 
     return message
 

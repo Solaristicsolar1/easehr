@@ -1,6 +1,8 @@
 import asyncio
 import os
 import secrets
+from email import policy
+from email.parser import BytesParser
 from uuid import uuid4
 
 import httpx
@@ -8,7 +10,10 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from easehr.integrations.email.config import LocalEmailSettings
-from easehr.integrations.email.smtp import LocalSmtpTransport
+from easehr.integrations.email.smtp import (
+    LocalSmtpTransport,
+    build_verification_message,
+)
 from easehr.modules.authentication.email_verification import VerificationMail
 
 
@@ -71,7 +76,7 @@ def test_smtp_transport(clean_env, monkeypatch):
         FakeSMTP,
     )
 
-    raw = secrets.token_hex(32)
+    raw = "a" * 64  # Synthetic fixture for readable MIME assertion failures.
     recipient = f"{uuid4().hex}@example.com"
 
     asyncio.run(
@@ -92,9 +97,44 @@ def test_smtp_transport(clean_env, monkeypatch):
     assert message["Subject"] == "Verify your EaseHR email"
     assert message["Message-ID"]
 
-    token_present = raw in message.get_content()
+    parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
+    assert parsed.get_content_type() == "multipart/alternative"
+    plain, html = parsed.iter_parts()
+    assert plain.get_content_type() == "text/plain"
+    assert html.get_content_type() == "text/html"
+    link = f"{LocalEmailSettings().verification_url}?token={raw}"
+    assert link in plain.get_content().splitlines()
+    assert f'href="{link}"' in html.get_content()
+    for part in (plain, html):
+        assert "30 minutes" in part.get_content()
+    assert all(raw not in str(value) for value in parsed.values())
 
-    assert token_present
+
+@pytest.mark.parametrize(
+    "recipient",
+    [
+        "a@example.com,b@example.com",
+        "a@example.com\r\nBcc: b@example.com",
+        "a,b@example.com",
+    ],
+)
+def test_verification_rejects_invalid_recipient(clean_env, recipient):
+    with pytest.raises(ValueError, match="single verification recipient"):
+        build_verification_message(
+            LocalEmailSettings(),
+            VerificationMail(recipient, SecretStr(secrets.token_hex(32))),
+        )
+
+
+def test_verification_escapes_link(clean_env):
+    settings = LocalEmailSettings(verification_url="http://127.0.0.1/a&b")
+    message = build_verification_message(
+        settings,
+        VerificationMail("a@example.com", SecretStr("a&b")),
+    )
+    plain, html = message.iter_parts()
+    assert "/a&b?token=a%26b" in plain.get_content()
+    assert '/a&amp;b?token=a%26b"' in html.get_content()
 
 
 def test_mailpit_delivery(clean_env, monkeypatch):
@@ -127,16 +167,14 @@ def test_mailpit_delivery(clean_env, monkeypatch):
         captured = next(
             message
             for message in response.json()["messages"]
-            if any(
-                address["Address"] == recipient
-                for address in message["To"]
-            )
+            if any(address["Address"] == recipient for address in message["To"])
         )
 
         response = client.get(f"/api/v1/message/{captured['ID']}")
         response.raise_for_status()
 
-        token_present = raw in response.json()["Text"]
+        body = response.json()
+        token_present = raw in body["Text"] and raw in body["HTML"]
 
     assert captured["Subject"] == "Verify your EaseHR email"
     assert token_present

@@ -20,11 +20,13 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - Argon2id password credentials and email-verification token lifecycle code are
   present.
 - The dedicated mailer configuration, database grant migration and delivery
-  abstraction are present, but their full local verification remains required.
+  abstraction are covered by the isolated integration suite.
 - Mailpit infrastructure is configured and its SMTP and HTTP interfaces have
   been checked locally.
-- SMTP message creation, professional email templates, reliable background
-  retries, public authentication APIs and MFA remain future work.
+- Local SMTP delivery sends a single recipient a multipart verification
+  message. The plain-text and HTML versions share one single-use link.
+- Production delivery, background retries, public authentication APIs and
+  MFA remain future work.
 
 ## Local email testing
 
@@ -42,3 +44,10 @@ open `http://127.0.0.1:8025` to inspect captured messages.
 
 The Compose service binds both ports to localhost. No production SMTP
 credentials are required or configured for this local service.
+
+Treat captured email as sensitive. Anyone with inbox access can read live
+verification links. Use synthetic accounts and keep Mailpit on loopback.
+
+Run `bash scripts/db_roles.sh test` with Docker Compose and uv installed
+to exercise delivery and migrations against disposable services. The suite
+uses ports 55432 (PostgreSQL), 11025 (SMTP) and 18025 (Mailpit HTTP).
