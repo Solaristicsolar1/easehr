@@ -25,7 +25,7 @@ review the affected version, update the lockfile and repeat the tests.
 An unavailable advisory service means the scan is incomplete.
 
 Run the Python checks locally from the project folder with Python 3.12,
-uv 0.13.9 and Docker Compose available.
+uv 0.13.9 and Docker Compose available. The WebAuthn tests also need Chrome or Chromium. Run `uv run playwright install chromium` if neither is installed.
 
 ```sh
 uv sync --locked

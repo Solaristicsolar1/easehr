@@ -44,7 +44,7 @@ isolated services for every check.
 
 | Risk | What could go wrong? | Current protection | Open check before release |
 | --- | --- | --- | --- |
-| R1 · Impersonation | A stolen password lets someone act as Ada. | Argon2id protects stored passwords. The [MFA service](../EASEHR_ENGINEERING_PROGRESS_06.md) checks a second factor locally. | Require a second factor. Test that password-only and unfinished recovery sessions cannot open HR records. |
+| R1 · Impersonation | A stolen password lets someone act as Ada. | Argon2id protects stored passwords. The [MFA service](../EASEHR_ENGINEERING_PROGRESS_06.md) checks a second factor locally. | Apply the [passkey policy](../EASEHR_ENGINEERING_PROGRESS_07.md) at session issuance. Test that password-only and unfinished recovery sessions cannot open HR records. |
 | R2 · Unwanted changes | A delayed job sends an old link after an email change. | Address changes invalidate tickets. Only one proof per user is active. | Change the address while a job waits. Cancel stale work and verify the old link fails. |
 | R3 · Missing evidence | Nobody can explain who granted a payroll role. | No complete audit history yet. | Record actor, company, action, record ID, time and result. Check that ordinary users cannot edit the history. |
 | R4 · Private data exposure | A link appears in a browser history, support log or monitoring report. | Local destination checks and hidden SQL parameters reduce exposure. | Trace a fake ticket through the full confirmation flow. Check browser history, redirects, proxy logs, errors and analytics for copies. |

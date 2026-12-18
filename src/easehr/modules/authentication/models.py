@@ -149,3 +149,41 @@ class MfaEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.statement_timestamp()
     )
+
+
+class Passkey(Base):
+    """Public verification material. The private key stays with the authenticator."""
+
+    __tablename__ = "passkeys"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    credential_id: Mapped[bytes] = mapped_column(unique=True)
+    public_key: Mapped[bytes] = mapped_column(unique=True)
+    counter: Mapped[int] = mapped_column(BigInteger)
+    backup_eligible: Mapped[bool]
+    name: Mapped[str] = mapped_column(String(48))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.statement_timestamp()
+    )
+
+
+class PasskeyChallenge(Base):
+    """Only the latest short-lived operation for an account may finish."""
+
+    __tablename__ = "passkey_challenges"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    ticket_hash: Mapped[bytes] = mapped_column(unique=True)
+    challenge: Mapped[bytes]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    action: Mapped[str] = mapped_column(String(16))
+    stage: Mapped[str] = mapped_column(String(16))
+    target: Mapped[UUID | None]
+    name: Mapped[str] = mapped_column(String(48))
+    credential_id: Mapped[bytes | None]
+    public_key: Mapped[bytes | None]
+    counter: Mapped[int | None] = mapped_column(BigInteger)
+    backup_eligible: Mapped[bool | None]

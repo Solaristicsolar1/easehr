@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Passkeys · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.45 system-ui,sans-serif}
+main{max-width:580px;margin:4vh auto;padding:clamp(20px,5vw,40px);border-radius:18px;background:white;box-shadow:0 8px 40px #18364610}
+header{display:flex;align-items:center;justify-content:space-between;color:#00675b}strong{font-size:22px}small{font-size:13px}
+h1{font-size:28px;margin:24px 0 0}p{margin:8px 0 18px;color:#39535b}
+label{display:block;margin:14px 0;font-size:14px;font-weight:600}
+input,select,button{display:block;width:100%;border:1px solid #abbfbd;border-radius:8px;font:inherit;padding:11px;margin-top:5px;background:white;color:inherit}
+button{background:#00675b;color:white;font-weight:650;cursor:pointer;border:0}button:disabled{opacity:.65}
+aside{background:#fff4d9;padding:12px;border-radius:8px;font-size:14px;margin:10px 0}
+[hidden]{display:none}li{padding:8px 0;overflow-wrap:anywhere}#status{font-weight:600;margin-top:14px}
+</style>
+<main>
+<header><strong>EaseHR</strong><small>Local test accounts only</small></header>
+<h1>Manage passkeys</h1>
+<p>Use a phone, computer or FIDO2 security key. Your PIN or biometric stays on your device.</p>
+<form>
+<label>Test user ID<input id="uid" required autocomplete="username"></label>
+<label>Password<input id="password" type="password" required autocomplete="current-password"></label>
+<label>Action<select id="action"><option value="add">Add a passkey</option><option value="verify">Verify and list keys</option><option value="rename">Rename a key</option><option value="revoke">Remove a key</option></select></label>
+<label id="targetLabel" hidden>Key ID from your verified list<input id="target"></label>
+<label id="nameLabel">Key name<input id="label" maxlength="48" placeholder="My USB key"></label>
+<label id="codeLabel">Authenticator code for your first key only<input type="password" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+<aside id="warning">Adding your first key turns off code-based access and recovery. Add a second independent key right away. Losing every key locks you out.</aside>
+<button id="go">Continue</button>
+</form>
+<div id="status" role="status"></div>
+<button type="button" hidden id="next">Continue on device</button>
+<ul id="devices"></ul>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const form=document.querySelector('form');
+let pending=null;
+function fields(){
+ const a=el('action').value;
+ el('targetLabel').hidden=!['rename','revoke'].includes(a);
+ el('nameLabel').hidden=!['rename','add'].includes(a);
+ el('codeLabel').hidden=el('warning').hidden=a!=='add';
+ el('target').required=!el('targetLabel').hidden;
+ el('label').required=!el('nameLabel').hidden;
+}
+el('action').onchange=fields;
+fields();
+function reset(text){
+ pending=null; form.hidden=false; el('next').hidden=true; el('status').textContent=text;
+}
+async function post(path,payload){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),credentials:'omit',redirect:'error'});
+ if(!response.ok) throw new Error();
+ const result=await response.json();
+ if(result.ticket){
+   pending=result;
+   el('status').textContent={create:'Create a passkey on the new device.',prove:'Confirm the new key by using it once.',authorize:'Use an existing key to approve this action. To remove a key, use a different one.'}[result.stage];
+   el('next').hidden=false;
+ }else{
+   reset('Success. No login session was created.');
+   el('devices').replaceChildren();
+   for(const key of result.devices){
+     const li=document.createElement('li');
+     li.textContent=key.name+' · '+(key.backupEligible?'Can sync':'Single device')+' · '+key.id;
+     el('devices').append(li);
+   }
+ }
+}
+form.onsubmit=async event=>{
+ event.preventDefault();
+ const data={uid:el('uid').value,password:el('password').value,action:el('action').value,
+   code:el('code').value,name:el('label').value,target:el('targetLabel').hidden?null:el('target').value};
+ el('password').value=el('code').value='';
+ form.hidden=true; el('devices').replaceChildren(); el('status').textContent='Checking your request…';
+ try{await post('/start',data)}catch{reset('Unable to start. Check your details or wait five minutes.')}
+};
+el('next').onclick=async()=>{
+ el('next').hidden=true;
+ const {ticket,stage,options}=pending;
+ pending=null;
+ try{
+   const api=PublicKeyCredential;
+   const credential=stage==='create'?
+     await navigator.credentials.create({publicKey:api.parseCreationOptionsFromJSON(options)}):
+     await navigator.credentials.get({publicKey:api.parseRequestOptionsFromJSON(options)});
+   await post('/finish',{ticket,credential:credential.toJSON()});
+ }catch{reset('Unable to verify. Use a current browser and start again.')}
+};
+</script>
+</html>

@@ -1,5 +1,8 @@
 # Phase 5.4 — Authenticator setup and recovery
 
+**Already added a passkey?** Use the [passkey guide](EASEHR_ENGINEERING_PROGRESS_07.md).
+The TOTP instructions below apply only before the first passkey is registered.
+
 Think of a locker that needs two things to open. You remember a password
 and your phone shows a changing number. Knowing just the password is not
 enough to pass the new verification check.

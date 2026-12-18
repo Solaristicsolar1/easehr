@@ -67,6 +67,9 @@ class LocalSmtpTransport:
             "replacement_started": "Authenticator replacement started.",
             "recovery_started": "A recovery code was used to start device replacement.",
             "activated": "A new authenticator was activated.",
+            "passkey_added": "A passkey was added.",
+            "passkey_revoked": "A passkey was revoked.",
+            "passkey_renamed": "A passkey was renamed.",
         }[event]
         address = validate_email(recipient, check_deliverability=False)
         message = EmailMessage()

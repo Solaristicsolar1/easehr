@@ -13,11 +13,9 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from easehr.core.config import MfaSettings
-from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
 from easehr.modules.authentication.mfa import MfaService
-from easehr.modules.authentication.passwords import hash_password
 
 pytestmark = pytest.mark.anyio
 
@@ -25,48 +23,6 @@ pytestmark = pytest.mark.anyio
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
-
-
-@pytest.fixture
-async def mfa(account, monkeypatch):
-    uid, owner, _, _ = account
-    monkeypatch.setenv("EASEHR_MFA_PASSWORD", os.environ["EASEHR_TEST_MFA_PASSWORD"])
-    monkeypatch.setenv("EASEHR_MFA_KEY", secrets.token_hex(32))
-    settings = MfaSettings()
-    engine = create_database_engine(settings.database_url)
-    password = SecretStr(secrets.token_urlsafe(24))
-    hashed = await hash_password(password)
-    events = []
-
-    async def notify(address, event):
-        assert address == f"{uid}@example.com"
-        events.append(event)
-
-    try:
-        async with owner.begin() as db:
-            await db.execute(
-                text("UPDATE users SET email_verified_at=now() WHERE id=:uid"),
-                {"uid": uid},
-            )
-            await db.execute(
-                text(
-                    "INSERT INTO password_credentials(user_id,password_hash) VALUES (:uid,:pw)"
-                ),
-                {"uid": uid, "pw": hashed.get_secret_value()},
-            )
-        yield (
-            MfaService(create_session_factory(engine), settings.mfa_key, notify),
-            uid,
-            password,
-            events,
-        )
-    finally:
-        async with owner.begin() as db:
-            await db.execute(
-                text("DELETE FROM password_credentials WHERE user_id=:uid"),
-                {"uid": uid},
-            )
-        await engine.dispose()
 
 
 def authenticator(pending):

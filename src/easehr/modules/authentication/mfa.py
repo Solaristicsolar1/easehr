@@ -12,10 +12,10 @@ from uuid import UUID, uuid4
 import pyotp
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
-from sqlalchemy import insert, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from easehr.modules.authentication.models import MfaEvent, MfaFactor
+from easehr.modules.authentication.models import MfaEvent, MfaFactor, Passkey
 from easehr.modules.authentication.passwords import verify_password
 
 logger = logging.getLogger(__name__)
@@ -140,7 +140,12 @@ class MfaService:
             if account is None:
                 logger.info("mfa.unavailable_or_limited")
                 return None
-            if await verify_password(password, SecretStr(account.credential)):
+            strong = await db.scalar(
+                select(Passkey.id).where(Passkey.user_id == uid).limit(1)
+            )
+            if strong is None and await verify_password(
+                password, SecretStr(account.credential)
+            ):
                 row = await db.get(MfaFactor, uid)
                 if row is None and action == "begin" and account.eligible:
                     row = MfaFactor(user_id=uid, recovery_hashes=[])

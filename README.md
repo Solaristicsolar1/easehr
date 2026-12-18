@@ -5,6 +5,9 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
+  explains local WebAuthn setup, testing, backup keys and recovery limits.
+
 - [Authenticator setup and recovery](docs/EASEHR_ENGINEERING_PROGRESS_06.md)
   covers Phase 5.4. Create the MFA role before applying migration 0008.
 
@@ -47,7 +50,9 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - A PostgreSQL outbox supports retries and crash recovery for queued requests.
 - Email verification routes share PostgreSQL rate limits and require an explicit confirmation.
 - Local MFA supports authenticator setup, password-plus-code checks and
-  device replacement. Public login and session enforcement are pending.
+  device replacement. A separate local WebAuthn app supports up to ten
+  credentials and blocks code-based fallback after the first key is added.
+  Public login and session enforcement are pending.
 - Production delivery and registration remain future work.
 
 ## Local email testing
