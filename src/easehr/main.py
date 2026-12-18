@@ -15,6 +15,7 @@ from easehr.database.session import (
     create_session_factory,
     get_db_session,
 )
+from easehr.modules.authentication.verification_api import router as verification_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +45,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=settings.debug,
         lifespan=lifespan,
     )
+
+    app.include_router(verification_router)
 
     @app.get("/health", tags=["Health"])
     async def health_check() -> dict[str, str]:

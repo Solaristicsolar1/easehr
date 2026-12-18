@@ -2,12 +2,15 @@ import os
 import secrets
 from importlib import import_module
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 
-from easehr.core.config import get_settings
+from easehr.core.config import MailerSettings, MigrationSettings, Settings, get_settings
+from easehr.database.session import create_database_engine, create_session_factory
 
 
 @pytest.fixture
@@ -66,3 +69,29 @@ def migrated_db(clean_env, monkeypatch):
     command.upgrade(config, "head")
 
     return config
+
+
+@pytest.fixture
+async def account(migrated_db, monkeypatch):
+    for role, field in (("RUNTIME", "DB"), ("MAILER", "MAILER")):
+        monkeypatch.setenv(
+            f"EASEHR_{field}_PASSWORD", os.environ[f"EASEHR_TEST_{role}_PASSWORD"]
+        )
+    engines = [
+        create_database_engine(s.database_url)
+        for s in (MigrationSettings(), Settings(), MailerSettings())
+    ]
+    owner, app, worker = map(create_session_factory, engines)
+    uid = uuid4()
+    try:
+        async with owner.begin() as db:
+            await db.execute(
+                text("INSERT INTO public.users(id,email) VALUES (:id,:email)"),
+                {"id": uid, "email": f"{uid}@example.com"},
+            )
+        yield uid, owner, app, worker
+    finally:
+        async with owner.begin() as db:
+            await db.execute(text("DELETE FROM public.users WHERE id=:id"), {"id": uid})
+        for engine in engines:
+            await engine.dispose()

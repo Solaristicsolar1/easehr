@@ -8,8 +8,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from easehr.core.config import MailerSettings, MigrationSettings, Settings
-from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
 from easehr.modules.authentication.email_verification import consume_verification
@@ -21,32 +19,6 @@ pytestmark = pytest.mark.anyio
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
-
-
-@pytest.fixture
-async def account(migrated_db, monkeypatch):
-    for role, field in (("RUNTIME", "DB"), ("MAILER", "MAILER")):
-        monkeypatch.setenv(
-            f"EASEHR_{field}_PASSWORD", os.environ[f"EASEHR_TEST_{role}_PASSWORD"]
-        )
-    engines = [
-        create_database_engine(s.database_url)
-        for s in (MigrationSettings(), Settings(), MailerSettings())
-    ]
-    owner, app, worker = map(create_session_factory, engines)
-    uid = uuid4()
-    try:
-        async with owner.begin() as db:
-            await db.execute(
-                text("INSERT INTO public.users(id,email) VALUES (:id,:email)"),
-                {"id": uid, "email": f"{uid}@example.com"},
-            )
-        yield uid, owner, app, worker
-    finally:
-        async with owner.begin() as db:
-            await db.execute(text("DELETE FROM public.users WHERE id=:id"), {"id": uid})
-        for engine in engines:
-            await engine.dispose()
 
 
 async def queue(account):

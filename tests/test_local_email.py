@@ -115,7 +115,7 @@ def test_smtp_transport(clean_env, monkeypatch):
     plain, html = parsed.iter_parts()
     assert plain.get_content_type() == "text/plain"
     assert html.get_content_type() == "text/html"
-    link = f"{LocalEmailSettings().verification_url}?token={raw}"
+    link = f"{LocalEmailSettings().verification_url}#token={raw}"
     assert link in plain.get_content().splitlines()
     assert f'href="{link}"' in html.get_content()
     for part in (plain, html):
@@ -146,8 +146,8 @@ def test_verification_escapes_link(clean_env):
         VerificationMail("a@example.com", SecretStr("a&b")),
     )
     plain, html = message.iter_parts()
-    assert "/a&b?token=a%26b" in plain.get_content()
-    assert '/a&amp;b?token=a%26b"' in html.get_content()
+    assert "/a&b#token=a%26b" in plain.get_content()
+    assert '/a&amp;b#token=a%26b"' in html.get_content()
 
 
 def test_mailpit_delivery(clean_env, monkeypatch):

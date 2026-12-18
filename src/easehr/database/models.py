@@ -4,6 +4,7 @@ from easehr.database.base import Base
 from easehr.modules.authentication.models import (
     EmailVerification,
     PasswordCredential,
+    VerificationLimit,
     VerificationOutbox,
 )
 from easehr.modules.organisations.models import Organisation
@@ -15,5 +16,6 @@ __all__ = [
     "Organisation",
     "PasswordCredential",
     "User",
+    "VerificationLimit",
     "VerificationOutbox",
 ]

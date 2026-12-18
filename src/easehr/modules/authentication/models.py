@@ -100,3 +100,13 @@ class VerificationOutbox(Base):
             postgresql_where=text("due_at IS NOT NULL"),
         ),
     )
+
+
+class VerificationLimit(Base):
+    """Short-lived counters shared by all API processes."""
+
+    __tablename__ = "verification_limits"
+
+    bucket: Mapped[bytes] = mapped_column(primary_key=True)
+    hits: Mapped[int]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

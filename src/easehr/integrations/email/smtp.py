@@ -26,9 +26,9 @@ def build_verification_message(
     except EmailNotValidError:
         raise ValueError("Expected a single verification recipient") from None
 
-    query = urlencode({"token": mail.token.get_secret_value()})
+    fragment = urlencode({"token": mail.token.get_secret_value()})
     verification_url = urlunsplit(
-        urlsplit(str(settings.verification_url))._replace(query=query)
+        urlsplit(str(settings.verification_url))._replace(fragment=fragment)
     )
 
     message = EmailMessage()

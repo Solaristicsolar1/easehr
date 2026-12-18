@@ -5,6 +5,9 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Email verification API](docs/EASEHR_ENGINEERING_PROGRESS_05.md) explains
+  how to request, resend and confirm an email locally.
+
 - [Verification outbox and worker](docs/EASEHR_ENGINEERING_PROGRESS_04.md)
   covers Phase 5.3B.4, local setup and failure recovery.
 
@@ -39,8 +42,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - Local SMTP delivery sends a single recipient a multipart verification
   message. The plain-text and HTML versions share one single-use link.
 - A PostgreSQL outbox supports retries and crash recovery for queued requests.
-- Production delivery, public authentication APIs and
-  MFA remain future work.
+- Email verification routes share PostgreSQL rate limits and require an explicit confirmation.
+- Production delivery, registration, login and MFA remain future work.
 
 ## Local email testing
 
