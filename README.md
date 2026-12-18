@@ -7,7 +7,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 - [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
-  explains local WebAuthn setup, testing, backup keys and recovery limits.
+- [Lost device scenarios and safeguards](docs/EASEHR_ENGINEERING_PROGRESS_09.md)
 
 - [Authenticator setup and recovery](docs/EASEHR_ENGINEERING_PROGRESS_06.md)
   covers Phase 5.4. Create the MFA role before applying migration 0008.

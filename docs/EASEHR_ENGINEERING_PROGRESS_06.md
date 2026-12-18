@@ -8,9 +8,8 @@ and your phone shows a changing number. Knowing just the password is not
 enough to pass the new verification check.
 
 **Scope.** This is a local command and a backend service for test accounts.
-There is no public MFA route, login session or company access grant. The
-future login service must require both factors for every interactive role,
-including Root Owners. Email confirmation alone cannot sign anyone in.
+For local sign-in see the [browser guide](EASEHR_ENGINEERING_PROGRESS_08.md).
+Company access is still pending.
 
 ## Set up a development machine
 
@@ -63,12 +62,11 @@ number from the old phone or one unused 32-character backup code.
 uv run python -m easehr.modules.authentication.mfa_cli replace USER_ID
 ```
 
-A backup code is spent when replacement starts. It cannot sign you in.
-The old phone stays active until you confirm the new one. A successful
-switch replaces the old key and all old backup codes. If interrupted,
-restart with the old phone or another unused backup code. If both are
-lost, stop and escalate privately. There is no email-only reset or
-administrator bypass. A reviewed identity recovery process is still needed.
+A backup code immediately blocks the old phone and signs out all browsers.
+If interrupted, use another unused code. A planned switch using a fresh
+number keeps the old phone active until confirmation. Both paths replace
+all backup codes on success. See [lost devices](EASEHR_ENGINEERING_PROGRESS_09.md)
+if you lose every factor.
 
 ## What keeps this safe?
 
@@ -100,8 +98,7 @@ Run `bash scripts/db_roles.sh test`. The [tests](../tests/test_mfa.py)
 create temporary accounts, race requests, reject expired or modified
 setup data and check recovery, database access and Mailpit alerts.
 
-Before release, enforce MFA at session issuance, revoke existing sessions
-on replacement, add per-source throttling, protect and rotate keys with a
+Before release, add per-source throttling, protect and rotate keys with a
 managed key service, and deliver reliable security alerts. A timestamp check
 cannot prove who set a password. Registration must bind credential creation
 to proof of mailbox ownership. Authenticator numbers can still be phished.

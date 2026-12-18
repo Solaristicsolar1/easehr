@@ -243,6 +243,7 @@ async def test_browser_page(mfa, setup_key, browser, monkeypatch):
         await page.click("#next")
         await page.get_by_text("Success.", exact=False).wait_for()
         assert "Virtual test key" in await page.inner_text("#devices")
+        assert "Only one passkey" in await page.inner_text("#status")
         await page.goto(ORIGIN + "/login")
         await page.fill("#email", f"{start.uid}@example.com")
         await page.fill("#password", start.password.get_secret_value())

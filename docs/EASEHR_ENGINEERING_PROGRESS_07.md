@@ -22,7 +22,7 @@ face image or device PIN.
 **Have a backup device ready.** After the first passkey is confirmed,
 the old authenticator and recovery codes cannot sign in or replace a
 device. Store a second key separately. If every passkey is lost, stop and
-contact the maintainer privately. There is no email reset or admin override.
+follow the [lost device guide](EASEHR_ENGINEERING_PROGRESS_09.md). There is no email reset or admin override.
 Do not delete database records to regain access.
 
 ## Try it on your computer

@@ -133,6 +133,7 @@ class MfaFactor(Base):
     active_id: Mapped[UUID | None]
     encrypted_seed: Mapped[bytes | None]
     last_step: Mapped[int | None] = mapped_column(BigInteger)
+    phone_blocked: Mapped[bool] = mapped_column(server_default=text("false"))
     recovery_hashes: Mapped[list[bytes]] = mapped_column(ARRAY(LargeBinary))
     pending_id: Mapped[UUID | None]
     pending_seed: Mapped[bytes | None]

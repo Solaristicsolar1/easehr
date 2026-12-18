@@ -228,3 +228,52 @@ async def test_mfa_settings_do_not_export_secrets(clean_env, monkeypatch):
     assert "db_password" not in settings.model_dump()
     with pytest.raises(ValueError, match="256-bit"):
         MfaService(None, SecretStr(" " * 64), None)
+
+
+async def test_lost_phone_stays_blocked_after_timeout(mfa, account, setup_key):
+    from easehr.modules.authentication.passkeys import begin
+
+    service, uid, password, _ = mfa
+    start, backup = setup_key
+    assert await service.begin(uid, password, backup)
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE mfa_factors SET expires_at=now() WHERE user_id=:uid"),
+            {"uid": uid},
+        )
+    assert not await service.verify(uid, password, start.code)
+    assert not await begin(service, start)
+
+
+async def test_recovery_cancels_key_setup(mfa, account, setup_key):
+    from easehr.modules.authentication.passkeys import begin
+
+    service, uid, password, _ = mfa
+    start, backup = setup_key
+    assert await begin(service, start)
+    assert await service.begin(uid, password, backup)
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT count(*) FROM passkey_challenges WHERE user_id=:uid"),
+            {"uid": uid},
+        )
+
+
+async def test_restart_after_lost_phone(mfa, account):
+    service, uid, password, _ = mfa
+    old, _ = await enroll(mfa)
+    first = await service.begin(uid, password, old.recovery_codes[0])
+    second = await service.begin(uid, password, old.recovery_codes[1])
+    assert first.challenge != second.challenge
+    activated = await service.confirm(
+        uid, password, second.challenge, SecretStr(authenticator(second).now())
+    )
+    assert activated and len(activated.recovery_codes) == 10
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text("SELECT phone_blocked FROM mfa_factors WHERE user_id=:uid"),
+                {"uid": uid},
+            )
+            is False
+        )

@@ -59,7 +59,9 @@ async function post(path,payload){
    el('status').textContent={create:'Create a passkey on the new device.',prove:'Confirm the new key by using it once.',authorize:'Use an existing key to approve this action. To remove a key, use a different one.'}[result.stage];
    el('next').hidden=false;
  }else{
-   reset('Success. No login session was created.');
+   reset('Success. No login session was created. '+(result.devices.length===1
+     ? 'Only one passkey remains. Add a spare security key and store it separately. Losing your only key will lock you out.'
+     : 'Keep a spare key separately. Synced copies can be lost together.'));
    el('devices').replaceChildren();
    for(const key of result.devices){
      const li=document.createElement('li');

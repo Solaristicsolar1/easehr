@@ -43,6 +43,9 @@ async def main() -> None:
             return
         proof = None
         if args.action == "replace":
+            print(
+                "Using a backup code immediately blocks the old phone and signs out all browsers. If interrupted, you will need another unused backup code."
+            )
             proof = SecretStr(getpass("Current authenticator or backup code: "))
         pending = await service.begin(uid, password, proof)
         if pending is None:

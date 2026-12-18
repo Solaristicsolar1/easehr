@@ -102,6 +102,7 @@ class MfaService:
             step,
         )
         row.pending_id = row.pending_seed = row.expires_at = None
+        row.phone_blocked = False
         return Activation(codes)
 
     async def begin(
@@ -188,8 +189,10 @@ class MfaService:
                 return self._start(row, now), "enrollment_started"
             return denied
 
-        seed = self._open(row.user_id, row.active_id, row.encrypted_seed)
-        step = _match(seed, code, now, row.last_step)
+        step = None
+        if not row.phone_blocked and re.fullmatch(r"[0-9]{6}", code):
+            seed = self._open(row.user_id, row.active_id, row.encrypted_seed)
+            step = _match(seed, code, now, row.last_step)
         if step is not None:
             row.last_step = step
             if action == "verify":
@@ -203,5 +206,7 @@ class MfaService:
         remaining = [h for h in row.recovery_hashes if not compare_digest(h, digest)]
         if len(remaining) == len(row.recovery_hashes):
             return denied
+        # Persist independently of QR expiry. Only activation clears this block.
+        row.phone_blocked = True
         row.recovery_hashes = remaining
         return self._start(row, now), "recovery_started"

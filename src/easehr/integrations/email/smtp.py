@@ -65,7 +65,7 @@ class LocalSmtpTransport:
         action = {
             "enrollment_started": "Authenticator setup started.",
             "replacement_started": "Authenticator replacement started.",
-            "recovery_started": "A recovery code was used to start device replacement.",
+            "recovery_started": "A recovery code was used. The old authenticator was blocked and all browsers signed out.",
             "activated": "A new authenticator was activated.",
             "passkey_added": "A passkey was added.",
             "passkey_revoked": "A passkey was revoked.",

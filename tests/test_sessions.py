@@ -219,3 +219,11 @@ async def test_rotation_and_session_limit(mfa):
             {"uid": uid},
         )
         assert set(remaining) == set(tokens[1:9] + tokens[10:])
+
+
+async def test_lost_phone_ends_session_and_prevents_login(client, setup_key, mfa):
+    service, uid, password, _ = mfa
+    await login(client, setup_key)
+    assert await service.begin(uid, password, setup_key[1])
+    assert (await client.post("/sessions", json={})).status_code == 401
+    assert (await client.post("/login", json=credentials(setup_key))).status_code == 403
