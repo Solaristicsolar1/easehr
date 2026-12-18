@@ -39,14 +39,27 @@ def test_local_email_rejects_production(clean_env, monkeypatch):
         LocalEmailSettings()
 
 
-def test_local_email_rejects_untrusted_verification_url(clean_env, monkeypatch):
-    monkeypatch.setenv(
-        "EASEHR_VERIFICATION_URL",
-        "https://user:secret@example.com/verify?token=untrusted",
-    )
-
-    with pytest.raises(ValidationError, match="verification_url"):
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/verify",
+        "http://127.0.0.1.example.com/verify",
+        "http://user:secret@127.0.0.1/verify",
+        "http://127.0.0.1/verify?token=untrusted",
+        "http://127.0.0.1/verify#fragment",
+    ],
+)
+def test_local_email_rejects_untrusted_verification_url(clean_env, monkeypatch, url):
+    monkeypatch.setenv("EASEHR_VERIFICATION_URL", url)
+    with pytest.raises(ValidationError, match="verification_url") as error:
         LocalEmailSettings()
+    assert url not in str(error.value)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "[::1]", "localhost"])
+def test_local_verification_destinations(clean_env, host):
+    url = f"http://{host}:8000/verify"
+    assert str(LocalEmailSettings(verification_url=url).verification_url) == url
 
 
 def test_smtp_transport(clean_env, monkeypatch):

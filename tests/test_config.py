@@ -24,13 +24,14 @@ def test_invalid_environment_is_rejected():
         Settings(environment="invalid")
 
 
-def test_production_debug_is_rejected():
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_deployed_debug_is_rejected(environment):
     with pytest.raises(
         ValidationError,
         match="Debug mode must be disabled",
     ):
         Settings(
-            environment="production",
+            environment=environment,
             debug=True,
         )
 

@@ -37,7 +37,10 @@ class LocalEmailSettings(BaseSettings):
     @field_validator("verification_url")
     @classmethod
     def validate_verification_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
-        """Reject URLs containing credentials or pre-existing token inputs."""
+        """Keep local verification links on the development machine."""
+
+        if value.host not in {"127.0.0.1", "[::1]", "localhost"}:
+            raise ValueError("Verification URL must use a local host.")
 
         if any(
             (
@@ -50,4 +53,3 @@ class LocalEmailSettings(BaseSettings):
             raise ValueError("Verification URL must not contain extra components.")
 
         return value
-

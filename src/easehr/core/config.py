@@ -69,8 +69,8 @@ class Settings(BaseSettings):
     def validate_environment(self) -> Self:
         """Validate environment-specific settings."""
 
-        if self.environment == "production" and self.debug:
-            raise ValueError("Debug mode must be disabled in production.")
+        if self.environment in {"staging", "production"} and self.debug:
+            raise ValueError("Debug mode must be disabled in staging and production.")
 
         return self
 

@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Security review](docs/security/SECURITY_REVIEW.md) explains how verification links work, what changed and what remains before public use.
+
 - [Engineering progress through Phase 5.3B.3](docs/EASEHR_ENGINEERING_PROGRESS_03.md) covers the current implementation, test results and next milestone.
 
 - `docs/EASEHR_ENGINEERING_PROGRESS_02.md` contains the second engineering
