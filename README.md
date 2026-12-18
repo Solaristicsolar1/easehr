@@ -5,6 +5,11 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Security policy](docs/security/SECURITY_POLICY.md) describes access rules,
+  release checks and what to do if private information is exposed.
+- [Threat model](docs/security/THREAT_MODEL.md) follows verification links
+  and company records across the system and identifies missing safeguards.
+
 - [Security review](docs/security/SECURITY_REVIEW.md) explains how verification links work, what changed and what remains before public use.
 
 - [Engineering progress through Phase 5.3B.3](docs/EASEHR_ENGINEERING_PROGRESS_03.md) covers the current implementation, test results and next milestone.
@@ -15,8 +20,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - The handover is a historical snapshot. Its references to Phase 5.3B.1 as
   proposed and Phase 5.3B.2 as pending describe the state when it was written,
   not a substitute for inspecting the current repository.
-- The original `docs/EASEHR_ENGINEERING_GUIDE.md` and additional architecture,
-  security and product documents have not been created yet.
+- The original `docs/EASEHR_ENGINEERING_GUIDE.md` has not been created yet.
 
 ## Current implementation status
 
