@@ -16,6 +16,7 @@ from easehr.core.config import MfaSettings
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
+from easehr.modules.authentication import recovery
 from easehr.modules.authentication.mfa import MfaService
 from easehr.modules.authentication.passkeys import (
     ORIGIN,
@@ -37,6 +38,7 @@ from easehr.modules.authentication.verification_api import _csp_hash
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
+RECOVERY_PAGE = Path(__file__).with_name("recovery.html").read_text(encoding="utf8")
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
@@ -64,10 +66,12 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Local passkey setup only")
     engine = create_database_engine(settings.database_url)
     try:
+        mailer = LocalSmtpTransport(LocalEmailSettings())
         app.state.service = MfaService(
             create_session_factory(engine),
             settings.mfa_key,
-            LocalSmtpTransport(LocalEmailSettings()).notify_mfa,
+            mailer.notify_mfa,
+            recovery_notice=mailer.notify_mfa,
         )
         yield
     finally:
@@ -107,6 +111,11 @@ async def page():
     return render(PAGE)
 
 
+@app.get("/recovery")
+async def recovery_page():
+    return render(RECOVERY_PAGE)
+
+
 @app.get("/login")
 async def login_page():
     return render(LOGIN_PAGE)
@@ -132,6 +141,11 @@ def session_response(result: dict | None):
     return response
 
 
+@app.post("/recovery/request")
+@app.post("/recovery/review")
+@app.post("/recovery/dispute")
+@app.post("/recovery/claim")
+@app.post("/recovery/finish")
 @app.post("/login")
 @app.post("/login/finish")
 @app.post("/companies")
@@ -176,7 +190,27 @@ async def operation(request: Request):
                     return denied()
                 current.last_seen = max(now, current.last_seen)
                 return JSONResponse(result, headers=HEADERS)
-        if path == "/login":
+        if path == "/recovery/request":
+            result = await recovery.review(
+                service, previous, recovery.Request.model_validate_json(data)
+            )
+        elif path == "/recovery/review":
+            result = await recovery.review(
+                service, previous, recovery.Review.model_validate_json(data)
+            )
+        elif path == "/recovery/dispute":
+            result = await recovery.claim(
+                service, recovery.Dispute.model_validate_json(data)
+            )
+        elif path == "/recovery/claim":
+            result = await recovery.claim(
+                service, recovery.Redeem.model_validate_json(data)
+            )
+        elif path == "/recovery/finish":
+            result = await recovery.finish_recovery(
+                service, Finish.model_validate_json(data)
+            )
+        elif path == "/login":
             result = await start_login(
                 service, Login.model_validate_json(data), agent, previous
             )

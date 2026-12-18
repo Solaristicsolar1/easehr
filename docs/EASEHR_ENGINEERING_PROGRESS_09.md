@@ -6,7 +6,7 @@ protect your work email. If the device might be unlocked, treat it as stolen.
 Never send anyone a password, QR image, PIN or backup code.
 
 EaseHR currently runs locally with test accounts. The first two examples
-use features you can test now. The third describes the policy we recommend
+use features you can test now. The third describes the broader policy we recommend
 before real companies use the system.
 
 ## Ada lost her Google Authenticator phone
@@ -45,7 +45,7 @@ elsewhere before you need it.
 
 ## Chi lost every key, or someone is pretending to be Chi
 
-**There is no assisted reset today.** A caller claiming to be the director
+See the [local employee recovery guide](EASEHR_ENGINEERING_PROGRESS_11.md) for the implemented subset. A caller claiming to be the director
 might be an impostor. A password, email link, employee number, video call
 or manager's word alone cannot unlock this account. Once a passkey is
 registered, authenticator backup codes cannot replace it.

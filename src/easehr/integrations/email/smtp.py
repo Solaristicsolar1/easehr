@@ -4,6 +4,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 from urllib.parse import urlencode, urlsplit, urlunsplit
+from uuid import UUID
 
 from anyio import CapacityLimiter, to_thread
 from email_validator import EmailNotValidError, validate_email
@@ -61,8 +62,14 @@ class LocalSmtpTransport:
             limiter=_LIMIT,
         )
 
-    async def notify_mfa(self, recipient: str, event: str) -> None:
+    async def notify_mfa(
+        self, recipient: str, event: str, case_id: UUID | None = None
+    ) -> None:
         action = {
+            "assisted_requested": "HR recorded an in-person identity check for your device recovery.",
+            "assisted_waiting": "Security confirmed a callback. Sign-in is blocked. Contact security immediately to dispute this during the 24-hour hold.",
+            "assisted_release": "HR is supervising your replacement key setup. Never give anyone your password.",
+            "assisted_complete": "Two replacement keys have been registered. Previous devices are revoked. Sign in again.",
             "enrollment_started": "Authenticator setup started.",
             "replacement_started": "Authenticator replacement started.",
             "recovery_started": "A recovery code was used. The old authenticator was blocked and all browsers signed out.",
@@ -71,6 +78,8 @@ class LocalSmtpTransport:
             "passkey_revoked": "A passkey was revoked.",
             "passkey_renamed": "A passkey was renamed.",
         }[event]
+        if case_id:
+            action += f"\nRecovery case ID: {case_id}\nUse the local recovery page to stop an unexpected request. Never send anyone your password."
         address = validate_email(recipient, check_deliverability=False)
         message = EmailMessage()
         message["Subject"] = "EaseHR account security alert"

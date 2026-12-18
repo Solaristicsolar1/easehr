@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Device recovery · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:580px;margin:4vh auto;padding:clamp(18px,5vw,36px);background:white;border-radius:18px}
+a,strong{color:#00675b}h1{font-size:27px;margin-bottom:8px}p,small{color:#39535b}
+input,button,select{font:inherit;display:block;width:100%;padding:11px;margin:6px 0 16px;border:1px solid #abbfbd;border-radius:8px}
+button{background:#00675b;color:white;cursor:pointer;border:none}button:disabled{opacity:.6}
+[hidden]{display:none}#status{overflow-wrap:anywhere;background:#eff5f3;padding:14px}#status:empty{display:none}
+</style>
+<main>
+<strong>EaseHR</strong> · Local test accounts only
+<h1>Recover a lost device</h1>
+<p>Report the loss to security first. Use a private computer. Never share a password, PIN or QR code with a reviewer.</p>
+<form autocomplete="off" method="post">
+<label>What are you doing?
+<select id="mode">
+<option value="claim">Register two replacement keys</option>
+<option value="dispute">Stop a recovery I did not request</option>
+<option value="in_person">HR · I checked identity in person</option>
+<option value="verified_callback">Security · I called a verified number on file</option>
+<option value="supervised_handoff">HR · I am supervising the handoff</option>
+<option value="cancel">Reviewer · Stop this case</option>
+</select></label>
+<p id="help"></p>
+<label>Company ID<input id="org" required></label>
+<label>Employee's company membership ID<input id="member" required></label>
+<label>Case ID<input id="cid" required></label>
+<label>Single-use handoff code<input id="code" required type="password" autocomplete="off"></label>
+<label>Your current password<input id="password" type="password" required autocomplete="current-password"></label>
+<button id="submit">Continue</button>
+</form>
+<p id="status" role="status"></p>
+<button id="next" hidden></button>
+<a href="/login">Back to sign-in</a>
+</main>
+<script>
+const el=id=>document.getElementById(id), form=document.querySelector('form');
+let pending=null;
+function configure(){
+ const m=el('mode').value, employee=['claim','dispute'].includes(m);
+ for(const [id,show] of Object.entries({org:!employee,member:!employee,cid:m!=='in_person',password:employee,code:m==='claim'})){
+   el(id).disabled=!show;el(id).parentElement.hidden=!show;el(id).value='';
+ }
+ el('help').textContent=employee?'Use the case ID provided by HR. If you have no ID, call security using the company directory.':'Sign in within five minutes of this step. Check both IDs against the original report. Continue only after completing the selected check.';
+ el('status').textContent='';
+}
+el('mode').onchange=configure;
+configure();
+async function send(action,body){
+ const response=await fetch('/recovery/'+action,{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',body:JSON.stringify(body)});
+ if(!response.ok)throw Error();
+ return response.json();
+}
+function show(result){
+ pending=null;el('next').hidden=true;
+ if(result.ticket){
+   pending=result;
+   el('next').textContent=result.stage==='create'?'Register a new non-syncable key':'Prove the key you just registered';
+   el('next').hidden=false;
+   el('status').textContent='Use two separate keys. Register each one and then prove it works.';
+   return;
+ }
+ el('status').textContent={
+   requested:'Give the employee and security reviewer this case ID privately. '+result.case_id,
+   rechecking:'Access stays blocked. Share the new case ID privately. '+result.case_id,
+   waiting:'Access blocked. Earliest supervised handoff is '+result.ready_at,
+   released:'Give this code directly to the verified employee. It lasts at most ten minutes. '+result.code,
+   cancelled:'Request cancelled.',disputed:'Recovery stopped. Access stays blocked. Contact security.',
+   complete:'Both keys are ready. Sign in again.'
+ }[result.state];
+ if(result.code)setTimeout(()=>{el('status').textContent='Code hidden.'},60000);
+}
+function fail(){pending=null;el('status').textContent='Unable to complete this step. Contact security before restarting.'}
+form.onsubmit=async e=>{
+ e.preventDefault();
+ const mode=el('mode').value, employee=['claim','dispute'].includes(mode);
+ const body=employee?{password:el('password').value}:{organisation_id:el('org').value.trim(),member_id:el('member').value.trim(),evidence:mode};
+ if(mode!=='in_person')body.case_id=el('cid').value.trim();
+ if(mode==='claim')body.code=el('code').value;
+ form.hidden=true;form.reset();configure();
+ try{show(await send(employee?mode:mode==='in_person'?'request':'review',body))}catch{fail()}
+};
+el('next').onclick=async()=>{
+ el('next').hidden=true;
+ try{
+   const api=PublicKeyCredential, options=pending.options;
+   const key=pending.stage==='create'?await navigator.credentials.create({publicKey:api.parseCreationOptionsFromJSON(options)}):await navigator.credentials.get({publicKey:api.parseRequestOptionsFromJSON(options)});
+   show(await send('finish',{ticket:pending.ticket,credential:key.toJSON()}));
+ }catch{fail()}
+};
+window.addEventListener('pagehide',()=>{pending=null;el('status').textContent='';form.reset()});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+</script>
+</html>

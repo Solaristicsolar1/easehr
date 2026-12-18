@@ -33,7 +33,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from easehr.modules.authentication.mfa import MfaService
+from easehr.modules.authentication.mfa import MfaService, quarantined
 from easehr.modules.authentication.models import (
     MfaEvent,
     MfaFactor,
@@ -126,7 +126,7 @@ async def begin(
                 text("SELECT * FROM public.lock_mfa_account(:uid)"), {"uid": uid}
             )
         ).one_or_none()
-        if account is None:
+        if account is None or await quarantined(db, uid):
             return None
         if not await verify_password(request.password, SecretStr(account.credential)):
             await _audit(db, uid, "passkey_denied")
@@ -307,6 +307,9 @@ async def start_login(
             await hash_password(SecretStr(token_hex(32)))
             return None
         uid = account.uid
+        if await quarantined(db, uid):
+            await hash_password(SecretStr(token_hex(32)))
+            return None
         if not await verify_password(login.password, SecretStr(account.credential)):
             await _audit(db, uid, "login_denied")
             return None
@@ -366,7 +369,12 @@ async def finish(
             )
             .with_for_update()
         )
-        if flow is None or recipient is None:
+        if (
+            flow is None
+            or recipient is None
+            or flow.action == "recovery"
+            or await quarantined(db, uid)
+        ):
             return None
         result, event = None, "passkey_denied"
         if (flow.action == "login") == login and flow.expires_at > await db.scalar(

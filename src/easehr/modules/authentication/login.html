@@ -38,7 +38,7 @@ li small{display:block}li button,#all{color:#92341a;background:#fff1eb}#status{f
 <div id="directory" aria-live="polite"></div>
 </section>
 <p role="status" id="status"></p>
-<a href="/">Manage passkeys</a>
+<a href="/">Manage passkeys</a> · <a href="/recovery">Lost all keys?</a>
 </main>
 <script>
 const el=id=>document.getElementById(id);
@@ -84,6 +84,18 @@ async function browse(company){
     const heading=document.createElement('h3');
     heading.textContent=company.name;
     output.replaceChildren(heading);
+    if(['directory','roles'].includes(company.scope)){
+      const ids=document.createElement('details');
+      const label=document.createElement('summary');
+      label.textContent='Company and membership IDs for review';
+      ids.append(label,'Company · '+company.id);
+      for(const m of result.members){
+        const item=document.createElement('p');
+        item.textContent=m.name+' · '+m.id;
+        ids.append(item);
+      }
+      output.append(ids);
+    }
     for(const member of result.members){
       const row=document.createElement('p');
       row.textContent=member.name+(member.role?' · '+member.role.replace('_',' '):'');

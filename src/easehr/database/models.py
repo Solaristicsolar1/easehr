@@ -9,6 +9,8 @@ from easehr.modules.authentication.models import (
     Passkey,
     PasskeyChallenge,
     PasswordCredential,
+    RecoveryCase,
+    RecoveryEvent,
     VerificationLimit,
     VerificationOutbox,
 )
@@ -27,6 +29,8 @@ __all__ = [
     "Passkey",
     "PasskeyChallenge",
     "PasswordCredential",
+    "RecoveryCase",
+    "RecoveryEvent",
     "User",
     "VerificationLimit",
     "VerificationOutbox",

@@ -204,3 +204,43 @@ class LoginSession(Base):
     browser: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RecoveryCase(Base):
+    __tablename__ = "recovery_cases"
+    __table_args__ = (
+        Index(
+            "one_open_recovery",
+            "user_id",
+            unique=True,
+            postgresql_where=text(
+                "state IN ('requested','rechecking','waiting','released','enrolling')"
+            ),
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    hr: Mapped[UUID]
+    reviewer: Mapped[UUID | None]
+    state: Mapped[str] = mapped_column(String(16))
+    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    token_hash: Mapped[bytes | None]
+    first_id: Mapped[bytes | None]
+    first_key: Mapped[bytes | None]
+    first_counter: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class RecoveryEvent(Base):
+    __tablename__ = "recovery_events"
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    case_id: Mapped[UUID]
+    actor: Mapped[UUID]
+    action: Mapped[str] = mapped_column(String(24))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

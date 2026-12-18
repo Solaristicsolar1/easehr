@@ -313,3 +313,108 @@ async def test_passkey_approval_is_bound_to_its_purpose(mfa, setup_key, browser)
 
     check = await begin(service, Start(uid=uid, password=password, action="verify"))
     assert await finish(service, await answer(page, check), login=True) is None
+
+
+async def test_supervised_key_recovery(mfa, setup_key, recovery_team, account, browser):
+    from easehr.modules.authentication import recovery as rec
+    from easehr.modules.authentication.passkeys import start_login
+    from easehr.modules.authentication.sessions import Login
+
+    page, dev, device = browser
+    service, uid, password, events = mfa
+    target, hr, security = recovery_team
+    create = await begin(service, setup_key[0])
+    proof = await finish(service, await answer(page, create))
+    assert await finish(service, await answer(page, proof))
+    case = await rec.review(service, hr, rec.Request(**target, evidence="in_person"))
+    args = {**target, "case_id": case["case_id"]}
+    callback = rec.Review(**args, evidence="verified_callback")
+    assert not await rec.review(service, hr, callback)
+    assert await rec.review(service, security, callback)
+    release = rec.Review(**args, evidence="supervised_handoff")
+    assert not await rec.review(service, hr, release)
+    assert not await begin(service, Start(uid=uid, password=password, action="verify"))
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE recovery_cases SET ready_at=now()-interval '1 minute' WHERE user_id=:uid"
+            ),
+            {"uid": uid},
+        )
+        await db.execute(
+            text(
+                "UPDATE verification_limits SET expires_at=now() WHERE bucket=sha256('mfa:'::bytea || uuid_send(:uid))"
+            ),
+            {"uid": uid},
+        )
+    assert not await rec.review(service, security, release)
+    handoff = await rec.review(service, hr, release)
+    redeem = rec.Redeem(
+        case_id=case["case_id"], password=password, code=handoff["code"]
+    )
+    flow = await rec.claim(service, redeem)
+    assert not await rec.claim(service, redeem)
+    for _ in range(2):
+        await dev.send("WebAuthn.removeVirtualAuthenticator", device)
+        device = await add_virtual_key(dev)
+        registration = await answer(page, flow)
+        assert not await finish(service, registration)
+        proof = await rec.finish_recovery(service, registration)
+        assert not await rec.finish_recovery(service, registration)
+        flow = await rec.finish_recovery(service, await answer(page, proof))
+    assert flow == {"state": "complete"}
+    async with account[1].begin() as db:
+        for query in (
+            "SELECT count(*) FROM login_sessions WHERE user_id=:uid",
+            "SELECT count(*) FROM passkeys WHERE user_id=:uid AND name='First key'",
+            "SELECT count(*) FROM mfa_factors WHERE user_id=:uid AND active_id IS NOT NULL",
+        ):
+            assert not await db.scalar(text(query), {"uid": uid})
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM passkeys WHERE user_id=:uid"), {"uid": uid}
+            )
+            == 2
+        )
+    assert events[-1] == "assisted_complete"
+    login = await start_login(
+        service, Login(email=f"{uid}@example.com", password=password), "", ""
+    )
+    assert await finish(service, await answer(page, login), login=True)
+
+
+async def test_recovery_page_dispute(mfa, recovery_team, browser, monkeypatch):
+    from easehr.modules.authentication import recovery as rec
+
+    page, _, _ = browser
+    service, _, password, _ = mfa
+    target, hr, _ = recovery_team
+    case = await rec.review(service, hr, rec.Request(**target, evidence="in_person"))
+    monkeypatch.setattr(app.state, "service", service, raising=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=ORIGIN
+    ) as client:
+
+        async def dispatch(route):
+            req = route.request
+            response = await client.request(
+                req.method,
+                req.url,
+                headers=await req.all_headers(),
+                content=req.post_data_buffer,
+            )
+            await route.fulfill(
+                status=response.status_code,
+                headers=dict(response.headers),
+                body=response.content,
+            )
+
+        await page.route(ORIGIN + "/**", dispatch)
+        page.set_default_timeout(7000)
+        await page.goto(ORIGIN + "/recovery")
+        await page.select_option("#mode", "dispute")
+        await page.fill("#cid", case["case_id"])
+        await page.fill("#password", password.get_secret_value())
+        await page.click("#submit")
+        await page.get_by_text("Request cancelled.", exact=True).wait_for()
+        assert not await page.input_value("#password")

@@ -222,3 +222,61 @@ async def companies(account):
             await db.execute(
                 text("DELETE FROM users WHERE id IN (:a,:b)"), {"a": boss, "b": report}
             )
+
+
+@pytest.fixture
+async def recovery_team(account, mfa, companies):
+    from easehr.modules.authentication.sessions import issue
+
+    uid, owner, *_ = account
+    org, blue, _, member = companies
+    hr, security = uuid4(), uuid4()
+    async with owner.begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM memberships WHERE organisation_id=:blue AND user_id=:uid"
+            ),
+            {"blue": blue, "uid": uid},
+        )
+        await db.execute(
+            text("UPDATE memberships SET role='employee' WHERE id=:member"),
+            {"member": member},
+        )
+        for user, role in ((hr, "hr"), (security, "admin")):
+            await db.execute(
+                text(
+                    "INSERT INTO users(id,email,email_verified_at) VALUES(:id,:email,now())"
+                ),
+                {"id": user, "email": f"{user}@example.com"},
+            )
+            await db.execute(
+                text(
+                    "INSERT INTO password_credentials(user_id,password_hash) SELECT :id,password_hash FROM password_credentials WHERE user_id=:uid"
+                ),
+                {"id": user, "uid": uid},
+            )
+            await db.execute(
+                text(
+                    "INSERT INTO memberships(organisation_id,user_id,display_name,role,security_reviewer) VALUES(:org,:id,'Officer',:role,:security)"
+                ),
+                {"org": org, "id": user, "role": role, "security": user == security},
+            )
+    async with mfa[0].sessions.begin() as db:
+        cookies = [
+            (
+                await issue(db, user, "passkey", "", "", bound_pair=True)
+            ).secret.get_secret_value()
+            for user in (hr, security)
+        ]
+    try:
+        yield {"organisation_id": org, "member_id": member}, *cookies
+    finally:
+        async with owner.begin() as db:
+            ids = {"a": hr, "b": security}
+            await db.execute(
+                text("DELETE FROM memberships WHERE user_id IN (:a,:b)"), ids
+            )
+            await db.execute(
+                text("DELETE FROM password_credentials WHERE user_id IN (:a,:b)"), ids
+            )
+            await db.execute(text("DELETE FROM users WHERE id IN (:a,:b)"), ids)

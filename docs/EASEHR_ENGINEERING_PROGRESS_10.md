@@ -69,5 +69,5 @@ invitations, approval and audit for role changes, fresh verification for
 sensitive writes, accepted ownership transfers and independent audit
 retention. Back up membership and audit data before any downgrade.
 Every future HR route, export and background job needs its own access
-check. [Assisted recovery](EASEHR_ENGINEERING_PROGRESS_09.md) remains
-disabled. Directory access cannot approve recovery.
+check. [Assisted recovery](EASEHR_ENGINEERING_PROGRESS_11.md) requires
+separate approvals. Directory access alone cannot approve recovery.

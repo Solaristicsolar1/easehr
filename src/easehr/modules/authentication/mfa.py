@@ -53,12 +53,20 @@ class MfaService:
         sessions: async_sessionmaker[AsyncSession],
         key: SecretStr,
         notify: Callable[[str, str], Awaitable[None]],
+        recovery_notice: Callable[[str, str, UUID], Awaitable[None]] | None = None,
     ):
         self.sessions = sessions
         if not re.fullmatch("[0-9a-fA-F]{64}", key.get_secret_value()):
             raise ValueError("MFA requires a 256-bit hexadecimal key.")
         self.cipher = AESGCM(bytes.fromhex(key.get_secret_value()))
         self.notify = notify
+        self.recovery_notice = recovery_notice
+
+    async def alert_recovery(self, address: str, event: str, case_id: UUID) -> None:
+        if self.recovery_notice is not None:
+            await self.recovery_notice(address, event, case_id)
+        else:
+            await self.notify(address, event)
 
     def _open(self, uid: UUID, factor: UUID, data: bytes) -> str:
         return self.cipher.decrypt(
@@ -138,7 +146,7 @@ class MfaService:
                     text("SELECT * FROM public.lock_mfa_account(:uid)"), {"uid": uid}
                 )
             ).one_or_none()
-            if account is None:
+            if account is None or await quarantined(db, uid):
                 logger.info("mfa.unavailable_or_limited")
                 return None
             strong = await db.scalar(
@@ -210,3 +218,16 @@ class MfaService:
         row.phone_blocked = True
         row.recovery_hashes = remaining
         return self._start(row, now), "recovery_started"
+
+
+async def quarantined(db: AsyncSession, uid: UUID) -> bool:
+    """Call after taking the account lock, including on login and device setup."""
+    return bool(
+        await db.scalar(
+            text("""
+        SELECT EXISTS (SELECT FROM public.recovery_cases WHERE user_id=:uid
+        AND state IN ('rechecking','waiting','released','enrolling','disputed'))
+    """),
+            {"uid": uid},
+        )
+    )

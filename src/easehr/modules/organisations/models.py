@@ -60,6 +60,7 @@ class Membership(UUIDPrimaryKeyMixin, Base):
     role: Mapped[str] = mapped_column(String(16))
     manager_id: Mapped[UUID | None]
     suspended: Mapped[bool] = mapped_column(server_default=text("false"))
+    security_reviewer: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class CompanyEvent(UUIDPrimaryKeyMixin, Base):
