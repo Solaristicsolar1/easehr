@@ -1,7 +1,7 @@
 # Phase 5.5 — Sign in and manage browsers
 
 Use fake accounts on a trusted computer. This is a local test. Signing in
-lets you see and close your own browser sessions. It gives you no access
+lets you manage browser sessions and view your [company directory](EASEHR_ENGINEERING_PROGRESS_10.md). It gives you no access
 to employee files.
 
 A session is like a numbered ticket. Your browser keeps the ticket in a

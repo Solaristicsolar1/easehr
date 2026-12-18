@@ -167,3 +167,58 @@ async def setup_key(mfa):
         action="add",
         name="First key",
     ), activated.recovery_codes[0]
+
+
+@pytest.fixture
+async def companies(account):
+    uid, owner, *_ = account
+    green, blue, red, boss, report, manager = (uuid4() for _ in range(6))
+    async with owner.begin() as db:
+        await db.execute(
+            text(
+                "INSERT INTO users(id,email,email_verified_at) VALUES (:id,:email,now())"
+            ),
+            [{"id": u, "email": f"{u}@example.com"} for u in (boss, report)],
+        )
+        for org, name in (
+            (green, "Green Farm"),
+            (blue, "Blue School"),
+            (red, "Red Club"),
+        ):
+            await db.execute(
+                text("INSERT INTO organisations(id,name) VALUES (:id,:name)"),
+                {"id": org, "name": name},
+            )
+            await db.execute(
+                text(
+                    "INSERT INTO memberships(organisation_id,user_id,role,display_name) VALUES (:org,:boss,'root_owner','Boss')"
+                ),
+                {"org": org, "boss": boss},
+            )
+        await db.execute(
+            text("""
+            INSERT INTO memberships(organisation_id,id,user_id,role,display_name,manager_id)
+            VALUES (:green,:manager,:uid,'manager','Ada',NULL),
+            (:green,gen_random_uuid(),:report,'employee','Ben',:manager),
+            (:blue,gen_random_uuid(),:uid,'employee','Blue Ada',NULL)
+        """),
+            {
+                "green": green,
+                "manager": manager,
+                "uid": uid,
+                "report": report,
+                "blue": blue,
+            },
+        )
+    try:
+        yield green, blue, red, manager
+    finally:
+        async with owner.begin() as db:
+            ids = {"ids": [green, blue, red]}
+            await db.execute(
+                text("DELETE FROM memberships WHERE organisation_id=ANY(:ids)"), ids
+            )
+            await db.execute(text("DELETE FROM organisations WHERE id=ANY(:ids)"), ids)
+            await db.execute(
+                text("DELETE FROM users WHERE id IN (:a,:b)"), {"a": boss, "b": report}
+            )

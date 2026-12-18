@@ -24,7 +24,7 @@ check what it can trust.
 
 | Handoff | What crosses it | What the receiver must check |
 | --- | --- | --- |
-| Browser to FastAPI | Health checks and email verification are available. Sign-in and HR requests are planned. | Treat form fields and company IDs as claims. Check identity, current membership and permission on the server. |
+| Browser to FastAPI | Health checks and email verification are available. Local sign-in and directory reads are available. HR files remain closed. | Treat form fields and company IDs as claims. Check identity, current membership and permission on the server. |
 | Mail worker to PostgreSQL | User ID and a fingerprint of the ticket. The database returns an eligible email address. | Restrict who can issue tickets. Check the user is active, unverified and outside the resend wait. |
 | Mail worker to Mailpit | Email address and the original one-use ticket | Keep the test inbox private. Anyone who can read it can copy the link. |
 | App to PostgreSQL | The original ticket when checking it | Check the fingerprint and expiry, then use the ticket once. Keep the original out of logs. |
@@ -49,7 +49,7 @@ isolated services for every check.
 | R3 · Missing evidence | Nobody can explain who granted a payroll role. | No complete audit history yet. | Record actor, company, action, record ID, time and result. Check that ordinary users cannot edit the history. |
 | R4 · Private data exposure | A link appears in a browser history, support log or monitoring report. | Local destination checks and hidden SQL parameters reduce exposure. | Trace a fake ticket through the full confirmation flow. Check browser history, redirects, proxy logs, errors and analytics for copies. |
 | R5 · Service overload | Lots of requests fill inboxes or keep the password checker busy. | A 60-second resend wait per user and limited simultaneous hash work. | Test limits across accounts and request sources. Responses for known and unknown addresses must look alike. |
-| R6 · Extra privileges | A manager gives themselves ownership or reads another company's payroll. | Database roles separate mail and app duties. Company permissions are pending. | Repeat Ada's example for reads, writes, searches, exports and background jobs. Denied actions must reveal no records and change nothing. |
+| R6 · Extra privileges | A manager gives themselves ownership or reads another company's payroll. | Database roles separate mail and app duties. [Directory permissions](../EASEHR_ENGINEERING_PROGRESS_10.md) check membership and role on each read. | Repeat Ada's example for reads, writes, searches, exports and background jobs. Denied actions must reveal no records and change nothing. |
 
 ## Three decisions that need special care
 

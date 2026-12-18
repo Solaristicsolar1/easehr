@@ -22,7 +22,7 @@ run, stop the action. Hiding a button is never enough.
 | Future AI assistant | Approved tools within the caller's current permissions | Cannot approve its own request or take instructions from uploaded files as permission. |
 
 The database duties above reflect the current verification design.
-Employee, owner, manager and AI permissions are requirements for future work.
+The [local directory](../EASEHR_ENGINEERING_PROGRESS_10.md) enforces read scopes. Sensitive writes and AI permissions remain future work.
 
 Each active company must have exactly one Root Owner. For transfers,
 require a fresh sign-in, a second factor and acceptance by the new owner.

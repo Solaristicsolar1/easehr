@@ -95,8 +95,8 @@ local copy. The test app needs a browser with WebAuthn JSON support.
 A trusted backend can request `require_bound_pair=True` on verification.
 This requires two non-syncable credential records and a signature from
 one of them. The server must select this policy for sensitive operations.
-The setting is absent from browser input. There is no current role or
-session system enforcing this rule for administrators.
+The setting is absent from browser input. The [company directory](EASEHR_ENGINEERING_PROGRESS_10.md)
+requires this level of sign-in to see other people.
 
 The backup flag cannot prove two physical devices, a manufacturer or
 hardware protection. For managed hardware, review device attestation,

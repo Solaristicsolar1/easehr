@@ -12,13 +12,15 @@ from easehr.modules.authentication.models import (
     VerificationLimit,
     VerificationOutbox,
 )
-from easehr.modules.organisations.models import Organisation
+from easehr.modules.organisations.models import CompanyEvent, Membership, Organisation
 from easehr.modules.users.models import User
 
 __all__ = [
     "Base",
+    "CompanyEvent",
     "EmailVerification",
     "LoginSession",
+    "Membership",
     "MfaEvent",
     "MfaFactor",
     "Organisation",

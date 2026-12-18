@@ -19,7 +19,14 @@ def anyio_backend():
 
 
 @pytest.fixture
-async def client(monkeypatch, mfa):
+async def client(monkeypatch, mfa, account):
+    # All loopback tests share one source. Start an independent test window.
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM verification_limits WHERE bucket=sha256('local-passkeys'::bytea)"
+            )
+        )
     monkeypatch.setattr(app.state, "service", mfa[0], raising=False)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
@@ -227,3 +234,147 @@ async def test_lost_phone_ends_session_and_prevents_login(client, setup_key, mfa
     assert await service.begin(uid, password, setup_key[1])
     assert (await client.post("/sessions", json={})).status_code == 401
     assert (await client.post("/login", json=credentials(setup_key))).status_code == 403
+
+
+async def test_company_scope_and_revocation(client, setup_key, companies, account):
+    green, blue, red, _ = companies
+
+    async def directory(org, **claims):
+        return await client.post(
+            "/directory", json={"organisation_id": str(org), **claims}
+        )
+
+    assert (await directory(green)).status_code == 401
+    await login(client, setup_key)
+    listing = (await client.post("/companies", json={})).json()["companies"]
+    assert [(c["name"], c["scope"]) for c in listing] == [
+        ("Blue School", "self"),
+        ("Green Farm", "self"),
+    ]
+    assert (await directory(green, role="root_owner")).status_code == 400
+    assert (await directory(green, user_id=str(uuid4()))).status_code == 400
+    assert (await directory(red)).status_code == 403
+    assert (await directory(red)).json() == (await directory(uuid4())).json()
+    assert [m["name"] for m in (await directory(green)).json()["members"]] == ["Ada"]
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM company_events WHERE actor=:uid AND organisation_id=:org AND NOT allowed"
+                ),
+                {"uid": account[0], "org": red},
+            )
+            == 2
+        )
+        await db.execute(
+            text(
+                "UPDATE memberships SET suspended=true WHERE user_id=:uid AND organisation_id=:org"
+            ),
+            {"uid": account[0], "org": green},
+        )
+    assert (await directory(green)).status_code == 403
+    assert (await directory(blue)).status_code == 200
+    await client.post("/logout", json={})
+    assert (await directory(blue)).status_code == 401
+
+
+async def test_directory_role_changes(client, companies, mfa, account):
+    green, blue, _, _ = companies
+    service, uid, *_ = mfa
+    async with service.sessions.begin() as db:
+        await db.execute(text("SELECT public.lock_passkey_user(:uid)"), {"uid": uid})
+        grant = await issue(db, uid, "passkey", "", "", bound_pair=True)
+    client.cookies.set(COOKIE, grant.secret.get_secret_value())
+
+    async def directory(org):
+        return await client.post("/directory", json={"organisation_id": str(org)})
+
+    assert [m["name"] for m in (await directory(blue)).json()["members"]] == [
+        "Blue Ada"
+    ]
+    for role, names in (
+        ("manager", ["Ada", "Ben"]),
+        ("hr", ["Ada", "Ben", "Boss"]),
+        ("admin", ["Ada", "Ben", "Boss"]),
+        ("employee", ["Ada"]),
+    ):
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE memberships SET role=:role WHERE organisation_id=:org AND user_id=:uid"
+                ),
+                {"role": role, "org": green, "uid": uid},
+            )
+        members = (await directory(green)).json()["members"]
+        assert [m["name"] for m in members] == names
+        for m in members:
+            assert set(m) == (
+                {"id", "name", "role"}
+                if role == "admin" or m["name"] == "Ada"
+                else {"id", "name"}
+            )
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET suspended=true WHERE role='root_owner' AND organisation_id=:org"
+            ),
+            {"org": green},
+        )
+    assert (await directory(green)).status_code == 403
+    assert (await directory(blue)).status_code == 200
+    # Simulate a newly assigned owner in the isolated fixture.
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET role='employee' WHERE organisation_id=:org AND role='root_owner'"
+            ),
+            {"org": green},
+        )
+        await db.execute(
+            text(
+                "UPDATE memberships SET role='root_owner' WHERE organisation_id=:org AND user_id=:uid"
+            ),
+            {"org": green, "uid": uid},
+        )
+    assert [m["role"] for m in (await directory(green)).json()["members"]] == [
+        "root_owner",
+        "employee",
+    ]
+    assert len((await directory(blue)).json()["members"]) == 1
+
+
+async def test_company_constraints_and_privileges(companies, account, mfa):
+    from sqlalchemy.exc import IntegrityError
+
+    green, blue, _, manager = companies
+    for query in (
+        "UPDATE memberships SET manager_id=:manager WHERE organisation_id=:blue",
+        "UPDATE memberships SET role='root_owner' WHERE organisation_id=:green AND id=:manager",
+        "UPDATE memberships SET role='superuser' WHERE organisation_id=:blue",
+    ):
+        with pytest.raises(IntegrityError):
+            async with account[1].begin() as db:
+                await db.execute(
+                    text(query), {"manager": manager, "green": green, "blue": blue}
+                )
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            for table in ("memberships", "company_events", "organisations"):
+                assert not await db.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user,CAST(:t AS text),'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                    ),
+                    {"t": table},
+                )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.company_access(uuid,uuid)','EXECUTE')"
+                )
+            ) is (factory is mfa[0].sessions)
+
+
+async def test_directory_shares_local_request_limit(client, mfa):
+    async with mfa[0].sessions.begin() as db:
+        for _ in range(60):
+            assert await db.scalar(text("SELECT public.allow_passkey_source()"))
+    assert (await client.post("/companies", json={})).status_code == 429

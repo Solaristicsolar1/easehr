@@ -193,6 +193,24 @@ async def test_manage_two_keys(mfa, setup_key, browser, account):
     assert (await finish(service, await answer(page, strict)))[
         "event"
     ] == "passkey_bound_verified"
+    from easehr.modules.authentication.passkeys import start_login
+    from easehr.modules.authentication.sessions import Login
+
+    flow = await start_login(
+        service, Login(email=f"{uid}@example.com", password=password), "", ""
+    )
+    assert await finish(service, await answer(page, flow), login=True)
+    async with account[1].begin() as db:
+        assert await db.scalar(
+            text("SELECT bound_pair FROM login_sessions WHERE user_id=:uid"),
+            {"uid": uid},
+        )
+        await db.execute(
+            text(
+                "UPDATE verification_limits SET expires_at=now() WHERE bucket=sha256('mfa:'::bytea || uuid_send(:uid))"
+            ),
+            {"uid": uid},
+        )
     rename = await begin(
         service,
         Start(uid=uid, password=password, action="rename", target=first, name="Old"),
@@ -208,7 +226,7 @@ async def test_manage_two_keys(mfa, setup_key, browser, account):
     assert events[-3:] == ["passkey_added", "passkey_renamed", "passkey_revoked"]
 
 
-async def test_browser_page(mfa, setup_key, browser, monkeypatch):
+async def test_browser_page(mfa, setup_key, browser, monkeypatch, companies):
     page, _, _ = browser
     monkeypatch.setattr(app.state, "service", mfa[0], raising=False)
     start, _ = setup_key
@@ -251,6 +269,10 @@ async def test_browser_page(mfa, setup_key, browser, monkeypatch):
         await page.click("#prove")
         await page.get_by_text("This browser", exact=False).wait_for()
         assert not await page.evaluate("document.cookie")
+        await page.click("#companies")
+        await page.get_by_text("Green Farm · manager · self").click()
+        await page.get_by_text("Ada · manager", exact=True).wait_for()
+        assert "Ben" not in await page.inner_text("#directory")
         await page.click("#logout")
         await page.get_by_text("Signed out.", exact=True).wait_for()
 

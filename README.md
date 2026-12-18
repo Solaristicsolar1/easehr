@@ -8,6 +8,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
 - [Lost device scenarios and safeguards](docs/EASEHR_ENGINEERING_PROGRESS_09.md)
+- [Company roles and directory access](docs/EASEHR_ENGINEERING_PROGRESS_10.md)
 
 - [Authenticator setup and recovery](docs/EASEHR_ENGINEERING_PROGRESS_06.md)
   covers Phase 5.4. Create the MFA role before applying migration 0008.
@@ -54,7 +55,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
   device replacement. A separate local WebAuthn app supports up to ten
   credentials and blocks code-based fallback after the first key is added.
   The local sign-in page issues revocable sessions after password and MFA checks.
-  Sessions currently protect browser management only.
+  Sessions protect browser management and a company-specific read-only directory.
 - Production delivery and registration remain future work.
 
 ## Local email testing

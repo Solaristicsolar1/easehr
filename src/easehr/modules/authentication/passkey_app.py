@@ -30,6 +30,7 @@ from easehr.modules.authentication.sessions import (
     LIFETIME,
     Grant,
     Login,
+    authenticate,
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
@@ -111,6 +112,14 @@ async def login_page():
     return render(LOGIN_PAGE)
 
 
+class CompanyList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Directory(CompanyList):
+    organisation_id: UUID
+
+
 class Revoke(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
@@ -125,6 +134,8 @@ def session_response(result: dict | None):
 
 @app.post("/login")
 @app.post("/login/finish")
+@app.post("/companies")
+@app.post("/directory")
 @app.post("/sessions")
 @app.post("/revoke")
 @app.post("/logout")
@@ -146,6 +157,25 @@ async def operation(request: Request):
         path = request.url.path
         agent = request.headers.get("user-agent", "")
         previous = request.cookies.get(COOKIE, "")
+        if path in {"/companies", "/directory"}:
+            company = None
+            if path == "/directory":
+                company = Directory.model_validate_json(data).organisation_id
+            else:
+                CompanyList.model_validate_json(data)
+            async with service.sessions.begin() as db:
+                identity = await authenticate(db, previous)
+                if identity is None:
+                    return denied(401)
+                current, _, now = identity
+                result = await db.scalar(
+                    text("SELECT public.company_access(:sid,:company)"),
+                    {"sid": current.id, "company": company},
+                )
+                if result is None:
+                    return denied()
+                current.last_seen = max(now, current.last_seen)
+                return JSONResponse(result, headers=HEADERS)
         if path == "/login":
             result = await start_login(
                 service, Login.model_validate_json(data), agent, previous

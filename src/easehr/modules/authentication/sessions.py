@@ -73,7 +73,13 @@ async def active(db: AsyncSession, uid: UUID, now: datetime) -> list[LoginSessio
 
 
 async def issue(
-    db: AsyncSession, uid: UUID, method: str, agent: str, previous: str
+    db: AsyncSession,
+    uid: UUID,
+    method: str,
+    agent: str,
+    previous: str,
+    *,
+    bound_pair: bool = False,
 ) -> Grant:
     now = await db.scalar(text("SELECT clock_timestamp()"))
     old = digest(previous)
@@ -90,6 +96,7 @@ async def issue(
             user_id=uid,
             token_hash=digest(raw),
             method=method,
+            bound_pair=bound_pair,
             browser=browser_name(agent),
             created_at=now,
             last_seen=now,
@@ -99,9 +106,9 @@ async def issue(
     return Grant(SecretStr(raw))
 
 
-async def manage(
-    db: AsyncSession, secret: str, action: str, target: UUID | None = None
-) -> dict | None:
+async def authenticate(
+    db: AsyncSession, secret: str
+) -> tuple[LoginSession, list[LoginSession], datetime] | None:
     fingerprint = digest(secret)
     if fingerprint is None:
         return None
@@ -118,6 +125,17 @@ async def manage(
     current = next((r for r in rows if r.token_hash == fingerprint), None)
     if current is None:
         return None
+    return current, rows, now
+
+
+async def manage(
+    db: AsyncSession, secret: str, action: str, target: UUID | None = None
+) -> dict | None:
+    identity = await authenticate(db, secret)
+    if identity is None:
+        return None
+    current, rows, now = identity
+    uid = current.user_id
     if action == "logout-all":
         await db.execute(delete(LoginSession).where(LoginSession.user_id == uid))
         await db.execute(

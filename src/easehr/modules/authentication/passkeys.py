@@ -228,6 +228,7 @@ def _verify(flow: PasskeyChallenge, keys: list[Passkey], response: dict):
     ):
         raise ValueError
     key.counter = result.new_sign_count
+    return key
 
 
 async def _advance(db, flow, keys, response):
@@ -374,9 +375,15 @@ async def finish(
             keys = await _devices(db, uid)
             try:
                 if login:
-                    _verify(flow, keys, request.credential)
+                    signer = _verify(flow, keys, request.credential)
+                    bound_pair = (
+                        not signer.backup_eligible
+                        and sum(not k.backup_eligible for k in keys) >= 2
+                    )
                     await db.delete(flow)
-                    return await issue(db, uid, "passkey", agent, previous)
+                    return await issue(
+                        db, uid, "passkey", agent, previous, bound_pair=bound_pair
+                    )
                 result, event = await _advance(db, flow, keys, request.credential)
             except (
                 WebAuthnException,

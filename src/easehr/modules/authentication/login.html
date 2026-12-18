@@ -32,6 +32,10 @@ li small{display:block}li button,#all{color:#92341a;background:#fff1eb}#status{f
 <p>End a session you don’t recognise. Browser names are estimates.</p>
 <ul></ul>
 <footer><button id="logout">Sign out</button><button id="all">Sign out everywhere</button></footer>
+<h2>Company access</h2>
+<button id="companies">Show my companies</button>
+<div id="choices"></div>
+<div id="directory" aria-live="polite"></div>
 </section>
 <p role="status" id="status"></p>
 <a href="/">Manage passkeys</a>
@@ -41,7 +45,14 @@ const el=id=>document.getElementById(id);
 const form=document.querySelector('form');
 const list=document.querySelector('ul');
 let challenge=null;
+let generation=0;
+function clearCompanies(){
+  generation++;
+  el('choices').replaceChildren();
+  el('directory').replaceChildren();
+}
 function showEntry(message=''){
+  clearCompanies();
   list.replaceChildren(); challenge=null; form.hidden=false;
   el('prove').hidden=true; el('entry').hidden=false; el('account').hidden=true;
   el('status').textContent=message;
@@ -52,7 +63,42 @@ async function send(path,body={}){
   if(!response.ok) throw new Error(String(response.status));
   return response.json();
 }
+async function browse(company){
+  if(!company) clearCompanies();
+  const selected=++generation;
+  const output=el('directory');
+  output.textContent='Checking access…';
+  try{
+    const result=company?await send('/directory',{organisation_id:company.id}):await send('/companies');
+    if(selected!==generation) return;
+    if(!company){
+      output.textContent=result.companies.length?'':'No active company memberships.';
+      for(const c of result.companies){
+        const button=document.createElement('button');
+        button.textContent=c.name+' · '+c.role.replace('_',' ')+' · '+c.scope;
+        button.onclick=()=>browse(c);
+        el('choices').append(button);
+      }
+      return;
+    }
+    const heading=document.createElement('h3');
+    heading.textContent=company.name;
+    output.replaceChildren(heading);
+    for(const member of result.members){
+      const row=document.createElement('p');
+      row.textContent=member.name+(member.role?' · '+member.role.replace('_',' '):'');
+      output.append(row);
+    }
+    if(result.members.length===100) output.append('Showing up to 100 entries.');
+  }catch(e){
+    if(selected!==generation) return;
+    if(e.message==='401') showEntry('Please sign in again.');
+    else {clearCompanies();output.textContent='Company unavailable. Check access again.'}
+  }
+}
+el('companies').onclick=()=>browse();
 async function change(path,body){
+  clearCompanies();
   try{
     const result=await send(path,body);
     if(result.signed_out) showEntry('Signed out.');
