@@ -6,6 +6,64 @@ set -euo pipefail
 # Only the current operating system user can read generated files.
 umask 077
 
+create_mailer_role() {
+    local secret=$1
+
+    printf '%s\n' "$secret" "$secret" |
+        "${compose[@]}" exec -T "$service" \
+        psql -X -w -1 -v ON_ERROR_STOP=1 \
+        -U "$admin" -d "$database" \
+        -c 'CREATE ROLE easehr_mailer LOGIN
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+            NOREPLICATION NOBYPASSRLS;
+            GRANT USAGE ON SCHEMA public TO easehr_mailer;' \
+        -c "GRANT CONNECT ON DATABASE $database TO easehr_mailer" \
+        -c '\password easehr_mailer'
+}
+
+
+if [[ ${1:-} == mailer ]]; then
+    compose=(docker compose)
+    service=postgres
+    admin=easehr_app
+    database=easehr
+
+    git check-ignore -q .env.mailer || {
+        echo "Add .env.mailer to .gitignore and ensure it is untracked."
+        exit 1
+    }
+
+    if [[ -e .env.mailer || -L .env.mailer ]]; then
+        echo "Existing .env.mailer preserved. No role changes made."
+        exit 1
+    fi
+
+    exists=$(docker compose exec -T postgres psql -XwAt \
+        -U easehr_app -d easehr \
+        -c "SELECT EXISTS (
+                SELECT FROM pg_roles
+                WHERE rolname='easehr_mailer'
+            )")
+
+    [[ $exists == f ]] || {
+        echo "Check existing mailer role."
+        exit 1
+    }
+
+    mailer=$(openssl rand -hex 32)
+
+    (
+        set -C
+
+        printf 'EASEHR_MAILER_PASSWORD=%s\n' \
+            "$mailer" > .env.mailer
+    )
+
+    create_mailer_role "$mailer"
+
+    exit 0
+fi
+
 runtime=$(openssl rand -hex 32)
 migrator=$(openssl rand -hex 32)
 
@@ -48,7 +106,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "Use dev or test"
+    echo "Use dev, mailer or test"
     exit 2
     ;;
 esac
@@ -112,6 +170,15 @@ printf '%s\n' \
 if [[ $1 == test ]]; then
     export EASEHR_TEST_RUNTIME_PASSWORD="$runtime"
     export EASEHR_TEST_MIGRATOR_PASSWORD="$migrator"
+
+    mailer=$(openssl rand -hex 32)
+
+    create_mailer_role "$mailer"
+
+    export EASEHR_TEST_MAILER_PASSWORD="$mailer"
+
+    export EASEHR_TEST_MAILPIT_PORT=11025
+    export EASEHR_TEST_MAILPIT_URL=http://127.0.0.1:18025
 
     uv run pytest -q
 fi

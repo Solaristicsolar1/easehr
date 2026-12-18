@@ -2,7 +2,7 @@ import asyncio
 
 from sqlalchemy import text
 
-from easehr.core.config import MigrationSettings, Settings
+from easehr.core.config import MailerSettings, MigrationSettings, Settings
 from easehr.database.session import create_database_engine
 
 
@@ -61,6 +61,12 @@ async def main() -> None:
         MigrationSettings(),
         "easehr_migrator",
         True,
+    )
+
+    await check(
+        MailerSettings(),
+        "easehr_mailer",
+        False,
     )
 
 

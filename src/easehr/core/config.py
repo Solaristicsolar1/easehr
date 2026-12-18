@@ -101,3 +101,23 @@ class MigrationSettings(Settings):
         repr=False,
         exclude=True,
     )
+
+
+class MailerSettings(Settings):
+    """Database configuration for the email delivery worker."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env.mailer",
+    )
+
+    db_user: Literal["easehr_mailer"] = Field(
+        default="easehr_mailer",
+        validation_alias="EASEHR_MAILER_USER",
+    )
+
+    db_password: SecretStr = Field(
+        validation_alias="EASEHR_MAILER_PASSWORD",
+        min_length=1,
+        repr=False,
+        exclude=True,
+    )

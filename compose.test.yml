@@ -26,3 +26,16 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+
+  mailpit_test:
+    image: axllent/mailpit:v1.35.1
+
+    ports:
+      - "127.0.0.1:11025:1025"
+      - "127.0.0.1:18025:8025"
+
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
