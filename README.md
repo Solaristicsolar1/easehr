@@ -5,6 +5,9 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Verification outbox and worker](docs/EASEHR_ENGINEERING_PROGRESS_04.md)
+  covers Phase 5.3B.4, local setup and failure recovery.
+
 - [Automatic checks](docs/security/AUTOMATED_CHECKS.md) explains how to run the tests and respond to failed security checks.
 
 - [Security policy](docs/security/SECURITY_POLICY.md) describes access rules,
@@ -35,7 +38,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
   been checked locally.
 - Local SMTP delivery sends a single recipient a multipart verification
   message. The plain-text and HTML versions share one single-use link.
-- Production delivery, background retries, public authentication APIs and
+- A PostgreSQL outbox supports retries and crash recovery for queued requests.
+- Production delivery, public authentication APIs and
   MFA remain future work.
 
 ## Local email testing

@@ -3,12 +3,10 @@ import os
 import secrets
 from datetime import timedelta
 from hashlib import sha256
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -27,30 +25,6 @@ from easehr.modules.authentication.passwords import (
     hash_password,
     verify_password,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def migrated_db(clean_env, monkeypatch):
-    """Prepare the isolated database with all migrations applied."""
-
-    password = os.getenv("EASEHR_TEST_MIGRATOR_PASSWORD")
-
-    if not password:
-        pytest.skip("Requires the isolated Compose test database")
-
-    monkeypatch.setenv("EASEHR_MIGRATOR_PASSWORD", password)
-    monkeypatch.setenv("EASEHR_ENVIRONMENT", "testing")
-    monkeypatch.setenv("EASEHR_DB_HOST", "127.0.0.1")
-    monkeypatch.setenv("EASEHR_DB_PORT", "55432")
-    monkeypatch.setenv("EASEHR_DB_NAME", "easehr_test")
-
-    config = Config(str(ROOT / "alembic.ini"))
-
-    command.upgrade(config, "head")
-
-    return config
 
 
 def test_migrations_match_models(migrated_db):

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from easehr.database.base import Base
@@ -69,5 +69,34 @@ class EmailVerification(Base):
         CheckConstraint(
             "expires_at > issued_at",
             name="expiry",
+        ),
+    )
+
+
+class VerificationOutbox(Base):
+    """One delivery slot per account, with no message or token payload."""
+
+    __tablename__ = "verification_outbox"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[str] = mapped_column(String(12))
+    attempts: Mapped[int]
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claim_id: Mapped[UUID | None]
+
+    __table_args__ = (
+        CheckConstraint("attempts BETWEEN 0 AND 5", name="attempts"),
+        CheckConstraint(
+            "state IN ('queued','sending','sent','dead') "
+            "AND (state = 'sending') = (claim_id IS NOT NULL) "
+            "AND (state IN ('sending','queued')) = (due_at IS NOT NULL)",
+            name="state",
+        ),
+        Index(
+            "ix_verification_outbox_due_at",
+            "due_at",
+            postgresql_where=text("due_at IS NOT NULL"),
         ),
     )
