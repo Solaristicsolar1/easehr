@@ -1,7 +1,8 @@
 # Phase 5.4B–E — Passkeys and security keys
 
 **Use test accounts only.** This local tool checks an identity and manages
-credentials. It opens no login session and grants no company permissions.
+credentials. Device checks grant no company permissions. To open a session,
+use the separate [sign-in page](EASEHR_ENGINEERING_PROGRESS_08.md).
 
 Imagine you have a stamp that works only for one website. EaseHR sends a
 new piece of paper each time. Your device checks the website, asks for a

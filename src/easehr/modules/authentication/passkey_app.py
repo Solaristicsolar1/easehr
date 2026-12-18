@@ -3,11 +3,12 @@
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+from uuid import UUID
 
 from asyncpg import PostgresError
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -16,22 +17,43 @@ from easehr.database.session import create_database_engine, create_session_facto
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
 from easehr.modules.authentication.mfa import MfaService
-from easehr.modules.authentication.passkeys import ORIGIN, Finish, Start, begin, finish
+from easehr.modules.authentication.passkeys import (
+    ORIGIN,
+    Finish,
+    Start,
+    begin,
+    finish,
+    start_login,
+)
+from easehr.modules.authentication.sessions import (
+    COOKIE,
+    LIFETIME,
+    Grant,
+    Login,
+    manage,
+)
 from easehr.modules.authentication.verification_api import _csp_hash
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
-SCRIPT = PAGE.split("<script>")[1].split("</script>")[0]
-STYLE = PAGE.split("<style>")[1].split("</style>")[0]
+LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "publickey-credentials-create=(self), publickey-credentials-get=(self)",
-    "Content-Security-Policy": f"default-src 'none'; script-src 'sha256-{_csp_hash(SCRIPT)}'; "
-    f"style-src 'sha256-{_csp_hash(STYLE)}'; connect-src 'self'; "
-    "frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
 }
+
+
+def render(html: str) -> HTMLResponse:
+    script = html.split("<script>")[1].split("</script>")[0]
+    style = html.split("<style>")[1].split("</style>")[0]
+    policy = (
+        f"default-src 'none'; script-src 'sha256-{_csp_hash(script)}'; "
+        f"style-src 'sha256-{_csp_hash(style)}'; connect-src 'self'; "
+        "frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    )
+    return HTMLResponse(html, headers={**HEADERS, "Content-Security-Policy": policy})
 
 
 @asynccontextmanager
@@ -81,9 +103,32 @@ async def local_only(request: Request, call_next):
 
 @app.get("/")
 async def page():
-    return HTMLResponse(PAGE, headers=HEADERS)
+    return render(PAGE)
 
 
+@app.get("/login")
+async def login_page():
+    return render(LOGIN_PAGE)
+
+
+class Revoke(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+
+
+def session_response(result: dict | None):
+    response = JSONResponse(result, headers=HEADERS) if result else denied(401)
+    if not result or result.get("signed_out"):
+        response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
+    return response
+
+
+@app.post("/login")
+@app.post("/login/finish")
+@app.post("/sessions")
+@app.post("/revoke")
+@app.post("/logout")
+@app.post("/logout-all")
 @app.post("/start")
 @app.post("/finish")
 async def operation(request: Request):
@@ -98,12 +143,41 @@ async def operation(request: Request):
             if len(data) + len(chunk) > 65536:
                 return denied(413)
             data.extend(chunk)
-        if request.url.path == "/start":
+        path = request.url.path
+        agent = request.headers.get("user-agent", "")
+        previous = request.cookies.get(COOKIE, "")
+        if path == "/login":
+            result = await start_login(
+                service, Login.model_validate_json(data), agent, previous
+            )
+        elif path == "/start":
             result = await begin(service, Start.model_validate_json(data))
+        elif path in {"/finish", "/login/finish"}:
+            result = await finish(
+                service,
+                Finish.model_validate_json(data),
+                login=path == "/login/finish",
+                agent=agent,
+                previous=previous,
+            )
         else:
-            result = await finish(service, Finish.model_validate_json(data))
+            target = Revoke.model_validate_json(data).id if path == "/revoke" else None
+            async with service.sessions.begin() as db:
+                return session_response(await manage(db, previous, path[1:], target))
     except (ValidationError, json.JSONDecodeError):
         return denied(400)
     except (OSError, SQLAlchemyError, PostgresError):
         return denied(503)
+    if isinstance(result, Grant):
+        response = JSONResponse({"signed_in": True}, headers=HEADERS)
+        response.set_cookie(
+            COOKIE,
+            result.secret.get_secret_value(),
+            max_age=int(LIFETIME.total_seconds()),
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+        return response
     return JSONResponse(result, headers=HEADERS) if result else denied()

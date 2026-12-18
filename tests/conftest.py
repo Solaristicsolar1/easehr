@@ -1,9 +1,11 @@
 import os
 import secrets
+import time
 from importlib import import_module
 from pathlib import Path
 from uuid import uuid4
 
+import pyotp
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -19,6 +21,7 @@ from easehr.core.config import (
 )
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.modules.authentication.mfa import MfaService
+from easehr.modules.authentication.passkeys import Start
 from easehr.modules.authentication.passwords import hash_password
 
 
@@ -146,3 +149,21 @@ async def mfa(account, monkeypatch):
                 {"uid": uid},
             )
         await engine.dispose()
+
+
+@pytest.fixture
+async def setup_key(mfa):
+    service, uid, password, _ = mfa
+    pending = await service.begin(uid, password)
+    otp = pyotp.parse_uri(pending.uri.get_secret_value())
+    activated = await service.confirm(
+        uid, password, pending.challenge, SecretStr(otp.now())
+    )
+    assert activated
+    return Start(
+        uid=uid,
+        password=password,
+        code=SecretStr(otp.at(int(time.time()) + 30)),
+        action="add",
+        name="First key",
+    ), activated.recovery_codes[0]

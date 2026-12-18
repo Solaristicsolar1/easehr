@@ -1,12 +1,9 @@
 import asyncio
 import shutil
-import time
 
 import httpx
-import pyotp
 import pytest
 from playwright.async_api import async_playwright
-from pydantic import SecretStr
 from sqlalchemy import text
 
 from easehr.modules.authentication.passkey_app import app
@@ -18,24 +15,6 @@ pytestmark = pytest.mark.anyio
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
-
-
-@pytest.fixture
-async def setup_key(mfa):
-    service, uid, password, _ = mfa
-    pending = await service.begin(uid, password)
-    otp = pyotp.parse_uri(pending.uri.get_secret_value())
-    activated = await service.confirm(
-        uid, password, pending.challenge, SecretStr(otp.now())
-    )
-    assert activated
-    return Start(
-        uid=uid,
-        password=password,
-        code=SecretStr(otp.at(int(time.time()) + 30)),
-        action="add",
-        name="First key",
-    ), activated.recovery_codes[0]
 
 
 async def test_bootstrap_needs_existing_factor(mfa, setup_key):
@@ -264,6 +243,15 @@ async def test_browser_page(mfa, setup_key, browser, monkeypatch):
         await page.click("#next")
         await page.get_by_text("Success.", exact=False).wait_for()
         assert "Virtual test key" in await page.inner_text("#devices")
+        await page.goto(ORIGIN + "/login")
+        await page.fill("#email", f"{start.uid}@example.com")
+        await page.fill("#password", start.password.get_secret_value())
+        await page.click("form button")
+        await page.click("#prove")
+        await page.get_by_text("This browser", exact=False).wait_for()
+        assert not await page.evaluate("document.cookie")
+        await page.click("#logout")
+        await page.get_by_text("Signed out.", exact=True).wait_for()
 
 
 async def test_syncable_credential_and_bad_signature(mfa, setup_key, browser):
@@ -281,3 +269,24 @@ async def test_syncable_credential_and_bad_signature(mfa, setup_key, browser):
     signed = await answer(page, request)
     signed.credential["response"]["signature"] = "AAAA"
     assert not await finish(service, signed)
+
+
+async def test_passkey_approval_is_bound_to_its_purpose(mfa, setup_key, browser):
+    from easehr.modules.authentication.passkeys import start_login
+    from easehr.modules.authentication.sessions import Login
+
+    page, _, _ = browser
+    service, uid, password, _ = mfa
+    create = await begin(service, setup_key[0])
+    proof = await finish(service, await answer(page, create))
+    assert await finish(service, await answer(page, proof))
+
+    login = Login(email=f"{uid}@example.com", password=password, code=setup_key[0].code)
+    flow = await start_login(service, login, "", "")
+    assert flow["stage"] == "authorize"
+    signed = await answer(page, flow)
+    assert await finish(service, signed) is None
+    assert await finish(service, signed, login=True) is None
+
+    check = await begin(service, Start(uid=uid, password=password, action="verify"))
+    assert await finish(service, await answer(page, check), login=True) is None

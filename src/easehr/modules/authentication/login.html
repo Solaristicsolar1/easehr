@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:550px;margin:5vh auto;padding:clamp(20px,5vw,40px);border-radius:18px;background:white;box-shadow:0 8px 40px #18364610}
+header,footer{display:flex;gap:12px;justify-content:space-between;align-items:center}header strong{font-size:23px;color:#00675b}
+h1{font-size:28px;margin-bottom:8px}p,small{color:#39535b}a{color:#00675b}
+label{display:block;margin:16px 0;font-size:14px;font-weight:600}
+input,button{display:block;width:100%;border:1px solid #abbfbd;border-radius:8px;font:inherit;padding:11px;margin-top:6px;background:white;color:inherit}
+button{background:#00675b;color:white;font-weight:650;cursor:pointer;border:0}button:disabled{opacity:.65}
+[hidden]{display:none}ul{padding:0}li{list-style:none;border-top:1px solid #d5e1df;padding:16px 0}
+li small{display:block}li button,#all{color:#92341a;background:#fff1eb}#status{font-weight:600}
+</style>
+<main>
+<header><strong>EaseHR</strong><small>Local test accounts only</small></header>
+<section id="entry">
+<h1>Sign in</h1>
+<form method="post">
+<label>Email address<input type="email" required id="email" autocomplete="username"></label>
+<label>Password<input type="password" required id="password" autocomplete="current-password"></label>
+<label>Authenticator code<input id="code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" aria-describedby="hint"></label>
+<p id="hint">Leave the code blank if you use a passkey.</p>
+<button>Continue</button>
+</form>
+<button hidden id="prove">Use my passkey</button>
+</section>
+<section hidden id="account">
+<h1>Signed-in browsers</h1>
+<p>End a session you don’t recognise. Browser names are estimates.</p>
+<ul></ul>
+<footer><button id="logout">Sign out</button><button id="all">Sign out everywhere</button></footer>
+</section>
+<p role="status" id="status"></p>
+<a href="/">Manage passkeys</a>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const form=document.querySelector('form');
+const list=document.querySelector('ul');
+let challenge=null;
+function showEntry(message=''){
+  list.replaceChildren(); challenge=null; form.hidden=false;
+  el('prove').hidden=true; el('entry').hidden=false; el('account').hidden=true;
+  el('status').textContent=message;
+}
+async function send(path,body={}){
+  const response=await fetch(path,{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'});
+  if(!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+async function change(path,body){
+  try{
+    const result=await send(path,body);
+    if(result.signed_out) showEntry('Signed out.');
+    else await refresh();
+  }catch{showEntry('Could not confirm sign-out. Refresh and check your sessions.')}
+}
+async function refresh(initial=false){
+  try{
+    const result=await send('/sessions');
+    list.replaceChildren();
+    for(const item of result.sessions){
+      const li=document.createElement('li');
+      const title=document.createElement('strong');
+      title.textContent=item.browser+(item.current?' · This browser':'');
+      const info=document.createElement('small');
+      info.textContent=(item.method==='totp'?'Authenticator':'Passkey')+' · Last used '+new Date(item.last_seen).toLocaleString();
+      li.append(title,info);
+      if(!item.current){
+        const revoke=document.createElement('button');
+        revoke.textContent='End session';
+        revoke.onclick=()=>change('/revoke',{id:item.id});
+        li.append(revoke);
+      }
+      list.append(li);
+    }
+    el('status').textContent='';
+    el('entry').hidden=true;el('account').hidden=false;
+  }catch(e){showEntry(initial&&e.message==='401'?'':'Session unavailable. Please try again.')}
+}
+form.onsubmit=async e=>{
+  e.preventDefault();
+  const input={email:el('email').value,password:el('password').value,code:el('code').value};
+  form.hidden=true;form.reset();el('status').textContent='Checking your details…';
+  try{
+    challenge=await send('/login',input);
+    if(challenge.signed_in){challenge=null;await refresh();return;}
+    el('status').textContent='Confirm with your registered passkey.';
+    el('prove').hidden=false;
+  }catch{showEntry('Sign-in failed. Check your details or try again later.')}
+};
+el('prove').onclick=async()=>{
+  el('prove').hidden=true;
+  try{
+    const publicKey=PublicKeyCredential.parseRequestOptionsFromJSON(challenge.options);
+    const key=await navigator.credentials.get({publicKey});
+    await send('/login/finish',{ticket:challenge.ticket,credential:key.toJSON()});
+    challenge=null;await refresh();
+  }catch{showEntry('Passkey verification failed. Start again.')}
+};
+el('logout').onclick=()=>change('/logout');
+el('all').onclick=()=>change('/logout-all');
+window.addEventListener('pageshow',e=>{if(e.persisted) location.reload()});
+el('entry').hidden=true;
+refresh(true);
+</script>
+</html>

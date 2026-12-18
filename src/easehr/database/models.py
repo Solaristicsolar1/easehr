@@ -3,6 +3,7 @@
 from easehr.database.base import Base
 from easehr.modules.authentication.models import (
     EmailVerification,
+    LoginSession,
     MfaEvent,
     MfaFactor,
     Passkey,
@@ -17,6 +18,7 @@ from easehr.modules.users.models import User
 __all__ = [
     "Base",
     "EmailVerification",
+    "LoginSession",
     "MfaEvent",
     "MfaFactor",
     "Organisation",

@@ -40,7 +40,8 @@ from easehr.modules.authentication.models import (
     Passkey,
     PasskeyChallenge,
 )
-from easehr.modules.authentication.passwords import verify_password
+from easehr.modules.authentication.passwords import hash_password, verify_password
+from easehr.modules.authentication.sessions import Grant, Login, issue
 
 RP = "localhost"
 ORIGIN = "http://localhost:8765"
@@ -289,7 +290,61 @@ async def _advance(db, flow, keys, response):
     }, event
 
 
-async def finish(service: MfaService, request: Finish) -> dict | None:
+async def start_login(
+    service: MfaService, login: Login, agent: str, previous: str
+) -> Grant | dict | None:
+    """Choose the required factor on the server, regardless of submitted code."""
+    async with service.sessions.begin() as db:
+        account = (
+            await db.execute(
+                text("SELECT * FROM public.login_account(:email)"),
+                {"email": login.email},
+            )
+        ).one_or_none()
+        if account is None:
+            # Keep an Argon2 work cost for unknown, blocked and ineligible accounts.
+            await hash_password(SecretStr(token_hex(32)))
+            return None
+        uid = account.uid
+        if not await verify_password(login.password, SecretStr(account.credential)):
+            await _audit(db, uid, "login_denied")
+            return None
+        now = await db.scalar(text("SELECT clock_timestamp()"))
+        keys = await _devices(db, uid)
+        if keys:
+            await db.execute(
+                delete(PasskeyChallenge).where(PasskeyChallenge.user_id == uid)
+            )
+            flow = PasskeyChallenge(
+                user_id=uid,
+                action="login",
+                stage="authorize",
+                name="",
+                expires_at=now + timedelta(minutes=3),
+            )
+            options = _options(flow, keys)
+            db.add(flow)
+            await _audit(db, uid, "login_challenge")
+            return options
+        factor = await db.get(MfaFactor, uid)
+        if factor is not None and factor.active_id is not None:
+            verified, _ = service._apply(
+                factor, "verify", login.code.get_secret_value(), None, now, False
+            )
+            if verified is True:
+                return await issue(db, uid, "totp", agent, previous)
+        await _audit(db, uid, "login_denied")
+        return None
+
+
+async def finish(
+    service: MfaService,
+    request: Finish,
+    *,
+    login: bool = False,
+    agent: str = "",
+    previous: str = "",
+) -> dict | Grant | None:
     digest = sha256(request.ticket.get_secret_value().encode()).digest()
     async with service.sessions.begin() as db:
         uid = await db.scalar(
@@ -313,9 +368,15 @@ async def finish(service: MfaService, request: Finish) -> dict | None:
         if flow is None or recipient is None:
             return None
         result, event = None, "passkey_denied"
-        if flow.expires_at > await db.scalar(text("SELECT clock_timestamp()")):
+        if (flow.action == "login") == login and flow.expires_at > await db.scalar(
+            text("SELECT clock_timestamp()")
+        ):
             keys = await _devices(db, uid)
             try:
+                if login:
+                    _verify(flow, keys, request.credential)
+                    await db.delete(flow)
+                    return await issue(db, uid, "passkey", agent, previous)
                 result, event = await _advance(db, flow, keys, request.credential)
             except (
                 WebAuthnException,

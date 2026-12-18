@@ -187,3 +187,18 @@ class PasskeyChallenge(Base):
     public_key: Mapped[bytes | None]
     counter: Mapped[int | None] = mapped_column(BigInteger)
     backup_eligible: Mapped[bool | None]
+
+
+class LoginSession(Base):
+    """The browser holds the secret. This row holds only its fingerprint."""
+
+    __tablename__ = "login_sessions"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    token_hash: Mapped[bytes] = mapped_column(unique=True)
+    method: Mapped[str] = mapped_column(String(12))
+    browser: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
