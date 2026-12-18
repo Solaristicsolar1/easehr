@@ -10,6 +10,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Lost device scenarios and safeguards](docs/EASEHR_ENGINEERING_PROGRESS_09.md)
 - [Company roles and directory access](docs/EASEHR_ENGINEERING_PROGRESS_10.md)
 - [Supervised employee recovery](docs/EASEHR_ENGINEERING_PROGRESS_11.md)
+- [Ownership transfers and emergency plans](docs/EASEHR_ENGINEERING_PROGRESS_12.md)
 
 - [Authenticator setup and recovery](docs/EASEHR_ENGINEERING_PROGRESS_06.md)
   covers Phase 5.4. Create the MFA role before applying migration 0008.
@@ -58,6 +59,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
   The local sign-in page issues revocable sessions after password and MFA checks.
   Sessions protect browser management and a company-specific read-only directory.
 - Local employee recovery requires separate HR and security checks, a 24-hour hold and two replacement passkeys.
+- Root Owners can nominate successors and suspend departing admins in the local test app.
 - Production delivery and registration remain future work.
 
 ## Local email testing

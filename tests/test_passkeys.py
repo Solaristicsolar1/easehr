@@ -273,6 +273,22 @@ async def test_browser_page(mfa, setup_key, browser, monkeypatch, companies):
         await page.get_by_text("Green Farm · manager · self").click()
         await page.get_by_text("Ada · manager", exact=True).wait_for()
         assert "Ben" not in await page.inner_text("#directory")
+
+        async def unexpected(*args):
+            pytest.fail("Refused requests must not send ownership alerts")
+
+        monkeypatch.setattr(app.state, "ownership_notice", unexpected, raising=False)
+        await page.get_by_text("Manage company ownership").click()
+        await page.select_option("#action", "plan")
+        await page.fill("input[name=organisation_id]", str(companies[0]))
+        await page.fill("input[name=nominee]", str(companies[3]))
+        await page.click("form button")
+        assert str(companies[3]) in await page.inner_text("#summary")
+        await page.click("#confirm")
+        await page.get_by_text(
+            "Could not confirm the decision.", exact=False
+        ).wait_for()
+        await page.goto(ORIGIN + "/login")
         await page.click("#logout")
         await page.get_by_text("Signed out.", exact=True).wait_for()
 

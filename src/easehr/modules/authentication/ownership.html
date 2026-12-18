@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Company ownership · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:4vh auto;padding:clamp(18px,5vw,36px);background:white;border-radius:18px}
+a,strong{color:#00675b}h1{font-size:27px;margin-bottom:8px}p,small{color:#39535b}
+input,button,select{font:inherit;display:block;width:100%;padding:11px;margin:6px 0 16px;border:1px solid #abbfbd;border-radius:8px}
+button{background:#00675b;color:white;cursor:pointer;border:none}button:disabled{opacity:.6}
+[hidden]{display:none}#status,#summary{overflow-wrap:anywhere;white-space:pre-line;background:#eff5f3;padding:14px}#status:empty{display:none}
+#back{background:white;color:#00675b;border:1px solid #00675b}#confirm{background:#973e21}
+</style>
+<main>
+<strong>EaseHR</strong> · Local test accounts only
+<h1>Company ownership</h1>
+<p>Sign in with a device-bound key within five minutes of each decision. Check the company and membership IDs in the directory. Never use another person's login.</p>
+<form autocomplete="off" method="post">
+<label>Decision
+<select id="action">
+<option value="designate">Owner · Name an emergency successor</option>
+<option value="plan">Owner · Start a planned transfer</option>
+<option value="verify_authority">HR · Verify authority for an emergency</option>
+<option value="confirm_independently">Security · Confirm independent review</option>
+<option value="accept">Successor · Accept ownership</option>
+<option value="cancel">Participant · Stop a plan</option>
+<option value="suspend_admin">Owner · Suspend a departing administrator</option>
+</select></label>
+<p id="help"></p>
+<label>Company ID<input name="organisation_id" required></label>
+<label>Plan ID<input name="plan_id" required></label>
+<label>Administrator membership ID<input name="nominee" required></label>
+<label>HR membership ID<input name="hr" required></label>
+<label>Security reviewer membership ID<input name="security" required></label>
+<button>Review decision</button>
+</form>
+<section id="check" hidden>
+<h2>Check before confirming</h2>
+<p id="summary"></p>
+<button id="confirm">Confirm decision</button>
+<button id="back">Go back</button>
+</section>
+<p id="status" role="status"></p>
+<a href="/login">Return to sign-in and directory</a>
+</main>
+<script>
+const el=id=>document.getElementById(id),form=document.querySelector('form'),action=el('action');
+const advice={
+ designate:'Name three different people. This plan needs seven days before it can be used.',
+ plan:'Only the nominated administrator can accept, after a 24-hour wait.',
+ verify_authority:'Confirm only after checking formal authority and the original plan outside EaseHR.',
+ confirm_independently:'Confirm only after your own independent check. This begins a 72-hour objection period.',
+ accept:'You will become Root Owner. The former owner loses company access. Both accounts must sign in again.',
+ cancel:'This stops the selected pending plan. A new plan needs fresh approvals.',
+ suspend_admin:'The administrator immediately loses this company membership access. Plans involving them will stop.'
+};
+let pending;
+function configure(){
+ const a=action.value;
+ el('help').textContent=advice[a];
+ const fields=['organisation_id'];
+ if(a!=='cancel')fields.push('nominee');
+ if(a==='designate')fields.push('hr','security');
+ if(!['designate','plan','suspend_admin'].includes(a))fields.push('plan_id');
+ for(const input of form.querySelectorAll('input')){
+   input.disabled=!fields.includes(input.name);
+   input.parentElement.hidden=input.disabled;
+   input.value='';
+ }
+}
+action.onchange=configure;
+configure();
+form.onsubmit=e=>{
+ e.preventDefault();
+ pending={action:action.value};
+ const lines=[action.selectedOptions[0].textContent,advice[action.value]];
+ for(const input of form.querySelectorAll('input:enabled')){
+   pending[input.name]=input.value.trim();
+   lines.push(input.parentElement.textContent+' · '+pending[input.name]);
+ }
+ el('summary').textContent=lines.join('\n\n');
+ form.hidden=true;el('check').hidden=false;
+};
+el('back').onclick=()=>{pending=null;form.hidden=false;el('check').hidden=true};
+el('confirm').onclick=async()=>{
+ el('check').hidden=true;el('summary').textContent='';el('status').textContent='Checking approval…';
+ try{
+   const response=await fetch('/ownership',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',body:JSON.stringify(pending)});
+   if(!response.ok)throw Error();
+   const result=await response.json();
+   const lines=[{standby:'Emergency plan saved.',planned:'Transfer proposed.',review:'Waiting for security review.',holding:'Objection period started.',cancelled:'Plan stopped.',complete:'Ownership transferred. Sign in again.',suspended:'Administrator suspended.'}[result.state]];
+   if(result.plan_id)lines.push('Plan ID · '+result.plan_id);
+   if(['planned','standby','holding'].includes(result.state))lines.push('Earliest next step · '+new Date(result.ready_at).toLocaleString());
+   if(['planned','standby','holding','review'].includes(result.state))lines.push('Expires · '+new Date(result.expires_at).toLocaleString());
+   el('status').textContent=lines.join('\n');
+ }catch{el('status').textContent='Could not confirm the decision. Check your sign-in, IDs and plan status before trying again.'}
+ pending=null;
+};
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+</script>
+</html>

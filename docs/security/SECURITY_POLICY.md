@@ -27,7 +27,8 @@ The [local directory](../EASEHR_ENGINEERING_PROGRESS_10.md) enforces read scopes
 Each active company must have exactly one Root Owner. For transfers,
 require a fresh sign-in, a second factor and acceptance by the new owner.
 Make both ownership changes together so a failure leaves the original
-owner in place. Record the decision and notify both parties.
+owner in place. Record the decision and notify both parties. See the
+[local ownership exercise](../EASEHR_ENGINEERING_PROGRESS_12.md) for timing and limits.
 
 ## What must stay private?
 

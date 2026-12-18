@@ -70,7 +70,7 @@ Recommended company procedure for a future assisted recovery service:
    verify two independent keys, then require a fresh sign-in. Notify Chi,
    review recent activity and retain the decision log without secrets.
 
-For owners, arrange independent authorised deputies in advance. If nobody
+For owners, set up an [emergency plan](EASEHR_ENGINEERING_PROGRESS_12.md) in advance. If nobody
 eligible remains, keep access suspended and escalate for formal ownership
 verification. Never share an owner account or edit MFA rows to get in.
 Until these controls exist, use fake accounts only. A lost last key can

@@ -80,6 +80,30 @@ class LocalSmtpTransport:
         }[event]
         if case_id:
             action += f"\nRecovery case ID: {case_id}\nUse the local recovery page to stop an unexpected request. Never send anyone your password."
+        await self._alert(recipient, action)
+
+    async def notify_ownership(
+        self, recipient: str, company: UUID, result: dict
+    ) -> None:
+        description = {
+            "standby": "An emergency succession plan was registered.",
+            "planned": "A planned Root Owner transfer was proposed.",
+            "review": "HR has requested emergency succession.",
+            "holding": "Security has confirmed the request. The objection period has started.",
+            "cancelled": "The succession plan was stopped.",
+            "complete": "The nominated administrator accepted the Root Owner role.",
+            "suspended": "An administrator membership was suspended.",
+        }[result["state"]]
+        body = f"{description}\nCompany ID: {company}"
+        if "plan_id" in result:
+            body += f"\nPlan ID: {result['plan_id']}\nSuccessor membership ID: {result['nominee']}\nUse the local ownership page to stop an unexpected pending plan."
+        if result["state"] in ("planned", "standby", "holding"):
+            body += f"\nEarliest next step: {result['ready_at']}"
+        if result["state"] in ("planned", "standby", "holding", "review"):
+            body += f"\nExpires: {result['expires_at']}"
+        await self._alert(recipient, body)
+
+    async def _alert(self, recipient: str, action: str) -> None:
         address = validate_email(recipient, check_deliverability=False)
         message = EmailMessage()
         message["Subject"] = "EaseHR account security alert"

@@ -52,7 +52,7 @@ physical devices exist. Keep the spare somewhere safe.
 - A company must have exactly one active, verified Root Owner to appear.
   A unique index prevents a second owner. With no eligible owner, the
   directory closes for everyone in that company. Plan ownership continuity
-  before rollout. Suspending a single membership leaves other jobs alone.
+  before rollout using the [ownership guide](EASEHR_ENGINEERING_PROGRESS_12.md). Suspending a single membership leaves other jobs alone.
 - Ordinary web and mail accounts cannot call the database function.
   The trusted MFA service can call it after checking the cookie. It cannot
   read or edit the membership and audit tables directly. Protect that
@@ -66,7 +66,7 @@ physical devices exist. Keep the spare somewhere safe.
 
 Use only test data. Review the role map with each company. Add controlled
 invitations, approval and audit for role changes, fresh verification for
-sensitive writes, accepted ownership transfers and independent audit
+sensitive writes and independent audit
 retention. Back up membership and audit data before any downgrade.
 Every future HR route, export and background job needs its own access
 check. [Assisted recovery](EASEHR_ENGINEERING_PROGRESS_11.md) requires

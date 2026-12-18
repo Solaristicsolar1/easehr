@@ -35,9 +35,11 @@ from easehr.modules.authentication.sessions import (
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
+from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
+OWNERSHIP_PAGE = Path(__file__).with_name("ownership.html").read_text(encoding="utf8")
 RECOVERY_PAGE = Path(__file__).with_name("recovery.html").read_text(encoding="utf8")
 HEADERS = {
     "Cache-Control": "no-store",
@@ -67,6 +69,7 @@ async def lifespan(app: FastAPI):
     engine = create_database_engine(settings.database_url)
     try:
         mailer = LocalSmtpTransport(LocalEmailSettings())
+        app.state.ownership_notice = mailer.notify_ownership
         app.state.service = MfaService(
             create_session_factory(engine),
             settings.mfa_key,
@@ -111,6 +114,11 @@ async def page():
     return render(PAGE)
 
 
+@app.get("/ownership")
+async def ownership_page():
+    return render(OWNERSHIP_PAGE)
+
+
 @app.get("/recovery")
 async def recovery_page():
     return render(RECOVERY_PAGE)
@@ -141,6 +149,7 @@ def session_response(result: dict | None):
     return response
 
 
+@app.post("/ownership")
 @app.post("/recovery/request")
 @app.post("/recovery/review")
 @app.post("/recovery/dispute")
@@ -190,7 +199,14 @@ async def operation(request: Request):
                     return denied()
                 current.last_seen = max(now, current.last_seen)
                 return JSONResponse(result, headers=HEADERS)
-        if path == "/recovery/request":
+        if path == "/ownership":
+            result = await decide(
+                service,
+                previous,
+                Decision.model_validate_json(data),
+                request.app.state.ownership_notice,
+            )
+        elif path == "/recovery/request":
             result = await recovery.review(
                 service, previous, recovery.Request.model_validate_json(data)
             )

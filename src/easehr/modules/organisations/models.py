@@ -72,3 +72,35 @@ class CompanyEvent(UUIDPrimaryKeyMixin, Base):
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.statement_timestamp()
     )
+
+
+class OwnershipPlan(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "ownership_plans"
+    __table_args__ = (
+        Index(
+            "one_ownership_plan",
+            "organisation_id",
+            unique=True,
+            postgresql_where=text("state IN ('planned','standby','review','holding')"),
+        ),
+    )
+    organisation_id: Mapped[UUID]
+    incumbent: Mapped[UUID]
+    successor: Mapped[UUID]
+    hr: Mapped[UUID | None]
+    reviewer: Mapped[UUID | None]
+    state: Mapped[str] = mapped_column(String(16))
+    ready_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OwnershipEvent(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "ownership_events"
+    organisation_id: Mapped[UUID]
+    plan_id: Mapped[UUID | None]
+    actor: Mapped[UUID]
+    subject: Mapped[UUID]
+    action: Mapped[str] = mapped_column(String(24))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
