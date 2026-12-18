@@ -6,9 +6,11 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     LargeBinary,
     String,
+    UniqueConstraint,
     func,
     text,
 )
@@ -144,6 +146,9 @@ class MfaEvent(Base):
     """Security history without codes, seeds or email addresses."""
 
     __tablename__ = "mfa_events"
+    __table_args__ = (
+        Index("ix_mfa_events_user_id_occurred_at", "user_id", "occurred_at"),
+    )
     id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID]
     action: Mapped[str] = mapped_column(String(32))
@@ -242,5 +247,38 @@ class RecoveryEvent(Base):
     actor: Mapped[UUID]
     action: Mapped[str] = mapped_column(String(24))
     occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class SecurityLog(Base):
+    __tablename__ = "security_log"
+    __table_args__ = (
+        UniqueConstraint("incident_id", "phase"),
+        Index("ix_security_log_organisation_id_seq", "organisation_id", "seq"),
+        Index("ix_security_log_subject_seq", "subject", "seq"),
+    )
+    seq: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    incident_id: Mapped[UUID]
+    organisation_id: Mapped[UUID | None]
+    subject: Mapped[UUID]
+    initiator: Mapped[UUID | None]
+    reference: Mapped[UUID | None]
+    kind: Mapped[str] = mapped_column(String(48))
+    phase: Mapped[str] = mapped_column(String(16))
+    responder: Mapped[UUID | None]
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class SecurityNotice(Base):
+    __tablename__ = "security_notices"
+    entry: Mapped[int] = mapped_column(ForeignKey("security_log.seq"), primary_key=True)
+    recipient: Mapped[UUID] = mapped_column(primary_key=True)
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    available_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

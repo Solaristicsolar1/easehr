@@ -289,6 +289,10 @@ async def test_browser_page(mfa, setup_key, browser, monkeypatch, companies):
             "Could not confirm the decision.", exact=False
         ).wait_for()
         await page.goto(ORIGIN + "/login")
+        await page.get_by_text("Security activity", exact=True).click()
+        await page.get_by_text("Ownership request denied", exact=True).wait_for()
+        assert await page.locator("#scope option").count() == 1
+        await page.get_by_text("Sign-in and browsers").click()
         await page.click("#logout")
         await page.get_by_text("Signed out.", exact=True).wait_for()
 

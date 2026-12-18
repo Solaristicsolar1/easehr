@@ -82,6 +82,26 @@ class LocalSmtpTransport:
             action += f"\nRecovery case ID: {case_id}\nUse the local recovery page to stop an unexpected request. Never send anyone your password."
         await self._alert(recipient, action)
 
+    async def notify_security(self, recipient: str, reason: str, stage: str) -> None:
+        if stage == "escalated":
+            message = "A company security incident has been escalated. Contact the security team immediately."
+        elif reason.startswith("ownership_") and reason != "ownership_denied":
+            message = "A company ownership decision needs review."
+        elif reason.startswith("recovery_"):
+            message = "A company recovery case needs review."
+        else:
+            message = {
+                "different_browser": "Another browser family signed in while a session was active.",
+                "login_after_failures": "A sign-in succeeded after repeated failed checks.",
+                "repeated_failures": "Several sign-in or verification checks failed.",
+                "ownership_denied": "An ownership request from your account was denied.",
+            }.get(reason, "New security activity was recorded.")
+        await self._alert(
+            recipient,
+            message
+            + " Open EaseHR directly and check Security activity. Never share your password or codes.",
+        )
+
     async def notify_ownership(
         self, recipient: str, company: UUID, result: dict
     ) -> None:

@@ -223,3 +223,60 @@ async def test_changed_address_invalidates_in_flight_link(account):
 
     assert await process_one(worker, change_address) == "stale"
     assert await process_one(worker, unexpected) == "idle"
+
+
+async def test_security_notice_mailpit(account, mfa):
+    from easehr.modules.authentication.outbox import deliver_notice
+    from easehr.modules.authentication.sessions import record
+
+    uid, owner, _, worker = account
+    async with owner.begin() as db:
+        await db.execute(text("DELETE FROM security_notices"))
+    async with mfa[0].sessions.begin() as db:
+        for _ in range(3):
+            await record(db, uid, "login_denied")
+    sender = LocalSmtpTransport(
+        LocalEmailSettings(smtp_port=int(os.environ["EASEHR_TEST_MAILPIT_PORT"]))
+    )
+    assert await deliver_notice(worker, sender.notify_security) == "sent"
+    async with httpx.AsyncClient(
+        base_url=os.environ["EASEHR_TEST_MAILPIT_URL"], trust_env=False
+    ) as client:
+        messages = (await client.get("/api/v1/messages")).json()["messages"]
+        item = next(
+            m for m in messages if m["To"][0]["Address"] == f"{uid}@example.com"
+        )
+        body = (await client.get("/api/v1/message/" + item["ID"])).json()["Text"]
+        assert "Several sign-in" in body and str(uid) not in body
+
+
+async def test_security_notice_revoked_reviewer(account, recovery_team, mfa):
+    from easehr.modules.authentication import recovery as rec
+    from easehr.modules.authentication.outbox import deliver_notice
+
+    _, owner, _, worker = account
+    target, hr, _ = recovery_team
+    async with owner.begin() as db:
+        await db.execute(text("DELETE FROM security_notices"))
+    assert await rec.review(mfa[0], hr, rec.Request(**target, evidence="in_person"))
+    async with owner.begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET suspended=true WHERE organisation_id=:org AND security_reviewer"
+            ),
+            {"org": target["organisation_id"]},
+        )
+        boss = await db.scalar(
+            text(
+                "SELECT u.email FROM users u JOIN memberships m ON u.id=m.user_id WHERE m.role='root_owner' AND m.organisation_id=:org"
+            ),
+            {"org": target["organisation_id"]},
+        )
+    deliveries = []
+
+    async def send(*args):
+        deliveries.append(args)
+
+    for _ in range(3):
+        await deliver_notice(worker, send)
+    assert deliveries == [(boss, "recovery_in_person", "open")]

@@ -11,6 +11,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Company roles and directory access](docs/EASEHR_ENGINEERING_PROGRESS_10.md)
 - [Supervised employee recovery](docs/EASEHR_ENGINEERING_PROGRESS_11.md)
 - [Ownership transfers and emergency plans](docs/EASEHR_ENGINEERING_PROGRESS_12.md)
+- [Security activity and incident review](docs/EASEHR_ENGINEERING_PROGRESS_13.md)
 
 - [Authenticator setup and recovery](docs/EASEHR_ENGINEERING_PROGRESS_06.md)
   covers Phase 5.4. Create the MFA role before applying migration 0008.
@@ -60,6 +61,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
   Sessions protect browser management and a company-specific read-only directory.
 - Local employee recovery requires separate HR and security checks, a 24-hour hold and two replacement passkeys.
 - Root Owners can nominate successors and suspend departing admins in the local test app.
+- The local security page separates private login warnings from company incidents. The mail worker delivers queued notices to Mailpit.
 - Production delivery and registration remain future work.
 
 ## Local email testing

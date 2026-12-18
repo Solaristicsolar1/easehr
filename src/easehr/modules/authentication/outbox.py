@@ -81,6 +81,30 @@ async def process_one(
         )
 
 
+async def deliver_notice(
+    sessions: async_sessionmaker[AsyncSession],
+    send: Callable[[str, str, str], Awaitable[None]],
+) -> str:
+    # Claim with a retry delay before SMTP. A worker crash leaves a retryable job.
+    async with sessions.begin() as db:
+        job = (
+            await db.execute(text("SELECT * FROM public.next_security_notice()"))
+        ).one_or_none()
+    if job is None:
+        return "idle"
+    try:
+        await send(job.address, job.reason, job.stage)
+    except (OSError, ValueError):
+        logger.warning("Security notice failed. Check delivery queue.")
+        return "failed"
+    async with sessions.begin() as db:
+        await db.execute(
+            text("SELECT public.sent_security_notice(:entry,:recipient)"),
+            {"entry": job.entry_id, "recipient": job.recipient_id},
+        )
+    return "sent"
+
+
 async def run_worker() -> None:
     settings = MailerSettings()
     if settings.environment not in {"development", "testing"}:
@@ -91,15 +115,16 @@ async def run_worker() -> None:
     try:
         while True:
             try:
+                notice = await deliver_notice(sessions, send.notify_security)
                 status = await process_one(sessions, send)
             except (OSError, PostgresError, SQLAlchemyError):
                 # An uncertain commit or send must recover via the database lease.
                 logger.error("Verification worker error. Retrying after a pause.")
                 await asyncio.sleep(5)
                 continue
-            if status == "idle":
+            if status == "idle" and notice == "idle":
                 await asyncio.sleep(1)
-            else:
+            elif status != "idle":
                 logger.info("Verification delivery status=%s", status)
     finally:
         await engine.dispose()

@@ -3,12 +3,13 @@
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 from asyncpg import PostgresError
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -39,6 +40,7 @@ from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
+SECURITY_PAGE = Path(__file__).with_name("security.html").read_text(encoding="utf8")
 OWNERSHIP_PAGE = Path(__file__).with_name("ownership.html").read_text(encoding="utf8")
 RECOVERY_PAGE = Path(__file__).with_name("recovery.html").read_text(encoding="utf8")
 HEADERS = {
@@ -114,6 +116,11 @@ async def page():
     return render(PAGE)
 
 
+@app.get("/security")
+async def security_page():
+    return render(SECURITY_PAGE)
+
+
 @app.get("/ownership")
 async def ownership_page():
     return render(OWNERSHIP_PAGE)
@@ -137,6 +144,16 @@ class Directory(CompanyList):
     organisation_id: UUID
 
 
+class Activity(CompanyList):
+    organisation_id: UUID | None = None
+    before: int | None = Field(default=None, strict=True, ge=1, le=9223372036854775807)
+
+
+class Triage(Directory):
+    incident_id: UUID
+    action: Literal["acknowledged", "escalated", "resolved"]
+
+
 class Revoke(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
@@ -149,6 +166,8 @@ def session_response(result: dict | None):
     return response
 
 
+@app.post("/security/activity")
+@app.post("/security/triage")
 @app.post("/ownership")
 @app.post("/recovery/request")
 @app.post("/recovery/review")
@@ -180,20 +199,47 @@ async def operation(request: Request):
         path = request.url.path
         agent = request.headers.get("user-agent", "")
         previous = request.cookies.get(COOKIE, "")
-        if path in {"/companies", "/directory"}:
-            company = None
-            if path == "/directory":
+        if path in {
+            "/security/activity",
+            "/security/triage",
+            "/companies",
+            "/directory",
+        }:
+            query = text("SELECT public.company_access(:sid,:company)")
+            params = {}
+            if path.startswith("/security/"):
+                query = text(
+                    "SELECT public.security_review(:sid,:company,:ticket,:decision,:before)"
+                )
+                if path == "/security/activity":
+                    listing = Activity.model_validate_json(data)
+                    company = listing.organisation_id
+                    params = {
+                        "ticket": None,
+                        "decision": "list",
+                        "before": listing.before,
+                    }
+                else:
+                    change = Triage.model_validate_json(data)
+                    company = change.organisation_id
+                    params = {
+                        "ticket": change.incident_id,
+                        "decision": change.action,
+                        "before": None,
+                    }
+            elif path == "/directory":
                 company = Directory.model_validate_json(data).organisation_id
             else:
                 CompanyList.model_validate_json(data)
+                company = None
             async with service.sessions.begin() as db:
                 identity = await authenticate(db, previous)
                 if identity is None:
                     return denied(401)
                 current, _, now = identity
                 result = await db.scalar(
-                    text("SELECT public.company_access(:sid,:company)"),
-                    {"sid": current.id, "company": company},
+                    query,
+                    {"sid": current.id, "company": company, **params},
                 )
                 if result is None:
                     return denied()

@@ -1,5 +1,7 @@
 # Phase 5.5 — Sign in and manage browsers
 
+See [Security activity](EASEHR_ENGINEERING_PROGRESS_13.md) to review login warnings.
+
 Use fake accounts on a trusted computer. This is a local test. Signing in
 lets you manage browser sessions and view your [company directory](EASEHR_ENGINEERING_PROGRESS_10.md). It gives you no access
 to employee files.

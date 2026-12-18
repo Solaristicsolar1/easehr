@@ -378,3 +378,102 @@ async def test_directory_shares_local_request_limit(client, mfa):
         for _ in range(60):
             assert await db.scalar(text("SELECT public.allow_passkey_source()"))
     assert (await client.post("/companies", json={})).status_code == 429
+
+
+async def test_security_activity(client, mfa, account):
+    from easehr.modules.authentication.sessions import record
+
+    service, uid, *_ = mfa
+    assert (await client.post("/security/activity", json={})).status_code == 401
+    async with service.sessions.begin() as db:
+        await db.execute(text("SELECT public.lock_passkey_user(:uid)"), {"uid": uid})
+        for _ in range(2):
+            await record(db, uid, "login_denied")
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT count(*) FROM security_log WHERE subject=:uid"), {"uid": uid}
+        )
+    async with service.sessions.begin() as db:
+        await db.execute(text("SELECT public.lock_passkey_user(:uid)"), {"uid": uid})
+        await record(db, uid, "passkey_denied")
+        await record(db, uid, "login_denied")
+        await issue(db, uid, "totp", "Chrome/1", "")
+        await db.flush()
+        grant = await issue(db, uid, "totp", "Firefox/2", "")
+    client.cookies.set(COOKIE, grant.secret.get_secret_value())
+    assert (
+        await client.post("/security/activity", json={"user_id": str(uuid4())})
+    ).status_code == 400
+    result = await client.post("/security/activity", json={})
+    assert sorted(i["kind"] for i in result.json()["incidents"]) == [
+        "different_browser",
+        "login_after_failures",
+        "repeated_failures",
+    ]
+    assert (
+        str(uid) not in result.text
+        and grant.secret.get_secret_value() not in result.text
+    )
+    assert (
+        await client.post(
+            "/security/triage", json={"incident_id": str(uuid4()), "action": "resolved"}
+        )
+    ).status_code == 400
+
+
+async def test_security_delivery_and_append_only(client, account, mfa, caplog):
+    from sqlalchemy.exc import DBAPIError
+
+    from easehr.modules.authentication.outbox import deliver_notice
+    from easehr.modules.authentication.sessions import record
+
+    uid, owner, app_role, worker = account
+    async with owner.begin() as db:
+        # Isolate this worker exercise from previous disposable accounts.
+        await db.execute(text("DELETE FROM security_notices"))
+    async with mfa[0].sessions.begin() as db:
+        await record(db, uid, "ownership_denied")
+
+    async def offline(*args):
+        raise TimeoutError("private delivery details")
+
+    assert await deliver_notice(worker, offline) == "failed"
+    assert "private delivery details" not in caplog.text
+    assert await deliver_notice(worker, offline) == "idle"
+    async with owner.begin() as db:
+        await db.execute(
+            text("UPDATE security_notices SET available_at=now() WHERE recipient=:uid"),
+            {"uid": uid},
+        )
+    received = []
+
+    async def send(*args):
+        received.append(args)
+
+    assert sorted(
+        await asyncio.gather(deliver_notice(worker, send), deliver_notice(worker, send))
+    ) == ["idle", "sent"]
+    assert received == [(f"{uid}@example.com", "ownership_denied", "open")]
+    for sql in ("UPDATE security_log SET phase='resolved'", "DELETE FROM security_log"):
+        with pytest.raises(DBAPIError, match="append-only"):
+            async with owner.begin() as db:
+                await db.execute(text(sql))
+    for factory in (app_role, worker, mfa[0].sessions):
+        async with factory.begin() as db:
+            for table in ("security_log", "security_notices"):
+                assert not await db.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user,CAST(:t AS text),'SELECT,UPDATE,INSERT,DELETE,TRUNCATE')"
+                    ),
+                    {"t": table},
+                )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.next_security_notice()','EXECUTE')"
+                )
+            ) is (factory is worker)
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.security_review(uuid,uuid,uuid,text,bigint)','EXECUTE')"
+                )
+            ) is (factory is mfa[0].sessions)

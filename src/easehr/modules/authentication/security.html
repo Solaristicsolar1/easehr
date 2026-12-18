@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security activity · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:730px;margin:4vh auto;padding:clamp(18px,5vw,38px);background:white;border-radius:18px}
+a,strong{color:#00675b}h1{font-size:28px;margin:14px 0 6px}h2{font-size:18px;margin:6px 0}
+p,small,time{color:#39535b}header,.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header{justify-content:space-between}article{border-top:1px solid #cfdfda;padding:18px 0;overflow-wrap:anywhere}
+button,select{font:inherit;padding:10px 14px;border:1px solid #91aaa4;border-radius:8px;background:white;color:#00675b;cursor:pointer}
+select{max-width:100%;flex:1;color:#142e35}button:hover,#refresh{background:#00675b;color:white}
+button:disabled{opacity:.6}summary{cursor:pointer;margin:10px 0}mark{border-radius:6px;background:#fff1df;color:#834414;padding:3px 8px;font-size:14px}
+[hidden]{display:none}#message{font-weight:600}#advice{background:#eff5f3;padding:14px;border-radius:8px}
+</style>
+<main>
+<header><strong>EaseHR · Local test accounts</strong><a href="/login">Sign-in and browsers</a></header>
+<h1>Security activity</h1>
+<p id="advice">If a sign-in looks unfamiliar, sign out everywhere and contact security using a trusted number.</p>
+<div class="actions">
+<select id="scope" aria-label="Choose activity"><option value="">My sign-in alerts</option></select>
+<button id="refresh">Refresh</button>
+</div>
+<p id="message" role="status"></p>
+<section id="entries" aria-label="Alerts"></section>
+<button id="older" hidden>Older activity</button>
+</main>
+<script>
+const el=id=>document.getElementById(id),scope=el('scope'),entries=el('entries'),message=el('message');
+const labels={
+ repeated_failures:'Several failed checks in five minutes',
+ login_after_failures:'Successful sign-in after failed checks',
+ different_browser:'Another browser family signed in',
+ ownership_denied:'Ownership request denied',
+ ownership_designate:'Emergency successor named',ownership_plan:'Ownership transfer proposed',
+ ownership_verify_authority:'Emergency transfer requested',ownership_confirm_independently:'Ownership objection period started',
+ ownership_accept:'Ownership transferred',ownership_cancel:'Ownership plan stopped',
+ ownership_eligibility_changed:'Ownership plan invalidated',ownership_expired:'Ownership plan expired',
+ ownership_suspend_admin:'Administrator suspended',recovery_in_person:'Employee recovery requested',
+ recovery_claim_denied:'Employee recovery claim denied',recovery_identity_changed:'Recovery eligibility changed',
+ recovery_disputed:'Employee recovery disputed',recovery_complete:'Replacement keys registered'
+};
+let generation=0,cursor;
+async function send(path,data){
+ const response=await fetch(path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(!response.ok)throw Error(String(response.status));
+ return response.json();
+}
+function node(tag,text){
+ const n=document.createElement(tag); n.textContent=text; return n;
+}
+function draw(item,company){
+ const card=document.createElement('article');
+ if(company)card.append(node('mark',item.phase));
+ card.append(node('h2',labels[item.kind]||'Security activity'),node('time',new Date(item.occurred_at).toLocaleString()));
+ if(company){
+   const details=document.createElement('details');
+   details.append(node('summary','History and reference'),node('small','Incident · '+item.incident_id));
+   if(item.reference)details.append(node('p','Plan or case · '+item.reference));
+   for(const h of item.history)details.append(node('p',h.phase+' · '+new Date(h.at).toLocaleString()));
+   card.append(details);
+   const actions=node('div','');actions.className='actions';
+   function add(label,action){
+     const b=node('button',label);
+     b.onclick=async()=>{
+       if(!confirm(label+' this incident for '+scope.selectedOptions[0].textContent+'?'))return;
+       const version=++generation;
+       entries.replaceChildren();el('older').hidden=true;message.textContent='Checking access…';
+       try{
+         await send('/security/triage',{organisation_id:company,incident_id:item.incident_id,action});
+         if(version===generation)await load();
+       }catch{if(version===generation)message.textContent='Change unconfirmed. Sign in again and refresh the list.'}
+     };
+     actions.append(b);
+   }
+   if(item.phase==='open')add('Acknowledge','acknowledged');
+   if(['open','acknowledged'].includes(item.phase))add('Escalate','escalated');
+   if(['acknowledged','escalated'].includes(item.phase)&&item.independent)add('Resolve','resolved');
+   card.append(actions);
+ }
+ entries.append(card);
+}
+async function load(before){
+ const version=++generation,company=scope.value;
+ el('older').hidden=true;entries.replaceChildren();message.textContent='Checking access…';
+ el('advice').textContent=company?'Only designated reviewers and the Root Owner may review incidents. Sign in within five minutes of each change. Resolving an alert leaves the original case or plan unchanged.':'If a sign-in looks unfamiliar, sign out everywhere and contact security using a trusted number.';
+ try{
+   const body=company?{organisation_id:company}:{};
+   if(before)body.before=before;
+   const {incidents}=await send('/security/activity',body);
+   if(version!==generation)return;
+   message.textContent=incidents.length?'':'No alerts in this view.';
+   for(const item of incidents)draw(item,company);
+   if(incidents.length===50){cursor=incidents.at(-1).seq;el('older').hidden=false}
+ }catch(e){if(version===generation)message.textContent=e.message==='401'?'Please sign in again.':'Access unavailable. Check your role and sign-in method.'}
+}
+el('refresh').onclick=scope.onchange=()=>load();
+el('older').onclick=()=>load(cursor);
+async function start(){
+ await load();
+ try{
+   const {companies}=await send('/companies',{});
+   for(const c of companies)if(c.scope==='roles')scope.add(new Option(c.name+' · company incidents',c.id));
+ }catch{message.textContent='Could not load company choices. Sign in again.'}
+}
+window.addEventListener('pagehide',()=>{generation++;entries.replaceChildren();scope.length=1});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+start();
+</script>
+</html>

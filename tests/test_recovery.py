@@ -62,6 +62,14 @@ async def test_review_limits_and_dispute(mfa, recovery_team, account, setup_key)
             )
         )
         assert actions == ["in_person", "verified_callback", "claim_denied", "disputed"]
+        assert list(
+            await db.scalars(
+                text(
+                    "SELECT kind FROM security_log WHERE reference=:cid AND organisation_id=:org ORDER BY seq"
+                ),
+                {"cid": args["case_id"], "org": args["organisation_id"]},
+            )
+        ) == ["recovery_in_person", "recovery_claim_denied", "recovery_disputed"]
 
 
 @pytest.mark.parametrize(

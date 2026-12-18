@@ -304,3 +304,103 @@ async def test_ownership_notice(team, monkeypatch):
         body = message.get_content()
         assert plan["plan_id"] in body and str(ids["nominee"]) in body
         assert "@example.com" not in body
+
+
+async def test_security_review(team, account, mfa, companies, monkeypatch):
+
+    step, ids, cookies, _ = team
+    plan = await step("owner", "designate")
+    org = {"organisation_id": str(ids["organisation_id"])}
+    monkeypatch.setattr(app.state, "service", mfa[0], raising=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=ORIGIN,
+        headers={"origin": ORIGIN},
+    ) as client:
+
+        async def post(actor, payload, action="activity"):
+            return await client.post(
+                "/security/" + action,
+                json=payload,
+                headers={"cookie": f"{COOKIE}={cookies[actor]}"},
+            )
+
+        for blocked in ("hr", "weak", "successor"):
+            assert (await post(blocked, org)).status_code == 403
+        assert (
+            await post("security", {"organisation_id": str(companies[1])})
+        ).status_code == 403
+        assert (await post("security", {})).json() == {"incidents": []}
+        result = await post("security", org)
+        assert result.status_code == 200 and "@example.com" not in result.text
+        (incident,) = result.json()["incidents"]
+        assert (
+            incident["kind"] == "ownership_designate"
+            and incident["reference"] == plan["plan_id"]
+        )
+        assert (await post("security", {**org, "before": incident["seq"]})).json() == {
+            "incidents": []
+        }
+        change = {
+            **org,
+            "incident_id": incident["incident_id"],
+            "action": "acknowledged",
+        }
+        assert (
+            await post(
+                "owner", {**change, "organisation_id": str(companies[1])}, "triage"
+            )
+        ).status_code == 403
+        assert (
+            await post("security", {**change, "action": "resolved"}, "triage")
+        ).status_code == 403
+        results = await asyncio.gather(
+            *(post("security", change, "triage") for _ in range(2))
+        )
+        assert sorted(r.status_code for r in results) == [200, 403]
+        assert (
+            await post("security", {**change, "action": "escalated"}, "triage")
+        ).status_code == 200
+        close = {**change, "action": "resolved"}
+        assert (await post("owner", close, "triage")).status_code == 403
+        assert (await post("security", close, "triage")).status_code == 200
+        assert (await post("security", close, "triage")).status_code == 403
+        (latest,) = (await post("owner", org)).json()["incidents"]
+        assert [h["phase"] for h in latest["history"]] == [
+            "open",
+            "acknowledged",
+            "escalated",
+            "resolved",
+        ]
+        async with account[1].begin() as db:
+            await db.execute(
+                text("UPDATE memberships SET security_reviewer=false WHERE id=:id"),
+                {"id": ids["security"]},
+            )
+        assert (await post("security", org)).status_code == 403
+
+
+async def test_security_stale_session(team, account, mfa):
+    step, ids, cookies, _ = team
+    assert await step("owner", "plan")
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=(SELECT user_id FROM memberships WHERE id=:m)"
+            ),
+            {"m": ids["security"]},
+        )
+    from easehr.modules.authentication.sessions import authenticate
+
+    async with mfa[0].sessions.begin() as db:
+        current, _, _ = await authenticate(db, cookies["security"])
+        params = {"sid": current.id, "org": ids["organisation_id"]}
+        listing = await db.scalar(
+            text("SELECT public.security_review(:sid,:org,NULL,'list',NULL)"), params
+        )
+        assert not await db.scalar(
+            text(
+                "SELECT public.security_review(:sid,:org,:ticket,'acknowledged',NULL)"
+            ),
+            {**params, "ticket": listing["incidents"][0]["incident_id"]},
+        )
