@@ -64,6 +64,64 @@ if [[ ${1:-} == mailer ]]; then
     exit 0
 fi
 
+create_mfa_role() {
+    local secret=$1
+
+    printf '%s\n' "$secret" "$secret" |
+        "${compose[@]}" exec -T "$service" \
+        psql -X -w -1 -v ON_ERROR_STOP=1 \
+        -U "$admin" -d "$database" \
+        -c 'CREATE ROLE easehr_mfa LOGIN
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+            NOREPLICATION NOBYPASSRLS;
+            GRANT USAGE ON SCHEMA public TO easehr_mfa;' \
+        -c "GRANT CONNECT ON DATABASE $database TO easehr_mfa" \
+        -c '\password easehr_mfa'
+}
+
+
+if [[ ${1:-} == mfa ]]; then
+    compose=(docker compose)
+    service=postgres
+    admin=easehr_app
+    database=easehr
+
+    git check-ignore -q .env.mfa || {
+        echo "Add .env.mfa to .gitignore and ensure it is untracked."
+        exit 1
+    }
+
+    if [[ -e .env.mfa || -L .env.mfa ]]; then
+        echo "Existing .env.mfa preserved. No role changes made."
+        exit 1
+    fi
+
+    exists=$(docker compose exec -T postgres psql -XwAt \
+        -U easehr_app -d easehr \
+        -c "SELECT EXISTS (
+                SELECT FROM pg_roles
+                WHERE rolname='easehr_mfa'
+            )")
+
+    [[ $exists == f ]] || {
+        echo "Check existing mfa role."
+        exit 1
+    }
+
+    mfa=$(openssl rand -hex 32)
+
+    (
+        set -C
+
+        printf 'EASEHR_MFA_PASSWORD=%s\nEASEHR_MFA_KEY=%s\n' \
+            "$mfa" "$(openssl rand -hex 32)" > .env.mfa
+    )
+
+    create_mfa_role "$mfa"
+
+    exit 0
+fi
+
 runtime=$(openssl rand -hex 32)
 migrator=$(openssl rand -hex 32)
 
@@ -106,7 +164,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "Use dev, mailer or test"
+    echo "Use dev, mailer, mfa or test"
     exit 2
     ;;
 esac
@@ -174,6 +232,10 @@ if [[ $1 == test ]]; then
     mailer=$(openssl rand -hex 32)
 
     create_mailer_role "$mailer"
+
+    mfa=$(openssl rand -hex 32)
+    create_mfa_role "$mfa"
+    export EASEHR_TEST_MFA_PASSWORD="$mfa"
 
     export EASEHR_TEST_MAILER_PASSWORD="$mailer"
 

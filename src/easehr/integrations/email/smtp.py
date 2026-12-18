@@ -61,6 +61,25 @@ class LocalSmtpTransport:
             limiter=_LIMIT,
         )
 
+    async def notify_mfa(self, recipient: str, event: str) -> None:
+        action = {
+            "enrollment_started": "Authenticator setup started.",
+            "replacement_started": "Authenticator replacement started.",
+            "recovery_started": "A recovery code was used to start device replacement.",
+            "activated": "A new authenticator was activated.",
+        }[event]
+        address = validate_email(recipient, check_deliverability=False)
+        message = EmailMessage()
+        message["Subject"] = "EaseHR account security alert"
+        message["From"] = str(self._settings.mail_from)
+        message["To"] = Address(username=address.local_part, domain=address.domain)
+        message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)
+        message["Message-ID"] = make_msgid("easehr", "example.com")
+        message.set_content(
+            action + "\nIf this was unexpected, contact your administrator immediately."
+        )
+        await to_thread.run_sync(self._send, message, limiter=_LIMIT)
+
     def _send(self, message: EmailMessage) -> None:
         with smtplib.SMTP(
             host=self._settings.smtp_host,

@@ -121,3 +121,16 @@ class MailerSettings(Settings):
         repr=False,
         exclude=True,
     )
+
+
+class MfaSettings(Settings):
+    """Credentials for the isolated MFA service only."""
+
+    model_config = SettingsConfigDict(env_file=".env.mfa")
+    db_user: Literal["easehr_mfa"] = Field(
+        default="easehr_mfa", validation_alias="EASEHR_MFA_USER"
+    )
+    db_password: SecretStr = Field(
+        validation_alias="EASEHR_MFA_PASSWORD", min_length=1, repr=False, exclude=True
+    )
+    mfa_key: SecretStr = Field(min_length=64, max_length=64, repr=False, exclude=True)

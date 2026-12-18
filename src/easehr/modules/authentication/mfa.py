@@ -1,0 +1,202 @@
+"""Password plus authenticator checks for trusted server-side callers."""
+
+import logging
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from hashlib import sha256
+from secrets import compare_digest, token_bytes, token_hex
+from uuid import UUID, uuid4
+
+import pyotp
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from pydantic import SecretStr
+from sqlalchemy import insert, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from easehr.modules.authentication.models import MfaEvent, MfaFactor
+from easehr.modules.authentication.passwords import verify_password
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, repr=False)
+class Enrollment:
+    challenge: UUID
+    uri: SecretStr
+
+
+@dataclass(frozen=True, repr=False)
+class Activation:
+    recovery_codes: tuple[SecretStr, ...]
+
+
+def _recovery_hash(uid: UUID, factor: UUID, code: str) -> bytes:
+    return sha256(uid.bytes + factor.bytes + code.encode("ascii")).digest()
+
+
+def _match(seed: str, code: str, now: datetime, last: int | None) -> int | None:
+    if not re.fullmatch(r"[0-9]{6}", code):
+        return None
+    otp = pyotp.TOTP(seed)
+    step = int(now.timestamp()) // otp.interval
+    for counter in (step, step - 1, step + 1):
+        if compare_digest(otp.generate_otp(counter), code):
+            return counter if last is None or counter > last else None
+    return None
+
+
+class MfaService:
+    def __init__(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        key: SecretStr,
+        notify: Callable[[str, str], Awaitable[None]],
+    ):
+        self.sessions = sessions
+        if not re.fullmatch("[0-9a-fA-F]{64}", key.get_secret_value()):
+            raise ValueError("MFA requires a 256-bit hexadecimal key.")
+        self.cipher = AESGCM(bytes.fromhex(key.get_secret_value()))
+        self.notify = notify
+
+    def _open(self, uid: UUID, factor: UUID, data: bytes) -> str:
+        return self.cipher.decrypt(
+            data[:12], data[12:], uid.bytes + factor.bytes
+        ).decode("ascii")
+
+    def _start(self, row: MfaFactor, now: datetime) -> Enrollment:
+        challenge = uuid4()
+        seed = pyotp.random_base32()
+        nonce = token_bytes(12)
+        row.pending_seed = nonce + self.cipher.encrypt(
+            nonce, seed.encode("ascii"), row.user_id.bytes + challenge.bytes
+        )
+        row.pending_id = challenge
+        row.expires_at = now + timedelta(minutes=10)
+        uri = pyotp.TOTP(seed).provisioning_uri(
+            name=str(row.user_id), issuer_name="EaseHR"
+        )
+        return Enrollment(challenge, SecretStr(uri))
+
+    def _activate(
+        self, row: MfaFactor, challenge: UUID, code: str, now: datetime
+    ) -> Activation | None:
+        if (
+            row.pending_id != challenge
+            or row.expires_at is None
+            or now >= row.expires_at
+        ):
+            return None
+        seed = self._open(row.user_id, challenge, row.pending_seed)
+        step = _match(seed, code, now, None)
+        if step is None:
+            return None
+        codes = tuple(SecretStr(token_hex(16)) for _ in range(10))
+        row.recovery_hashes = [
+            _recovery_hash(row.user_id, challenge, c.get_secret_value()) for c in codes
+        ]
+        row.active_id, row.encrypted_seed, row.last_step = (
+            challenge,
+            row.pending_seed,
+            step,
+        )
+        row.pending_id = row.pending_seed = row.expires_at = None
+        return Activation(codes)
+
+    async def begin(
+        self, uid: UUID, password: SecretStr, current: SecretStr | None = None
+    ) -> Enrollment | None:
+        """Replacement requires a fresh authenticator or single-use backup code."""
+        result = await self._attempt(uid, password, "begin", current)
+        return result if isinstance(result, Enrollment) else None
+
+    async def confirm(
+        self, uid: UUID, password: SecretStr, challenge: UUID, code: SecretStr
+    ) -> Activation | None:
+        result = await self._attempt(uid, password, "confirm", code, challenge)
+        return result if isinstance(result, Activation) else None
+
+    async def verify(self, uid: UUID, password: SecretStr, code: SecretStr) -> bool:
+        """Recovery codes cannot grant normal access."""
+        return await self._attempt(uid, password, "verify", code) is True
+
+    async def _attempt(
+        self,
+        uid: UUID,
+        password: SecretStr,
+        action: str,
+        proof: SecretStr | None,
+        challenge: UUID | None = None,
+    ) -> Enrollment | Activation | bool | None:
+        result = None
+        event = "denied"
+        async with self.sessions.begin() as db:
+            account = (
+                await db.execute(
+                    text("SELECT * FROM public.lock_mfa_account(:uid)"), {"uid": uid}
+                )
+            ).one_or_none()
+            if account is None:
+                logger.info("mfa.unavailable_or_limited")
+                return None
+            if await verify_password(password, SecretStr(account.credential)):
+                row = await db.get(MfaFactor, uid)
+                if row is None and action == "begin" and account.eligible:
+                    row = MfaFactor(user_id=uid, recovery_hashes=[])
+                    db.add(row)
+                if row is not None:
+                    now = await db.scalar(text("SELECT clock_timestamp()"))
+                    code = proof.get_secret_value() if proof is not None else ""
+                    result, event = self._apply(
+                        row, action, code, challenge, now, account.eligible
+                    )
+            await db.execute(
+                insert(MfaEvent.__table__).values(id=uuid4(), user_id=uid, action=event)
+            )
+        if event not in {"verified", "denied"}:
+            try:
+                await self.notify(account.recipient, event)
+            except (OSError, ValueError):
+                logger.error("mfa.notification_failed")
+        return result
+
+    def _apply(
+        self,
+        row: MfaFactor,
+        action: str,
+        code: str,
+        challenge: UUID | None,
+        now: datetime,
+        eligible: bool,
+    ) -> tuple[Enrollment | Activation | bool | None, str]:
+        """Mutate only while the caller holds the account lock."""
+        denied = (None, "denied")
+        if action == "confirm":
+            if challenge is None:
+                return denied
+            activation = self._activate(row, challenge, code, now)
+            return (activation, "activated") if activation else denied
+
+        if row.active_id is None:
+            if action == "begin" and eligible:
+                return self._start(row, now), "enrollment_started"
+            return denied
+
+        seed = self._open(row.user_id, row.active_id, row.encrypted_seed)
+        step = _match(seed, code, now, row.last_step)
+        if step is not None:
+            row.last_step = step
+            if action == "verify":
+                return True, "verified"
+            if action == "begin":
+                return self._start(row, now), "replacement_started"
+
+        if action != "begin" or not re.fullmatch("[0-9a-f]{32}", code):
+            return denied
+        digest = _recovery_hash(row.user_id, row.active_id, code)
+        remaining = [h for h in row.recovery_hashes if not compare_digest(h, digest)]
+        if len(remaining) == len(row.recovery_hashes):
+            return denied
+        row.recovery_hashes = remaining
+        return self._start(row, now), "recovery_started"
