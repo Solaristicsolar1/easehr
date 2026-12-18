@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Automatic checks](docs/security/AUTOMATED_CHECKS.md) explains how to run the tests and respond to failed security checks.
+
 - [Security policy](docs/security/SECURITY_POLICY.md) describes access rules,
   release checks and what to do if private information is exposed.
 - [Threat model](docs/security/THREAT_MODEL.md) follows verification links
