@@ -8,7 +8,7 @@ from uuid import UUID
 
 from asyncpg import PostgresError
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -36,7 +36,7 @@ from easehr.modules.authentication.sessions import (
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
-from easehr.modules.organisations import onboarding, workforce
+from easehr.modules.organisations import documents, onboarding, workforce
 from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI):
     engine = create_database_engine(settings.database_url)
     try:
         mailer = LocalSmtpTransport(LocalEmailSettings())
+        app.state.document_key = settings.document_key
         app.state.onboard = mailer.onboard
         app.state.ownership_notice = mailer.notify_ownership
         app.state.service = MfaService(
@@ -191,6 +192,7 @@ def session_response(result: dict | None):
 @app.post("/recovery/finish")
 @app.post("/login")
 @app.post("/login/finish")
+@app.post("/documents/{operation_name}")
 @app.post("/workforce")
 @app.post("/companies")
 @app.post("/directory")
@@ -207,9 +209,12 @@ async def operation(request: Request):
             allowed = await db.scalar(text("SELECT public.allow_passkey_source()"))
         if not allowed:
             return denied(429)
+        limit = (
+            documents.MAX_REQUEST if request.url.path == "/documents/upload" else 65536
+        )
         data = bytearray()
         async for chunk in request.stream():
-            if len(data) + len(chunk) > 65536:
+            if len(data) + len(chunk) > limit:
                 return denied(413)
             data.extend(chunk)
         path = request.url.path
@@ -279,7 +284,28 @@ async def operation(request: Request):
                     return denied()
                 current.last_seen = max(now, current.last_seen)
                 return JSONResponse(result, headers=HEADERS)
-        if path.startswith("/onboarding/"):
+        if path.startswith("/documents/"):
+            action = request.path_params["operation_name"]
+            if action not in documents.INPUTS:
+                return denied()
+            result = await documents.operate(
+                service,
+                previous,
+                action,
+                data,
+                getattr(app.state, "document_key", None),
+            )
+            if isinstance(result, bytes):
+                return Response(
+                    result,
+                    media_type="application/octet-stream",
+                    headers={
+                        **HEADERS,
+                        "Content-Disposition": 'attachment; filename="employee-document.pdf"',
+                        "Content-Security-Policy": "default-src 'none'; sandbox",
+                    },
+                )
+        elif path.startswith("/onboarding/"):
             action = request.path_params["operation_name"]
             if action not in onboarding.MODELS:
                 return denied()

@@ -1,0 +1,363 @@
+import asyncio
+import base64
+import os
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from pydantic import SecretStr, ValidationError
+from sqlalchemy import text
+
+from easehr.core.config import MfaSettings
+from easehr.modules.authentication.passkey_app import app
+from easehr.modules.authentication.sessions import COOKIE
+from easehr.modules.organisations import documents
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def sample():
+    data = b"%PDF-1.4\n% local training sample\n"
+    entries = b"0000000000 65535 f \n"
+    for i, obj in enumerate(
+        (
+            b"/Type /Catalog /Pages 2 0 R",
+            b"/Type /Pages /Kids [3 0 R] /Count 1",
+            b"/Type /Page /Parent 2 0 R /Resources <<>> /MediaBox [0 0 200 200]",
+        ),
+        1,
+    ):
+        entries += f"{len(data):010} 00000 n \n".encode()
+        data += f"{i} 0 obj\n<< ".encode() + obj + b" >>\nendobj\n"
+    return (
+        data
+        + b"xref\n0 4\n"
+        + entries
+        + b"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n"
+        + str(len(data)).encode()
+        + b"\n%%EOF\n"
+    )
+
+
+def upload():
+    return {
+        "category": "letter",
+        "expires_on": str(datetime.now(UTC).date() + timedelta(days=10)),
+        "content": base64.b64encode(sample()).decode(),
+    }
+
+
+@pytest.fixture
+async def files(account, workforce, companies, monkeypatch, client):
+    *_, tokens = workforce
+    org, _, _, member = companies
+    monkeypatch.setattr(
+        app.state, "document_key", SecretStr(secrets.token_hex(32)), raising=False
+    )
+
+    async def clean(data):
+        return data == sample()
+
+    if not os.environ.get("EASEHR_TEST_CLAMD"):
+        monkeypatch.setattr(documents, "scan", clean)
+
+    async def post(role, action, **extra):
+        return await client.post(
+            "/documents/" + action,
+            json={"organisation_id": str(org), "member_id": str(member), **extra},
+            headers={"cookie": f"{COOKIE}={tokens[role]}"},
+        )
+
+    try:
+        yield post
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM employee_documents WHERE organisation_id=:org"),
+                {"org": org},
+            )
+
+
+async def test_document_access(files, account, companies, mfa):
+    for actor in ("self", "owner", "manager", "security", "weak"):
+        assert (await files(actor, "upload", **upload())).status_code == 403
+    result = await files("hr", "upload", **upload())
+    assert result.status_code == 200
+    doc = {"document_id": result.json()["id"]}
+    for actor in ("manager", "owner", "security", "weak"):
+        assert (await files(actor, "download", **doc)).status_code == 403
+    assert (
+        await files("self", "download", **doc, organisation_id=str(companies[1]))
+    ).status_code == 403
+    assert (
+        await files("hr", "download", **doc, member_id=str(uuid4()))
+    ).status_code == 403
+    assert (await files("self", "revoke", **doc)).status_code == 403
+    info = (await files("self", "list")).json()
+    assert not info["manage"] and info["files"][0]["id"] == doc["document_id"]
+    for actor in ("self", "hr"):
+        response = await files(actor, "download", **doc)
+        assert response.content == sample()
+        assert "attachment" in response.headers["content-disposition"]
+        assert response.headers["cache-control"] == "no-store"
+    async with account[1].begin() as db:
+        sealed = await db.scalar(
+            text("SELECT sealed FROM employee_documents WHERE id=:document_id"), doc
+        )
+        assert b"local training" not in sealed
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM document_events WHERE document_id=:document_id AND action='download' AND allowed"
+                ),
+                doc,
+            )
+            == 2
+        )
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM document_events WHERE document_id=:document_id AND NOT allowed"
+                ),
+                doc,
+            )
+            >= 6
+        )
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            for table in ("employee_documents", "document_events"):
+                assert not await db.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user,CAST(:name AS text),'SELECT,UPDATE,INSERT,DELETE,TRUNCATE')"
+                    ),
+                    {"name": table},
+                )
+    assert (await files("hr", "revoke", **doc)).status_code == 200
+    assert (await files("self", "download", **doc)).status_code == 403
+
+
+async def test_rejected_upload(files, account, monkeypatch):
+    today = datetime.now(UTC).date()
+    for change in (
+        {"content": "!"},
+        {"content": base64.b64encode(b"not a PDF").decode()},
+        {"expires_on": str(today)},
+        {"expires_on": str(today + timedelta(days=400))},
+    ):
+        assert (
+            await files("hr", "upload", **{**upload(), **change})
+        ).status_code == 403
+    assert (
+        await files("hr", "upload", **upload(), filename="../file.pdf")
+    ).status_code == 400
+
+    async def infected(data):
+        return False
+
+    monkeypatch.setattr(documents, "scan", infected)
+    assert (await files("hr", "upload", **upload())).status_code == 403
+    app.state.document_key = None
+    assert (await files("hr", "upload", **upload())).status_code == 403
+    async with account[1].begin() as db:
+        assert not await db.scalar(text("SELECT count(*) FROM employee_documents"))
+
+
+@pytest.mark.parametrize(
+    "stop", ["expiry", "tamper", "metadata", "withdraw", "suspend", "scanner"]
+)
+async def test_download_stops(files, account, stop, monkeypatch, workforce):
+    result = await files("hr", "upload", **upload())
+    doc = {"document_id": result.json()["id"]}
+    if stop in ("expiry", "tamper", "metadata"):
+        changes = {
+            "expiry": "expires_on=current_date-1",
+            "tamper": "sealed=set_byte(sealed,0,255-get_byte(sealed,0))",
+            "metadata": "category='contract'",
+        }
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE employee_documents SET "
+                    + changes[stop]
+                    + " WHERE id=:document_id"
+                ),
+                doc,
+            )
+    else:
+
+        async def during_scan(data):
+            if stop == "withdraw":
+                assert (await files("hr", "revoke", **doc)).status_code == 200
+            if stop == "suspend":
+                assert (
+                    await workforce[0]("hr", "suspend", version=1)
+                ).status_code == 200
+            return stop != "scanner"
+
+        monkeypatch.setattr(documents, "scan", during_scan)
+    assert (await files("self", "download", **doc)).status_code == 403
+
+
+async def test_scanner_protocol(tmp_path, monkeypatch):
+    path = tmp_path / "scan"
+    monkeypatch.setattr(documents, "SOCKET", path)
+    assert not await documents.scan(sample())
+    responses = iter(
+        (b"stream: Test FOUND\0", b"stream: ERROR\0", b"stream: OK", b"stream: OK\0")
+    )
+
+    async def serve(reader, writer):
+        assert await reader.readuntil(b"\0") == b"zINSTREAM\0"
+        data = bytearray()
+        while size := int.from_bytes(await reader.readexactly(4), "big"):
+            data.extend(await reader.readexactly(size))
+        assert data == sample()
+        writer.write(next(responses))
+        await writer.drain()
+        writer.close()
+
+    async with await asyncio.start_unix_server(serve, path):
+        assert [await documents.scan(sample()) for _ in range(4)] == [
+            False,
+            False,
+            False,
+            True,
+        ]
+
+
+async def test_document_validation():
+    assert documents.valid_pdf(sample())
+    for data in (
+        sample() + b"other",
+        sample().replace(b"/Page ", b"/JavaScript "),
+        sample().replace(b"xref\n0", b"fake\n0"),
+        bytes(documents.MAX_BYTES + 1),
+    ):
+        assert not documents.valid_pdf(data)
+    key = secrets.token_hex(32)
+    with pytest.raises(ValidationError):
+        MfaSettings(
+            _env_file=None,
+            EASEHR_MFA_PASSWORD="test",
+            mfa_key=key,
+            document_key=key.upper(),
+        )
+
+
+async def test_document_browser(files, client, workforce, tmp_path):
+    import shutil
+
+    from playwright.async_api import async_playwright
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    *_, tokens = workforce
+    async with async_playwright() as runner:
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        try:
+            page = await browser.new_page(viewport={"width": 390, "height": 800})
+            page.set_default_timeout(12000)
+
+            async def serve(route):
+                request = route.request
+                headers = await request.all_headers()
+                headers["cookie"] = f"{COOKIE}={tokens['hr']}"
+                response = await client.request(
+                    request.method,
+                    request.url,
+                    headers=headers,
+                    content=request.post_data_buffer,
+                )
+                await route.fulfill(
+                    status=response.status_code,
+                    headers=dict(response.headers),
+                    body=response.content,
+                )
+
+            await page.route(ORIGIN + "/**", serve)
+            page.on("dialog", lambda dialog: dialog.accept())
+            await page.goto(ORIGIN + "/workforce")
+            await page.locator("#people button").filter(has_text="Ada").click()
+            await page.get_by_text("View documents").click()
+            await page.get_by_label("Document type").select_option("letter")
+            await page.locator("input[type=date]").fill(upload()["expires_on"])
+            await page.get_by_label("PDF file").set_input_files(
+                {
+                    "name": "private.pdf",
+                    "mimeType": "application/pdf",
+                    "buffer": sample(),
+                }
+            )
+            await page.get_by_text("Scan and upload").click()
+            await page.get_by_text("Document scanned and stored.").wait_for()
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth <= innerWidth"
+            )
+            async with page.expect_download() as result:
+                await page.get_by_role("button", name="Download").click()
+            download = await result.value
+            assert "private" not in download.suggested_filename
+            target = tmp_path / "test.pdf"
+            await download.save_as(target)
+            assert target.read_bytes() == sample()
+            await page.get_by_text("Withdraw", exact=True).click()
+            await page.get_by_text("No active files.").wait_for()
+        finally:
+            await browser.close()
+
+
+async def test_fresh_document_session(files, workforce, account, companies, mfa):
+    from easehr.modules.authentication.sessions import issue
+
+    tokens = workforce[-1]
+    async with mfa[0].sessions.begin() as db:
+        tokens["otp"] = (
+            await issue(db, account[0], "totp", "", "")
+        ).secret.get_secret_value()
+    assert (await files("otp", "list")).status_code == 403
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=:uid"
+            ),
+            {"uid": account[0]},
+        )
+    assert (await files("self", "list")).status_code == 403
+    assert (
+        await files("hr", "list", organisation_id=str(companies[2]))
+    ).status_code == 403
+
+
+async def test_upload_limits(files, client):
+    assert (
+        await client.post(
+            "/documents/upload",
+            content=b"x" * (documents.MAX_REQUEST + 1),
+            headers={"content-type": "application/json"},
+        )
+    ).status_code == 413
+    assert (
+        await client.post(
+            "/documents/list",
+            content=b"x" * 65537,
+            headers={"content-type": "application/json"},
+        )
+    ).status_code == 413
+    assert (
+        await files(
+            "hr",
+            "upload",
+            **{
+                **upload(),
+                "content": base64.b64encode(b"x" * (documents.MAX_BYTES + 1)).decode(),
+            },
+        )
+    ).status_code == 403

@@ -19,6 +19,8 @@ from easehr.modules.authentication.models import (
 from easehr.modules.organisations.models import (
     CompanyEvent,
     CompanyRequest,
+    DocumentEvent,
+    EmployeeDocument,
     EmploymentHistory,
     Invitation,
     Membership,
@@ -34,7 +36,9 @@ __all__ = [
     "Base",
     "CompanyEvent",
     "CompanyRequest",
+    "DocumentEvent",
     "EmailVerification",
+    "EmployeeDocument",
     "EmploymentHistory",
     "Invitation",
     "LoginSession",

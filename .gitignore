@@ -35,3 +35,5 @@ htmlcov/
 
 # Allow configuration examples
 !.env.example
+# Local antivirus socket
+.clamav/

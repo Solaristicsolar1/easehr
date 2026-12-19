@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -191,6 +192,40 @@ class EmploymentHistory(Base):
     action: Mapped[str] = mapped_column(String(16))
     position_id: Mapped[UUID | None]
     manager_id: Mapped[UUID | None]
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class EmployeeDocument(Base):
+    __tablename__ = "employee_documents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        Index("document_scope", "organisation_id", "member_id"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    category: Mapped[str] = mapped_column(String(16))
+    expires_on: Mapped[date] = mapped_column(Date)
+    sealed: Mapped[bytes]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentEvent(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "document_events"
+    actor: Mapped[UUID]
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    document_id: Mapped[UUID | None]
+    action: Mapped[str] = mapped_column(String(16))
+    allowed: Mapped[bool]
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

@@ -8,6 +8,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Start a company and invite staff](docs/EASEHR_ENGINEERING_PROGRESS_14.md)
 - [Set up independent review for privileged invitations](docs/EASEHR_ENGINEERING_PROGRESS_15.md)
 - [Employee records and leaving a company](docs/EASEHR_ENGINEERING_PROGRESS_16.md)
+- [Share an employee document](docs/EASEHR_ENGINEERING_PROGRESS_17.md)
 
 - [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
@@ -69,6 +70,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - The local onboarding page supports MFA signup, postmaster confirmation, positions, owner approval and single-use invitations.
 - A security reviewer proposes privileged invitations. The Root Owner must approve them. First reviewer setup requires a separate database operator.
 - HR can update employee assignments and suspend access. The Root Owner reviews restoration or termination.
+- Local HR document sharing uses a separate encryption key, ClamAV scans, expiry dates and download records.
 - Production delivery and registration remain future work.
 
 ## Local email testing

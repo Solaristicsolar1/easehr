@@ -100,3 +100,15 @@ eligible. Restoration ends sessions across companies, so repeated abuse
 could disrupt unrelated work. Before launch, HR and security must test
 alerts and disputes, protect history against operator tampering, and
 agree on a retention period. Keep real employee data out of this build.
+
+## Employee PDF risks
+
+For [local documents](../EASEHR_ENGINEERING_PROGRESS_17.md), a stolen
+session may expose files, HR may pick the wrong employee, or a PDF may
+harm its reader. Recheck the member, company, document and fresh passkey
+session after scanning. Test tampered content, missing scans and withdrawal
+during download. The scanner sees plaintext. Its private socket, host
+account and container image are part of the trust boundary. Before launch,
+security must verify signature freshness, independent file sanitisation,
+key rotation and protected audit copies. HR must define deletion deadlines
+and how to respond if a file was downloaded by the wrong person.

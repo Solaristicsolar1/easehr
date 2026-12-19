@@ -280,3 +280,108 @@ async def recovery_team(account, mfa, companies):
                 text("DELETE FROM password_credentials WHERE user_id IN (:a,:b)"), ids
             )
             await db.execute(text("DELETE FROM users WHERE id IN (:a,:b)"), ids)
+
+
+@pytest.fixture
+async def client(monkeypatch, mfa, account):
+    import httpx
+
+    from easehr.modules.authentication.passkey_app import app
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    # All loopback tests share one source. Start an independent test window.
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM verification_limits WHERE bucket=sha256('local-passkeys'::bytea)"
+            )
+        )
+    monkeypatch.setattr(app.state, "service", mfa[0], raising=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://localhost:8765",
+        headers={"origin": ORIGIN},
+    ) as client:
+        yield client
+
+
+@pytest.fixture
+async def workforce(client, account, mfa, recovery_team, companies):
+    from easehr.modules.authentication.sessions import COOKIE, issue
+
+    _, hr, security = recovery_team
+    org, blue, _, member = companies
+    async with account[1].begin() as db:
+        boss = await db.scalar(
+            text(
+                "SELECT user_id FROM memberships WHERE organisation_id=:org AND role='root_owner'"
+            ),
+            {"org": org},
+        )
+        manager, manager_user = (
+            await db.execute(
+                text(
+                    "UPDATE memberships SET role='manager',manager_id=NULL WHERE organisation_id=:org AND display_name='Ben' RETURNING id,user_id"
+                ),
+                {"org": org},
+            )
+        ).one()
+        await db.execute(
+            text(
+                "INSERT INTO password_credentials(user_id,password_hash) SELECT :user,password_hash FROM password_credentials WHERE user_id=:source"
+            ),
+            [{"user": user, "source": account[0]} for user in (boss, manager_user)],
+        )
+        positions = [
+            await db.scalar(
+                text(
+                    "INSERT INTO positions(organisation_id,department,title) VALUES(:org,'Sales','Assistant') RETURNING id"
+                ),
+                {"org": company},
+            )
+            for company in (org, blue)
+        ]
+    tokens = {"hr": hr, "security": security}
+    async with mfa[0].sessions.begin() as db:
+        for role, user in (
+            ("owner", boss),
+            ("manager", manager_user),
+            ("self", account[0]),
+            ("weak", boss),
+        ):
+            strong = role != "weak"
+            tokens[role] = (
+                await issue(
+                    db, user, "passkey" if strong else "totp", "", "", bound_pair=strong
+                )
+            ).secret.get_secret_value()
+
+    async def call(role, action="profile", **extra):
+        body = {"organisation_id": str(org), "action": action}
+        if action != "list":
+            body["member_id"] = str(member)
+        return await client.post(
+            "/workforce",
+            json={"operation": {**body, **extra}},
+            headers={"cookie": f"{COOKIE}={tokens[role]}"},
+        )
+
+    try:
+        yield call, str(manager), *map(str, positions), tokens
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "DELETE FROM password_credentials WHERE user_id IN (:manager,:boss)"
+                ),
+                {"manager": manager_user, "boss": boss},
+            )
+            await db.execute(
+                text(
+                    "UPDATE memberships SET position_id=NULL WHERE organisation_id=:org"
+                ),
+                {"org": org},
+            )
+            await db.execute(
+                text("DELETE FROM positions WHERE id=ANY(:ids)"), {"ids": positions}
+            )

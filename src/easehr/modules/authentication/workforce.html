@@ -17,6 +17,7 @@ button:disabled{opacity:.55}#people button,#more{display:block;width:100%;margin
 .danger{background:#932b20}ol{padding:0;list-style:none}li,aside{border-top:1px solid #d9e5e2;padding:12px 0}
 #notice{min-height:24px;color:#71501e}#more[hidden],[hidden]{display:none}
 @media(max-width:640px){.grid{grid-template-columns:1fr}#people{max-height:190px;overflow:auto}main{margin:0 auto;padding:12px}}
+input{display:block;max-width:100%;margin-top:5px}aside button{margin:8px 0}aside h3{margin-top:10px}
 </style>
 <main>
 <header><strong>EaseHR</strong><a href="/login">Back to sign in</a></header>
@@ -65,6 +66,64 @@ function select(parent,label,items,selected,empty){
  for(const [id,name] of items)field.add(new Option(name,id));
  field.value=selected||'';return field;
 }
+function documentsPanel(profile){
+ const panel=add(card,'aside','');
+ const scope={organisation_id:company.value,member_id:profile.id};
+ const names={letter:'Letter',certificate:'Certificate',contract:'Contract'};
+ add(panel,'h3','Documents');
+ add(panel,'small','Passkey sign-in required. Use made-up documents only. A scan cannot guarantee a file is safe.');
+ const open=add(panel,'button','View documents');
+ const body=add(panel,'div','');
+ async function load(){
+  body.replaceChildren();
+  const {manage,files}=await send('/documents/list',scope);
+  open.textContent='Refresh documents';
+  if(!files.length)add(body,'p','No active files.');
+  for(const file of files){
+   const row=add(body,'aside','');
+   const name=names[file.category]+' · '+file.id.slice(0,8);
+   add(row,'strong',name);
+   add(row,'small','Expires '+file.expires_on+' at 00:00 UTC');
+   const buttons=add(row,'div','');buttons.className='row';
+   const request={...scope,document_id:file.id};
+   add(buttons,'button','Download').onclick=()=>run(async()=>{
+    const response=await fetch('/documents/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),redirect:'error',cache:'no-store'});
+    if(!response.ok||response.headers.get('content-type')!=='application/octet-stream')throw Error();
+    const url=URL.createObjectURL(await response.blob());
+    const link=document.createElement('a');link.href=url;link.download=file.category+'-'+file.id+'.pdf';
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    return 'Download authorised. Keep the saved copy private.';
+   });
+   if(manage){
+    const withdraw=add(buttons,'button','Withdraw');withdraw.className='danger';
+    withdraw.onclick=()=>run(async()=>{
+     if(!confirm('Withdraw '+name+' from '+profile.name+'? Saved copies will still exist.'))return;
+     await send('/documents/revoke',request);await load();return 'Document withdrawn.';
+    });
+   }
+  }
+  if(!manage)return;
+  add(body,'h3','Add a document');
+  add(body,'p','Choose a simple PDF up to 2 MiB. Forms, links and encrypted PDFs are blocked. The employee can download it immediately.');
+  const category=select(body,'Document type',Object.entries(names),'','Choose type');
+  const expiry=add(add(body,'label','Expires at midnight UTC at the start of this date'),'input','');
+  expiry.type='date';
+  const day=offset=>new Date(Date.now()+86400000*offset).toISOString().slice(0,10);
+  expiry.min=day(1);expiry.max=day(365);
+  const input=add(add(body,'label','PDF file'),'input','');input.type='file';input.accept='.pdf,application/pdf';
+  add(body,'button','Scan and upload').onclick=()=>run(async()=>{
+   const file=input.files[0];
+   if(!file||!file.size||file.size>2097152||!file.name.toLowerCase().endsWith('.pdf')||!category.value||!expiry.value||!expiry.checkValidity())return 'Choose a PDF, document type and expiry within one year.';
+   if(!confirm('Share this '+names[category.value]+' with '+profile.name+' ('+profile.number+') at '+company.selectedOptions[0].text+'?'))return;
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   let binary='';
+   for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+   await send('/documents/upload',{...scope,category:category.value,expires_on:expiry.value,content:btoa(binary)});
+   await load();return 'Document scanned and stored.';
+  });
+ }
+ open.onclick=()=>run(load);
+}
 async function show(id){
  card.replaceChildren();
  const p=await operation('profile',{member_id:id});
@@ -100,6 +159,7 @@ async function show(id){
   button('restore','Restore access','All sessions will end.');
   button('terminate','Terminate employment','This cannot be reversed here.');
  }else actions.hidden=true;
+ if(p.email||p.edit)documentsPanel(p);
  if(p.history){
   add(card,'h3','Work history');
   const timeline=add(card,'ol','');
