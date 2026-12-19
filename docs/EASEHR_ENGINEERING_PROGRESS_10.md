@@ -14,8 +14,8 @@ is still signed in. The next request uses her new role.
 For a local account, apply `uv run alembic upgrade head` through migration
 0012. Follow the [sign-in guide](EASEHR_ENGINEERING_PROGRESS_08.md).
 Choose **Show my companies** and then a company. A new user starts with
-an empty list. There is no invite or role editing screen yet. Only the
-isolated test fixtures create example memberships automatically.
+an empty list. Use [company registration and invitations](EASEHR_ENGINEERING_PROGRESS_14.md)
+to create a membership. Editing an existing role is still pending.
 
 ## What does each role see?
 

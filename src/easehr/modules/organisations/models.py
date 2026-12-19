@@ -31,6 +31,7 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
     )
 
+    domain: Mapped[str | None] = mapped_column(String(253), unique=True)
     name: Mapped[str] = mapped_column(
         String(255),
     )
@@ -41,6 +42,11 @@ class Membership(UUIDPrimaryKeyMixin, Base):
     __table_args__ = (
         PrimaryKeyConstraint("organisation_id", "id"),
         UniqueConstraint("organisation_id", "user_id"),
+        UniqueConstraint("organisation_id", "employee_number"),
+        ForeignKeyConstraint(
+            ["organisation_id", "position_id"],
+            ["positions.organisation_id", "positions.id"],
+        ),
         ForeignKeyConstraint(
             ["organisation_id", "manager_id"],
             ["memberships.organisation_id", "memberships.id"],
@@ -57,6 +63,8 @@ class Membership(UUIDPrimaryKeyMixin, Base):
     )
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
     display_name: Mapped[str] = mapped_column(String(100))
+    employee_number: Mapped[str | None] = mapped_column(String(18))
+    position_id: Mapped[UUID | None]
     role: Mapped[str] = mapped_column(String(16))
     manager_id: Mapped[UUID | None]
     suspended: Mapped[bool] = mapped_column(server_default=text("false"))
@@ -104,3 +112,64 @@ class OwnershipEvent(UUIDPrimaryKeyMixin, Base):
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class Signup(Base):
+    __tablename__ = "signups"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    fingerprint: Mapped[bytes] = mapped_column(unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    challenge: Mapped[UUID | None]
+    seed: Mapped[bytes | None]
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+
+
+class CompanyRequest(Base):
+    __tablename__ = "company_requests"
+    applicant: Mapped[UUID] = mapped_column(primary_key=True)
+    domain: Mapped[str] = mapped_column(String(253))
+    name: Mapped[str] = mapped_column(String(150))
+    display_name: Mapped[str] = mapped_column(String(100))
+    fingerprint: Mapped[bytes] = mapped_column(unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Position(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "positions"
+    __table_args__ = (
+        UniqueConstraint("organisation_id", "id"),
+        UniqueConstraint("organisation_id", "department", "title"),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(ForeignKey("organisations.id"))
+    department: Mapped[str] = mapped_column(String(80))
+    title: Mapped[str] = mapped_column(String(100))
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+
+
+class Invitation(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "invitations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "position_id"],
+            ["positions.organisation_id", "positions.id"],
+        ),
+        Index(
+            "one_pending_invitation",
+            "organisation_id",
+            "email",
+            unique=True,
+            postgresql_where=text("state IN ('requested','sent')"),
+        ),
+    )
+    organisation_id: Mapped[UUID]
+    issuer: Mapped[UUID]
+    approver: Mapped[UUID | None]
+    email: Mapped[str] = mapped_column(String(254))
+    display_name: Mapped[str] = mapped_column(String(100))
+    position_id: Mapped[UUID]
+    manager_id: Mapped[UUID | None]
+    role: Mapped[str] = mapped_column(String(16))
+    state: Mapped[str] = mapped_column(String(16))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fingerprint: Mapped[bytes | None] = mapped_column(unique=True)

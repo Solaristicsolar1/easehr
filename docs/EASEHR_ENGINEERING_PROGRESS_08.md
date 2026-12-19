@@ -13,7 +13,7 @@ the next time someone tries to use it.
 
 ## Try it
 
-1. Set up a verified test account with a password and an
+1. Use [local signup](EASEHR_ENGINEERING_PROGRESS_14.md) to set up a test account with an
    [authenticator app](EASEHR_ENGINEERING_PROGRESS_06.md). There is no
    public signup yet. Keep the existing MFA database role and encryption key.
 2. Follow the [local startup steps](EASEHR_ENGINEERING_PROGRESS_07.md#try-it-on-your-computer).

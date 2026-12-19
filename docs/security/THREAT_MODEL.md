@@ -51,6 +51,20 @@ isolated services for every check.
 | R5 · Service overload | Lots of requests fill inboxes or keep the password checker busy. | A 60-second resend wait per user and limited simultaneous hash work. | Test limits across accounts and request sources. Responses for known and unknown addresses must look alike. |
 | R6 · Extra privileges | A manager gives themselves ownership or reads another company's payroll. | Database roles separate mail and app duties. [Directory permissions](../EASEHR_ENGINEERING_PROGRESS_10.md) check membership and role on each read. | Repeat Ada's example for reads, writes, searches, exports and background jobs. Denied actions must reveal no records and change nothing. |
 
+## First owner and invitation risks
+
+The [local onboarding exercise](../EASEHR_ENGINEERING_PROGRESS_14.md)
+adds two trust decisions. A postmaster code can be copied by anyone with
+Mailpit access. Before launch, independently verify company identity,
+the person's authority to act and control of the domain. Decide how to
+handle shared email providers, subdomains and recycled mailboxes.
+
+An invitation is tied to an exact email identity and company. The owner
+can both propose and approve a privileged invitation. Before enabling
+that in production, require an independent reviewer, alert the company
+and retain evidence linking every decision to the specific invitation.
+A job title on a form must never grant a permission by itself.
+
 ## Three decisions that need special care
 
 1. **Before public email verification**, address R1 and R4. Mail scanners

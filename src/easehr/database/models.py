@@ -18,17 +18,23 @@ from easehr.modules.authentication.models import (
 )
 from easehr.modules.organisations.models import (
     CompanyEvent,
+    CompanyRequest,
+    Invitation,
     Membership,
     Organisation,
     OwnershipEvent,
     OwnershipPlan,
+    Position,
+    Signup,
 )
 from easehr.modules.users.models import User
 
 __all__ = [
     "Base",
     "CompanyEvent",
+    "CompanyRequest",
     "EmailVerification",
+    "Invitation",
     "LoginSession",
     "Membership",
     "MfaEvent",
@@ -39,10 +45,12 @@ __all__ = [
     "Passkey",
     "PasskeyChallenge",
     "PasswordCredential",
+    "Position",
     "RecoveryCase",
     "RecoveryEvent",
     "SecurityLog",
     "SecurityNotice",
+    "Signup",
     "User",
     "VerificationLimit",
     "VerificationOutbox",

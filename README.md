@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Start a company and invite staff](docs/EASEHR_ENGINEERING_PROGRESS_14.md)
+
 - [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
 - [Lost device scenarios and safeguards](docs/EASEHR_ENGINEERING_PROGRESS_09.md)
@@ -62,6 +64,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - Local employee recovery requires separate HR and security checks, a 24-hour hold and two replacement passkeys.
 - Root Owners can nominate successors and suspend departing admins in the local test app.
 - The local security page separates private login warnings from company incidents. The mail worker delivers queued notices to Mailpit.
+- The local onboarding page supports MFA signup, postmaster confirmation, positions, owner approval and single-use invitations.
 - Production delivery and registration remain future work.
 
 ## Local email testing

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from anyio import CapacityLimiter, to_thread
 from email_validator import EmailNotValidError, validate_email
+from pydantic import SecretStr
 
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.templates import verification_html, verification_text
@@ -81,6 +82,17 @@ class LocalSmtpTransport:
         if case_id:
             action += f"\nRecovery case ID: {case_id}\nUse the local recovery page to stop an unexpected request. Never send anyone your password."
         await self._alert(recipient, action)
+
+    async def onboard(
+        self, recipient: str, action: str, code: SecretStr, details: dict
+    ) -> None:
+        if action == "signup":
+            message = "Create your local EaseHR account. Only enter this code yourself on the signup page within 15 minutes. This cannot reset an existing account."
+        elif action == "register":
+            message = f"Only if you authorise {details['applicant']} as the first Root Owner of {details['name']}, give that person this company code through a trusted channel within 30 minutes."
+        else:
+            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Check the domain independently. Sign in with this address and enter this code yourself within 24 hours."
+        await self._alert(recipient, message + "\n\n" + code.get_secret_value())
 
     async def notify_security(self, recipient: str, reason: str, stage: str) -> None:
         if stage == "escalated":

@@ -36,9 +36,11 @@ from easehr.modules.authentication.sessions import (
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
+from easehr.modules.organisations import onboarding
 from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
+ONBOARDING_PAGE = Path(__file__).with_name("onboarding.html").read_text(encoding="utf8")
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
 SECURITY_PAGE = Path(__file__).with_name("security.html").read_text(encoding="utf8")
 OWNERSHIP_PAGE = Path(__file__).with_name("ownership.html").read_text(encoding="utf8")
@@ -71,6 +73,7 @@ async def lifespan(app: FastAPI):
     engine = create_database_engine(settings.database_url)
     try:
         mailer = LocalSmtpTransport(LocalEmailSettings())
+        app.state.onboard = mailer.onboard
         app.state.ownership_notice = mailer.notify_ownership
         app.state.service = MfaService(
             create_session_factory(engine),
@@ -131,6 +134,11 @@ async def recovery_page():
     return render(RECOVERY_PAGE)
 
 
+@app.get("/onboarding")
+async def onboarding_page():
+    return render(ONBOARDING_PAGE)
+
+
 @app.get("/login")
 async def login_page():
     return render(LOGIN_PAGE)
@@ -168,6 +176,7 @@ def session_response(result: dict | None):
 
 @app.post("/security/activity")
 @app.post("/security/triage")
+@app.post("/onboarding/{operation_name}")
 @app.post("/ownership")
 @app.post("/recovery/request")
 @app.post("/recovery/review")
@@ -245,7 +254,14 @@ async def operation(request: Request):
                     return denied()
                 current.last_seen = max(now, current.last_seen)
                 return JSONResponse(result, headers=HEADERS)
-        if path == "/ownership":
+        if path.startswith("/onboarding/"):
+            action = request.path_params["operation_name"]
+            if action not in onboarding.MODELS:
+                return denied()
+            result = await onboarding.operate(
+                service, previous, action, data, request.app.state.onboard
+            )
+        elif path == "/ownership":
             result = await decide(
                 service,
                 previous,

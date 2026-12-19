@@ -1,0 +1,442 @@
+import asyncio
+import secrets
+import time
+from uuid import uuid4
+
+import httpx
+import pyotp
+import pytest
+from sqlalchemy import text
+
+from easehr.modules.authentication.passkey_app import app
+from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.sessions import COOKIE, issue
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def flow(account, mfa, monkeypatch):
+    uid, owner, *_ = account
+    async with owner.begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM verification_limits WHERE bucket=sha256('local-passkeys'::bytea)"
+            )
+        )
+    async with mfa[0].sessions.begin() as db:
+        token = (
+            await issue(db, uid, "passkey", "", "", bound_pair=True)
+        ).secret.get_secret_value()
+        weak = (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
+    inbox = {}
+
+    async def send(address, action, code, details):
+        inbox[action] = (address, code.get_secret_value(), details)
+
+    monkeypatch.setattr(app.state, "service", mfa[0], raising=False)
+    monkeypatch.setattr(app.state, "onboard", send, raising=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=ORIGIN,
+        headers={"origin": ORIGIN},
+    ) as client:
+
+        async def post(action, body, cookie=token):
+            return await client.post(
+                "/onboarding/" + action,
+                json=body,
+                headers={"cookie": f"{COOKIE}={cookie}"},
+            )
+
+        try:
+            yield post, inbox, weak
+        finally:
+            async with owner.begin() as db:
+                await db.execute(
+                    text("DELETE FROM company_requests WHERE applicant=:uid"),
+                    {"uid": uid},
+                )
+                org = await db.scalar(
+                    text("SELECT id FROM organisations WHERE domain='example.com'")
+                )
+                if org:
+                    for stmt in (
+                        "DELETE FROM invitations WHERE organisation_id=:org",
+                        "DELETE FROM memberships WHERE organisation_id=:org",
+                        "DELETE FROM positions WHERE organisation_id=:org",
+                        "DELETE FROM organisations WHERE id=:org",
+                    ):
+                        await db.execute(text(stmt), {"org": org})
+                await db.execute(
+                    text(
+                        "DELETE FROM verification_limits WHERE bucket=sha256(convert_to('domain:example.com','UTF8'))"
+                    )
+                )
+
+
+async def register(flow):
+    post, inbox, weak = flow
+    company = {"name": "Green Farm", "display_name": "Ada"}
+    assert (await post("register", company, weak)).status_code == 403
+    assert (await post("register", company)).json() == {"sent": True}
+    address, code, _ = inbox["register"]
+    assert address == "postmaster@example.com"
+    assert (await post("verify", {"code": "0" * 64})).status_code == 403
+    result = await post("verify", {"code": code})
+    assert result.status_code == 200
+    assert result.json()["role"] == "root_owner"
+    assert (await post("verify", {"code": code})).status_code == 403
+    org = {"organisation_id": result.json()["organisation_id"]}
+    position = await post(
+        "position", {**org, "department": "Operations", "title": "Assistant"}
+    )
+    assert position.status_code == 200
+    return org, position.json()["id"]
+
+
+async def signup(flow, address):
+    post, inbox, _ = flow
+    assert (await post("signup", {"email": address}, "")).status_code == 200
+    proof = {"code": inbox["signup"][1]}
+    result = await post("setup", proof, "")
+    assert result.status_code == 200
+    assert (await post("setup", proof, "")).status_code == 403
+    otp = pyotp.TOTP(result.json()["key"])
+    password = secrets.token_urlsafe(32)
+    data = {"code": result.json()["ticket"], "password": password, "otp": otp.now()}
+    assert (await post("complete", {**data, "otp": "invalid"}, "")).status_code == 400
+    assert (await post("complete", {**data, "otp": "abcdef"}, "")).status_code == 403
+    result = await post("complete", data, "")
+    assert result.status_code == 200 and "set-cookie" not in result.headers
+    assert len(result.json()["backups"]) == 10
+    assert (await post("complete", data, "")).status_code == 403
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=ORIGIN,
+        headers={"origin": ORIGIN},
+    ) as client:
+        creds = {"email": address, "password": password}
+        assert (await client.post("/login", json=creds)).status_code == 403
+        login = await client.post(
+            "/login", json={**creds, "code": otp.at(int(time.time()) + 30)}
+        )
+        assert login.status_code == 200
+        return login.cookies[COOKIE], result.json()["user_id"]
+
+
+async def test_first_day(flow, account, caplog):
+    post, inbox, _ = flow
+    org, position = await register(flow)
+    email = f"{uuid4()}@example.org"
+    new = {
+        **org,
+        "display_name": "Ben",
+        "position_id": position,
+        "email": email,
+        "role": "employee",
+    }
+    assert (await post("invite", {**new, "role": "root_owner"})).status_code == 400
+    assert (
+        await post("invite", {**new, "position_id": str(uuid4())})
+    ).status_code == 403
+    result = await post("invite", new)
+    assert result.status_code == 200 and "approve" not in inbox
+    item = {**org, "id": result.json()["id"]}
+    assert (await post("approve", item)).status_code == 200
+    assert (await post("approve", item)).status_code == 403
+    code = inbox["approve"][1]
+    assert (await post("accept", {"code": code})).status_code == 403
+    cookie, uid = await signup(flow, email)
+    assert (
+        await post("position", {**org, "department": "IT", "title": "Lead"}, cookie)
+    ).status_code == 403
+    results = await asyncio.gather(
+        *(post("accept", {"code": code}, cookie) for _ in range(2))
+    )
+    assert sorted(r.status_code for r in results) == [200, 403]
+    accepted = next(r.json() for r in results if r.status_code == 200)
+    assert accepted["role"] == "employee" and accepted["employee_number"].startswith(
+        "E-"
+    )
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM memberships WHERE organisation_id=:org"),
+                {"org": org["organisation_id"]},
+            )
+            == 2
+        )
+        assert (
+            await db.scalar(
+                text("SELECT position_id FROM memberships WHERE user_id=:uid"),
+                {"uid": uid},
+            )
+            is not None
+        )
+    assert code not in caplog.text and cookie not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "stop",
+    ["cancel", "archive", "expire", "owner_change", "password_change", "privileged"],
+)
+async def test_invitation_stops(flow, account, stop):
+    post, inbox, _ = flow
+    org, position = await register(flow)
+    email = f"{uuid4()}@example.org"
+    role = "admin" if stop == "privileged" else "employee"
+    item = (
+        await post(
+            "invite",
+            {
+                **org,
+                "display_name": "Ben",
+                "position_id": position,
+                "email": email,
+                "role": role,
+            },
+        )
+    ).json()
+    assert (await post("approve", {**org, **item})).status_code == 200
+    cookie, _ = await signup(flow, email)
+    if stop == "cancel":
+        assert (await post("cancel", {**org, **item})).status_code == 200
+    elif stop == "archive":
+        assert (await post("archive", {**org, "id": position})).status_code == 200
+    elif stop == "expire":
+        async with account[1].begin() as db:
+            await db.execute(
+                text("UPDATE invitations SET expires_at=now() WHERE id=:id"), item
+            )
+    elif stop == "password_change":
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE password_credentials SET password_changed_at=now() WHERE user_id=:uid"
+                ),
+                {"uid": account[0]},
+            )
+    elif stop == "owner_change":
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE memberships SET suspended=true WHERE organisation_id=:organisation_id"
+                ),
+                org,
+            )
+    assert (
+        await post("accept", {"code": inbox["approve"][1]}, cookie)
+    ).status_code == 403
+
+
+async def test_existing_identity_is_never_reset(flow, account):
+    post, inbox, _ = flow
+    uid, owner, *_ = account
+    query = text("SELECT password_hash FROM password_credentials WHERE user_id=:uid")
+    async with owner.begin() as db:
+        original = await db.scalar(query, {"uid": uid})
+    await post("signup", {"email": f"{uid}@example.com"}, "")
+    setup = (await post("setup", {"code": inbox["signup"][1]}, "")).json()
+    result = await post(
+        "complete",
+        {
+            "code": setup["ticket"],
+            "password": secrets.token_urlsafe(32),
+            "otp": pyotp.TOTP(setup["key"]).now(),
+        },
+        "",
+    )
+    assert result.status_code == 403
+    async with owner.begin() as db:
+        assert await db.scalar(query, {"uid": uid}) == original
+        assert not await db.scalar(
+            text("SELECT count(*) FROM mfa_factors WHERE user_id=:uid"), {"uid": uid}
+        )
+
+
+async def test_browser_enrol_and_join(flow):
+    import shutil
+
+    from playwright.async_api import async_playwright
+
+    post, inbox, _ = flow
+    org, position = await register(flow)
+    email = f"{uuid4()}@example.org"
+    invite = (
+        await post(
+            "invite",
+            {
+                **org,
+                "display_name": "Jai",
+                "email": email,
+                "role": "employee",
+                "position_id": position,
+            },
+        )
+    ).json()
+    assert (await post("approve", {**org, **invite})).status_code == 200
+    async with (
+        async_playwright() as runner,
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=ORIGIN
+        ) as client,
+    ):
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        try:
+            page = await browser.new_page()
+            page.set_default_timeout(10000)
+
+            async def route_request(route):
+                request = route.request
+                response = await client.request(
+                    request.method,
+                    request.url,
+                    headers=await request.all_headers(),
+                    content=request.post_data_buffer,
+                )
+                await route.fulfill(
+                    status=response.status_code,
+                    headers=dict(response.headers),
+                    body=response.content,
+                )
+
+            await page.route(ORIGIN + "/**", route_request)
+            await page.goto(ORIGIN + "/onboarding")
+            await page.fill("#email", email)
+            await page.click("#request button")
+            await page.get_by_text("Check Mailpit", exact=False).wait_for()
+            await page.fill("#proof", inbox["signup"][1])
+            await page.click("#setup button")
+            await page.wait_for_selector("#seed")
+            otp = pyotp.TOTP(await page.inner_text("#seed"))
+            password = secrets.token_urlsafe(32)
+            await page.fill("#password", password)
+            await page.fill("#otp", otp.now())
+            await page.click("#finish button")
+            await page.wait_for_selector("#backups")
+            assert await page.inner_text("#seed") == ""
+            await page.click("#done")
+            await page.wait_for_url(ORIGIN + "/login")
+            await page.fill("#email", email)
+            await page.fill("#password", password)
+            await page.fill("#code", otp.at(int(time.time()) + 30))
+            await page.click("form button")
+            await page.wait_for_selector("#account")
+            await page.goto(ORIGIN + "/onboarding")
+            await page.click('[data-tab="join"]')
+            await page.fill("#inviteCode", inbox["approve"][1])
+            await page.click("#preview button")
+            await page.wait_for_selector("#details")
+            assert "example.com" in await page.inner_text("#details")
+            await page.click("#accept")
+            await page.get_by_text("Joined Green Farm", exact=False).wait_for()
+        finally:
+            await browser.close()
+
+
+async def test_onboarding_grants(flow, account, mfa):
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            for table in (
+                "company_requests",
+                "positions",
+                "invitations",
+                "memberships",
+            ):
+                assert not await db.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user,CAST(:t AS text),'SELECT,UPDATE,DELETE,INSERT,TRUNCATE')"
+                    ),
+                    {"t": table},
+                )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.onboard(uuid,text,uuid,uuid,text,text,text,text,text,uuid,bytea)','EXECUTE')"
+                )
+            ) is (factory is mfa[0].sessions)
+
+
+async def test_hr_requires_owner_approval(flow, account, mfa):
+    post, inbox, _ = flow
+    org, position = await register(flow)
+    address = f"{uuid4()}@example.org"
+    _, uid = await signup(flow, address)
+    async with mfa[0].sessions.begin() as db:
+        hr = (
+            await issue(db, uid, "passkey", "", "", bound_pair=True)
+        ).secret.get_secret_value()
+    details = {
+        **org,
+        "display_name": "HR lead",
+        "position_id": position,
+        "role": "hr",
+        "email": address,
+    }
+    proposal = (await post("invite", details)).json()
+    assert (await post("approve", {**org, **proposal})).status_code == 200
+    assert (await post("accept", {"code": inbox["approve"][1]}, hr)).status_code == 200
+    details["email"] = f"{uuid4()}@example.org"
+    assert (await post("invite", details, hr)).status_code == 403
+    request = await post("invite", {**details, "role": "employee"}, hr)
+    assert request.status_code == 200
+    item = {**org, **request.json()}
+    assert (await post("approve", item, hr)).status_code == 403
+    pending = (await post("list", org)).json()["pending"]
+    assert pending[0]["id"] == item["id"] and pending[0]["state"] == "requested"
+    assert (await post("approve", item)).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE memberships SET suspended=true WHERE user_id=:uid"),
+            {"uid": uid},
+        )
+        assert (
+            await db.scalar(
+                text("SELECT state FROM invitations WHERE id=:id"), request.json()
+            )
+            == "cancelled"
+        )
+
+
+async def test_signup_mailpit(flow, account):
+    import os
+    import re
+
+    from easehr.integrations.email.config import LocalEmailSettings
+    from easehr.integrations.email.smtp import LocalSmtpTransport
+
+    post, _, _ = flow
+    sender = LocalSmtpTransport(
+        LocalEmailSettings(smtp_port=int(os.environ["EASEHR_TEST_MAILPIT_PORT"]))
+    )
+    # The flow fixture already restores this Starlette state entry at teardown.
+    app.state.onboard = sender.onboard
+    address = f"{uuid4()}@example.org"
+    result = await post("signup", {"email": address}, "")
+    assert result.json() == {"requested": True}
+    async with httpx.AsyncClient(
+        base_url=os.environ["EASEHR_TEST_MAILPIT_URL"], trust_env=False
+    ) as client:
+        messages = (await client.get("/api/v1/messages")).json()["messages"]
+        item = next(m for m in messages if m["To"][0]["Address"] == address)
+        body = (await client.get("/api/v1/message/" + item["ID"])).json()["Text"]
+        code = re.search(r"[0-9a-f]{64}", body).group()
+    assert code not in result.text
+    async with account[1].begin() as db:
+        fingerprint = await db.scalar(
+            text("SELECT fingerprint FROM signups WHERE email=:email"),
+            {"email": address},
+        )
+        assert fingerprint != bytes.fromhex(code)
+        await db.execute(
+            text("UPDATE signups SET expires_at=now() WHERE email=:email"),
+            {"email": address},
+        )
+    assert (await post("setup", {"code": code}, "")).status_code == 403

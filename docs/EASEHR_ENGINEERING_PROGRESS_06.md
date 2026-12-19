@@ -37,7 +37,7 @@ enrolled database. Dropping the tables destroys factors and event history.
 
 3. Use a test user's UUID in place of USER_ID. The account must be active
    with a verified address and a password set at or after verification
-   for first setup. Registration and password setup screens are pending.
+   for first setup. For new accounts use [local signup](EASEHR_ENGINEERING_PROGRESS_14.md).
    If you have no test account, run the disposable suite below instead.
 
 ```sh

@@ -36,7 +36,7 @@ For an existing local test environment, stop older servers, apply
 `uv run alembic upgrade head` through 0013 and follow the
 [sign-in guide](EASEHR_ENGINEERING_PROGRESS_08.md). Use separate browser
 profiles on a trusted computer. Mailpit catches alerts locally. Never use
-real employee data. There is no screen for appointing reviewers yet.
+real employee data. The owner can invite a new [security reviewer](EASEHR_ENGINEERING_PROGRESS_14.md).
 
 1. **HR** checks the person in front of them against existing records.
    Sign in with a non-syncable passkey and a second such key already

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Getting started · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:670px;margin:4vh auto;padding:clamp(18px,5vw,36px);background:white;border-radius:18px}
+a,strong{color:#00675b}h1{font-size:27px;margin:18px 0 8px}h2{font-size:20px;margin:20px 0 6px}
+p,small{color:#39535b}header,nav,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header{justify-content:space-between}label{display:block;font-weight:550;margin-top:12px}
+input,button,select{font:inherit;display:block;width:100%;padding:11px;margin:6px 0 12px;border:1px solid #91aaa4;border-radius:8px;background:white;color:#142e35}
+button{background:#00675b;color:white;cursor:pointer;border-color:#00675b;font-weight:600}
+nav button,.row button{flex:1;width:auto;padding:9px;font-size:14px}
+nav button[aria-pressed=false],button.secondary{background:white;color:#00675b}
+button:disabled{opacity:.55}section,article{border-top:1px solid #cfdfda;padding:12px 0;overflow-wrap:anywhere}
+[hidden]{display:none}#status{color:#82350f;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+pre{background:#eff5f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+</style>
+<main>
+<header><strong>EaseHR · Local test accounts</strong><a href="/login">Sign in</a></header>
+<h1>Get started</h1>
+<nav aria-label="Onboarding">
+<button data-tab="signup">New account</button>
+<button data-tab="company">Register company</button>
+<button data-tab="staff">Invite staff</button>
+<button data-tab="join">Join team</button>
+</nav>
+<p id="status" role="status"></p>
+<section id="signup">
+<h2>Create your account</h2>
+<p>Use a made-up email in this local exercise. Keep the window private. If you received an invitation, use that same address.</p>
+<form id="request" method="post">
+<label>Email<input id="email" type="email" autocomplete="email" required></label>
+<button>Send setup code</button>
+</form>
+<form id="setup" method="post">
+<label>Email setup code<input id="proof" type="password" autocomplete="off" minlength="64" maxlength="64" required></label>
+<button class="secondary">Verify email</button>
+</form>
+<form id="finish" method="post" hidden>
+<p>In your authenticator app choose manual setup, then time-based codes. Enter this private key. Finish within ten minutes.</p>
+<pre id="seed"></pre>
+<label>New password · at least 15 characters<input id="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+<label>Six-digit authenticator code<input id="otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required></label>
+<button>Create account</button>
+</form>
+<div id="saved" hidden>
+<h2>Save these details privately</h2>
+<p>Keep the account ID for key setup. Save the backup codes in a password manager. They are shown once and stop working after you register a passkey.</p>
+<pre id="backups"></pre>
+<p>Wait for a new authenticator code. To register a company or take a privileged role, <a href="/">add two non-syncable passkeys</a> and sign in with one of them.</p>
+<button id="done">I saved my details · Sign in</button>
+</div>
+</section>
+<section id="company" hidden>
+<h2>Register a company</h2>
+<p>Sign in with one of two non-syncable keys. Your email domain identifies the company. Ask the postmaster to check your authority before sharing the company code.</p>
+<form id="register" method="post">
+<label>Company name<input id="companyName" required maxlength="100"></label>
+<label>Your display name<input id="owner" required maxlength="100"></label>
+<button>Send company code to postmaster</button>
+</form>
+<form id="verify" method="post">
+<label>Company code<input id="domainCode" type="password" autocomplete="off" minlength="64" maxlength="64" required></label>
+<button>Verify and become Root Owner</button>
+</form>
+</section>
+<section id="staff" hidden>
+<h2>Departments and positions</h2>
+<p>Sign in within five minutes with a registered pair of non-syncable keys. HR can propose employees. The owner approves every invitation.</p>
+<label>Company<select id="org"></select></label>
+<div id="management" hidden>
+<form id="position" method="post">
+<label>Department<input id="department" required maxlength="80"></label>
+<label>Job title<input id="title" required maxlength="100"></label>
+<button>Add or restore position</button>
+</form>
+<h2>Invite someone</h2>
+<form id="invite" method="post">
+<label>Position<select id="job" required></select></label>
+<button id="archive" type="button" class="secondary">Archive selected position</button>
+<label>Employee email<input id="recipient" type="email" required></label>
+<label>Display name<input id="employee" required maxlength="100"></label>
+<label>Access role<select id="role"><option value="employee">Employee</option><option value="manager">Manager</option><option value="hr">HR</option><option value="admin">Administrator</option><option value="security">Administrator with security review powers</option></select></label>
+<label>Manager membership ID · optional<input id="manager"></label>
+<button>Propose invitation</button>
+</form>
+<h2>Pending invitations</h2>
+<div id="pending"></div>
+</div>
+</section>
+<section id="join" hidden>
+<h2>Join a company</h2>
+<p>Sign in with the invited address within five minutes of joining. Roles above employee need two registered non-syncable keys. Check the domain independently.</p>
+<form id="preview" method="post">
+<label>Invitation code<input id="inviteCode" type="password" autocomplete="off" minlength="64" maxlength="64" required></label>
+<button>Review invitation</button>
+</form>
+<pre id="details" hidden></pre>
+<button id="accept" hidden>Accept and join</button>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id),statusLine=el('status');
+let ticket='',invitation='',busy=false;
+const message=text=>{statusLine.textContent=text;statusLine.scrollIntoView({block:'nearest'})};
+async function send(action,body){
+ const response=await fetch('/onboarding/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'});
+ if(!response.ok)throw Error();
+ return response.json();
+}
+async function run(fn){
+ if(busy)return;
+ busy=true;statusLine.textContent='';
+ document.querySelectorAll('button,select').forEach(b=>b.disabled=true);
+ try{await fn()}catch{message('Could not confirm this step. Check the code, access role and sign-in time. If needed, sign in again.')}
+ finally{busy=false;document.querySelectorAll('button,select').forEach(b=>b.disabled=false)}
+}
+function submit(id,fn){el(id).onsubmit=e=>{e.preventDefault();run(fn)}}
+function erase(){
+ ticket='';invitation='';
+ for(const id of ['seed','details','backups','pending','org','job'])el(id).replaceChildren();
+ document.querySelectorAll('form').forEach(f=>f.reset());
+}
+function tab(name){
+ if(busy)return;
+ if(ticket||!el('saved').hidden){message('Finish account setup and save your details before leaving.');return}
+ erase();message('');
+ for(const b of document.querySelectorAll('nav button')){
+   el(b.dataset.tab).hidden=b.dataset.tab!==name;b.setAttribute('aria-pressed',String(b.dataset.tab===name));
+ }
+ el('management').hidden=el('accept').hidden=el('details').hidden=true;
+ el('preview').hidden=false;
+ if(name==='staff')run(async()=>{
+   const {companies}=await sendCompanies();
+   for(const c of companies)if(['root_owner','hr'].includes(c.role))el('org').add(new Option(c.name+' · '+c.id,c.id));
+   if(el('org').value)await refresh();else message('No eligible membership found.');
+ });
+}
+async function sendCompanies(){
+ const r=await fetch('/companies',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',redirect:'error'});
+ if(!r.ok)throw Error();
+ return r.json();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+submit('request',async()=>{
+ await send('signup',{email:el('email').value});message('Check Mailpit for a setup code. It expires in 15 minutes.');
+});
+submit('setup',async()=>{
+ const result=await send('setup',{code:el('proof').value});
+ ticket=result.ticket;el('seed').textContent=result.key;el('proof').value='';
+ el('setup').hidden=el('request').hidden=true;el('finish').hidden=false;
+});
+submit('finish',async()=>{
+ const body={code:ticket,password:el('password').value,otp:el('otp').value};
+ el('finish').reset();
+ const result=await send('complete',body);
+ ticket='';el('seed').textContent='';el('finish').hidden=true;el('saved').hidden=false;
+ el('backups').textContent='Account ID · '+result.user_id+'\n\n'+result.backups.join('\n');
+});
+el('done').onclick=()=>{erase();location.replace('/login')};
+submit('register',async()=>{
+ await send('register',{name:el('companyName').value,display_name:el('owner').value});message('Check the postmaster mailbox. The code expires in 30 minutes.');
+});
+submit('verify',async()=>{
+ const result=await send('verify',{code:el('domainCode').value});el('verify').reset();el('register').reset();
+ message('Company created. Your employee number is '+result.employee_number+'. Open Invite staff to add positions.');
+});
+const scoped=()=>({organisation_id:el('org').value});
+async function refresh(){
+ el('management').hidden=true;el('pending').replaceChildren();el('invite').reset();el('job').replaceChildren();
+ const result=await send('list',scoped()),owner=result.role==='root_owner';
+ el('position').hidden=el('archive').hidden=!owner;
+ for(const option of el('role').options)option.hidden=!owner&&option.value!=='employee';
+ for(const p of result.positions)el('job').add(new Option(p.department+' · '+p.title,p.id));
+ for(const item of result.pending){
+   const article=document.createElement('article'),row=document.createElement('div');
+   const job=result.positions.find(p=>p.id===item.position_id);
+   article.textContent=[item.display_name,item.email,item.role,job?.department,job?.title,item.manager_id,item.state,'Expires '+new Date(item.expires_at).toLocaleString()].filter(Boolean).join(' · ');
+   row.className='row';
+   function button(action,label){
+     const b=document.createElement('button');b.textContent=label;
+     b.onclick=()=>{if(confirm(label+' for '+item.email+' as '+item.role+'?'))run(async()=>{await send(action,{...scoped(),id:item.id});await refresh()})};
+     row.append(b);
+   }
+   if(owner&&item.state==='requested')button('approve','Approve and send');
+   button('cancel','Cancel');article.append(row);el('pending').append(article);
+ }
+ if(!result.pending.length)el('pending').textContent='No pending invitations.';
+ el('management').hidden=false;
+}
+el('org').onchange=()=>run(refresh);
+submit('position',async()=>{await send('position',{...scoped(),department:el('department').value,title:el('title').value});el('position').reset();await refresh()});
+el('archive').onclick=()=>{if(el('job').value&&confirm('Archive this position and cancel its pending invitations?'))run(async()=>{await send('archive',{...scoped(),id:el('job').value});await refresh()})};
+submit('invite',async()=>{
+ await send('invite',{...scoped(),position_id:el('job').value,email:el('recipient').value,display_name:el('employee').value,role:el('role').value,manager_id:el('manager').value||null});
+ await refresh();
+});
+submit('preview',async()=>{
+ const code=el('inviteCode').value;el('preview').reset();
+ const result=await send('preview',{code});
+ invitation=code;el('preview').hidden=true;
+ el('details').textContent=[result.company,result.domain,result.display_name,result.department,result.title,'Role · '+result.role].join('\n');
+ el('details').hidden=el('accept').hidden=false;
+});
+el('accept').onclick=()=>run(async()=>{
+ const result=await send('accept',{code:invitation});
+ invitation='';el('accept').hidden=true;message('Joined '+result.company+'. Employee number · '+result.employee_number);
+});
+window.addEventListener('pagehide',erase);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+tab('signup');
+</script>
+</html>
