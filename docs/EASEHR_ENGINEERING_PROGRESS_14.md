@@ -25,7 +25,7 @@ uv run alembic upgrade head
 uv run uvicorn easehr.modules.authentication.passkey_app:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Check that migration 0016 applied. Use **http://localhost:8765/onboarding**
+Check that migration 0017 applied. Use **http://localhost:8765/onboarding**
 in a current Chromium browser. Keep the service private. Avoid unrelated
 local servers and use separate browser profiles for Ada and Ben. Check
 [Mailpit](http://127.0.0.1:8025) for each message. Onboarding sends its
@@ -81,10 +81,9 @@ Creating or joining a company ends other browser sessions for that person.
   Optionally add a current manager's local membership ID from the same
   company. Select **Propose invitation**. Check the pending request.
 - The owner reviews the address, role and job and selects **Approve and
-  send** within 48 hours. HR can propose employees only. The owner can
-  propose and approve their own requests, including privileged roles.
-  This is owner approval and recipient consent. It does not require
-  two independent staff approvers.
+  send** within 48 hours. HR and the owner can propose employees. The owner can
+  approve their own employee invitation. For any higher role, a separate
+  [security reviewer](EASEHR_ENGINEERING_PROGRESS_15.md) must propose it.
 - The owner can cancel pending invitations. HR can cancel their own.
   If a mistake is found, cancel the request and issue a corrected one.
   Invitations cannot create another Root Owner or change an existing role.
@@ -116,7 +115,7 @@ employee number. Ben can now see Green Farm in **Show my companies**.
 - A setup code can be stolen. Take mailbox compromise seriously. The
   shared test inbox cannot simulate independent approval. Production
   needs separate domain and legal checks, a policy for shared domains,
-  independent review of privileged invitations, reliable delivery,
+  independent checks on reviewer identity, reliable delivery,
   retention limits for invitation data and real hardware testing.
 - If an email arrives but the request failed to commit, the code may be
   unusable. Check the pending list before retrying. A downgrade refuses

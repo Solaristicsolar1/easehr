@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     PrimaryKeyConstraint,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -31,6 +32,7 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
     )
 
+    reviewer_established: Mapped[bool] = mapped_column(server_default=text("false"))
     domain: Mapped[str | None] = mapped_column(String(253), unique=True)
     name: Mapped[str] = mapped_column(
         String(255),
@@ -72,6 +74,8 @@ class Membership(UUIDPrimaryKeyMixin, Base):
 
 
 class CompanyEvent(UUIDPrimaryKeyMixin, Base):
+    invitation_id: Mapped[UUID | None]
+    operator_name: Mapped[str | None] = mapped_column(Text)
     __tablename__ = "company_events"
     actor: Mapped[UUID]
     organisation_id: Mapped[UUID | None]

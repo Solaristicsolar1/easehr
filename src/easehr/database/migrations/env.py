@@ -26,6 +26,8 @@ def run_offline() -> None:
 
     context.configure(
         dialect_name="postgresql",
+        # psql consumes the script directly. Preserve PostgreSQL %ROWTYPE literals.
+        dialect_opts={"paramstyle": "named"},
         target_metadata=target_metadata,
         literal_binds=True,
     )

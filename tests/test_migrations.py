@@ -3,10 +3,13 @@ import os
 import secrets
 from datetime import timedelta
 from hashlib import sha256
+from io import StringIO
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from alembic import command
+from alembic.config import Config
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -628,3 +631,14 @@ async def check_verification(case):
         await mailer.dispose()
         await runtime.dispose()
         await owner.dispose()
+
+
+def test_offline_governance_sql():
+    output = StringIO()
+    config = Config(
+        str(Path(__file__).resolve().parents[1] / "alembic.ini"), output_buffer=output
+    )
+    command.upgrade(config, "0016_onboarding:0017_governance", sql=True)
+    script = output.getvalue()
+    assert "public.invitations%ROWTYPE" in script
+    assert "%%ROWTYPE" not in script

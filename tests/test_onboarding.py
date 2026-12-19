@@ -7,6 +7,7 @@ import httpx
 import pyotp
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from easehr.modules.authentication.passkey_app import app
 from easehr.modules.authentication.passkeys import ORIGIN
@@ -186,23 +187,23 @@ async def test_first_day(flow, account, caplog):
     "stop",
     ["cancel", "archive", "expire", "owner_change", "password_change", "privileged"],
 )
-async def test_invitation_stops(flow, account, stop):
+async def test_invitation_stops(flow, account, stop, mfa):
     post, inbox, _ = flow
     org, position = await register(flow)
     email = f"{uuid4()}@example.org"
     role = "admin" if stop == "privileged" else "employee"
-    item = (
-        await post(
-            "invite",
-            {
-                **org,
-                "display_name": "Ben",
-                "position_id": position,
-                "email": email,
-                "role": role,
-            },
-        )
-    ).json()
+    details = {
+        **org,
+        "display_name": "Ben",
+        "position_id": position,
+        "email": email,
+        "role": role,
+    }
+    if role == "admin":
+        reviewer, _ = await first_reviewer(flow, account, mfa, org, position)
+        item = (await post("invite", details, reviewer)).json()
+    else:
+        item = (await post("invite", details)).json()
     assert (await post("approve", {**org, **item})).status_code == 200
     cookie, _ = await signup(flow, email)
     if stop == "cancel":
@@ -345,6 +346,11 @@ async def test_browser_enrol_and_join(flow):
 async def test_onboarding_grants(flow, account, mfa):
     for factory in (*account[2:], mfa[0].sessions):
         async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.first_reviewer(uuid,uuid,text)','EXECUTE')"
+                )
+            )
             for table in (
                 "company_requests",
                 "positions",
@@ -380,7 +386,8 @@ async def test_hr_requires_owner_approval(flow, account, mfa):
         "role": "hr",
         "email": address,
     }
-    proposal = (await post("invite", details)).json()
+    reviewer, _ = await first_reviewer(flow, account, mfa, org, position)
+    proposal = (await post("invite", details, reviewer)).json()
     assert (await post("approve", {**org, **proposal})).status_code == 200
     assert (await post("accept", {"code": inbox["approve"][1]}, hr)).status_code == 200
     details["email"] = f"{uuid4()}@example.org"
@@ -440,3 +447,142 @@ async def test_signup_mailpit(flow, account):
             {"email": address},
         )
     assert (await post("setup", {"code": code}, "")).status_code == 403
+
+
+async def strong_session(mfa, uid):
+    async with mfa[0].sessions.begin() as db:
+        return (
+            await issue(db, uid, "passkey", "", "", bound_pair=True)
+        ).secret.get_secret_value()
+
+
+async def first_reviewer(flow, account, mfa, org, position):
+    post, inbox, _ = flow
+    email = f"{uuid4()}@example.org"
+    cookie, uid = await signup(flow, email)
+    details = {
+        **org,
+        "position_id": position,
+        "role": "employee",
+        "email": email,
+        "display_name": "Pat",
+    }
+    item = (await post("invite", details)).json()
+    assert (await post("approve", {**org, **item})).status_code == 200
+    assert (
+        await post("accept", {"code": inbox["approve"][1]}, cookie)
+    ).status_code == 200
+    appoint = text("SELECT first_reviewer(:organisation_id,:uid,:email)")
+    params = {**org, "uid": uid, "email": email}
+    async with account[1].begin() as db:
+        assert not await db.scalar(appoint, params)
+    old = await strong_session(mfa, uid)
+    async with account[1].begin() as db:
+        assert not await db.scalar(appoint, {**params, "email": "wrong@example.org"})
+        assert await db.scalar(appoint, params)
+        assert not await db.scalar(appoint, params)
+    assert (await post("list", org, old)).status_code == 403
+    inbox.pop("approve")
+    return await strong_session(mfa, uid), uid
+
+
+async def test_separate_privileged_decisions(flow, account, mfa):
+    post, inbox, _ = flow
+    org, position = await register(flow)
+    reviewer, uid = await first_reviewer(flow, account, mfa, org, position)
+    assert (await post("list", org, reviewer)).json()["role"] == "security"
+    assert (
+        await post("list", {"organisation_id": str(uuid4())}, reviewer)
+    ).status_code == 403
+    details = {
+        **org,
+        "position_id": position,
+        "email": f"{uuid4()}@example.org",
+        "display_name": "Kim",
+    }
+    assert (
+        await post("invite", {**details, "role": "employee"}, reviewer)
+    ).status_code == 403
+    for role in ("manager", "admin", "hr", "security"):
+        proposal = {**details, "role": role, "email": f"{uuid4()}@example.org"}
+        assert (await post("invite", proposal)).status_code == 403
+        item = {**org, **(await post("invite", proposal, reviewer)).json()}
+        assert (await post("approve", item, reviewer)).status_code == 403
+        assert "approve" not in inbox
+        pending = (await post("list", org)).json()["pending"]
+        assert pending[0]["issuer"] == uid and pending[0]["role"] == role
+        with pytest.raises(IntegrityError, match="independent_privileged_approval"):
+            async with account[1].begin() as db:
+                await db.execute(
+                    text(
+                        "UPDATE invitations SET state='sent',approver=issuer,fingerprint=sha256(id::text::bytea) WHERE id=:id"
+                    ),
+                    item,
+                )
+        responses = await asyncio.gather(post("approve", item), post("approve", item))
+        assert sorted(r.status_code for r in responses) == [200, 403]
+        inbox.pop("approve")
+        async with account[1].begin() as db:
+            events = (
+                await db.execute(
+                    text(
+                        "SELECT actor,action FROM company_events WHERE invitation_id=:id ORDER BY occurred_at"
+                    ),
+                    item,
+                )
+            ).all()
+            assert [(str(actor), action) for actor, action in events] == [
+                (uid, "invite"),
+                (str(account[0]), "approve"),
+            ]
+        assert (await post("cancel", item, reviewer)).status_code == 200
+
+
+async def test_reviewer_revocation(flow, account, mfa):
+    post, inbox, _ = flow
+    org, position = await register(flow)
+    reviewer, uid = await first_reviewer(flow, account, mfa, org, position)
+    email = f"{uuid4()}@example.org"
+    _, recipient = await signup(flow, email)
+    cookie = await strong_session(mfa, recipient)
+    proposal = {
+        **org,
+        "position_id": position,
+        "role": "security",
+        "email": email,
+        "display_name": "Kim",
+    }
+    item = {**org, **(await post("invite", proposal, reviewer)).json()}
+    assert (await post("approve", item)).status_code == 200
+    code = {"code": inbox["approve"][1]}
+    assert (await post("preview", code, cookie)).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE memberships SET security_reviewer=false WHERE user_id=:uid"),
+            {"uid": uid},
+        )
+        assert await db.scalar(
+            text(
+                "SELECT state='cancelled' AND fingerprint IS NULL FROM invitations WHERE id=:id"
+            ),
+            item,
+        )
+        assert await db.scalar(
+            text(
+                "SELECT reviewer_established FROM organisations WHERE id=:organisation_id"
+            ),
+            org,
+        )
+    assert (await post("accept", code, cookie)).status_code == 403
+    assert (await post("list", org, reviewer)).status_code == 403
+    # A fresh employee with two registered keys cannot reopen first-time setup.
+    request = (await post("invite", {**proposal, "role": "employee"})).json()
+    assert (await post("approve", {**org, **request})).status_code == 200
+    assert (
+        await post("accept", {"code": inbox["approve"][1]}, cookie)
+    ).status_code == 200
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT first_reviewer(:organisation_id,:uid,:email)"),
+            {**org, "uid": recipient, "email": email},
+        )

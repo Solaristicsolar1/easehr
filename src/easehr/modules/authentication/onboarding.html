@@ -68,7 +68,7 @@ pre{background:#eff5f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;
 </section>
 <section id="staff" hidden>
 <h2>Departments and positions</h2>
-<p>Sign in within five minutes with a registered pair of non-syncable keys. HR can propose employees. The owner approves every invitation.</p>
+<p>Sign in within five minutes with a registered pair of non-syncable keys. HR and the owner can propose employees. Only a security reviewer can propose higher access. The owner checks each proposal and approves or cancels it.</p>
 <label>Company<select id="org"></select></label>
 <div id="management" hidden>
 <form id="position" method="post">
@@ -134,7 +134,7 @@ function tab(name){
  el('preview').hidden=false;
  if(name==='staff')run(async()=>{
    const {companies}=await sendCompanies();
-   for(const c of companies)if(['root_owner','hr'].includes(c.role))el('org').add(new Option(c.name+' · '+c.id,c.id));
+   for(const c of companies)if(['root_owner','hr','admin'].includes(c.role))el('org').add(new Option(c.name+' · '+c.id,c.id));
    if(el('org').value)await refresh();else message('No eligible membership found.');
  });
 }
@@ -172,12 +172,14 @@ async function refresh(){
  el('management').hidden=true;el('pending').replaceChildren();el('invite').reset();el('job').replaceChildren();
  const result=await send('list',scoped()),owner=result.role==='root_owner';
  el('position').hidden=el('archive').hidden=!owner;
- for(const option of el('role').options)option.hidden=!owner&&option.value!=='employee';
+ const reviewer=result.role==='security';
+ for(const option of el('role').options)option.disabled=option.hidden=reviewer===(option.value==='employee');
+ el('role').value=reviewer?'manager':'employee';
  for(const p of result.positions)el('job').add(new Option(p.department+' · '+p.title,p.id));
  for(const item of result.pending){
    const article=document.createElement('article'),row=document.createElement('div');
    const job=result.positions.find(p=>p.id===item.position_id);
-   article.textContent=[item.display_name,item.email,item.role,job?.department,job?.title,item.manager_id,item.state,'Expires '+new Date(item.expires_at).toLocaleString()].filter(Boolean).join(' · ');
+   article.textContent=[item.display_name,item.email,item.role,job?.department,job?.title,item.manager_id,'Proposed by '+item.proposed_by+' ('+item.issuer+')',item.state,'Expires '+new Date(item.expires_at).toLocaleString()].filter(Boolean).join(' · ');
    row.className='row';
    function button(action,label){
      const b=document.createElement('button');b.textContent=label;

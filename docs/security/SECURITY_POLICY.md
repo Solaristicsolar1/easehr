@@ -50,7 +50,7 @@ denied action. The release owner keeps a feature off if evidence is missing.
 
 | Before enabling | Evidence the reviewer needs |
 | --- | --- |
-| Company registration and invitations | R1, R3, R6 — check legal authority, domain eligibility, replay protection and independent approval for elevated roles. Local postmaster codes alone are insufficient. |
+| Company registration and invitations | R1, R3, R6 — check legal authority, domain eligibility, replay protection and independent approval for elevated roles. Test reviewer revocation and the one-time operator procedure. Local postmaster codes alone are insufficient. |
 | Public accounts | R1, R4, R5 — test mandatory multi-factor authentication (MFA), recovery, safe confirmation links, private error messages and request limits. MFA means proving identity in two different ways. |
 | Live email | R2, R4, R5 — test encrypted delivery, trusted destinations, stale jobs, retry limits and failure alerts. Keep test inboxes separate. |
 | Company records | R3, R4, R6 — test two companies, revoked roles, failed ownership transfers, restricted exports and audit history. Restore a backup in isolation and check access again. |

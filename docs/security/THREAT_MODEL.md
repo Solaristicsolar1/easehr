@@ -59,10 +59,15 @@ Mailpit access. Before launch, independently verify company identity,
 the person's authority to act and control of the domain. Decide how to
 handle shared email providers, subdomains and recycled mailboxes.
 
-An invitation is tied to an exact email identity and company. The owner
-can both propose and approve a privileged invitation. Before enabling
-that in production, require an independent reviewer, alert the company
-and retain evidence linking every decision to the specific invitation.
+An invitation is tied to an exact email identity and company. For privileged
+roles, [a security reviewer proposes and the owner approves](../EASEHR_ENGINEERING_PROGRESS_15.md).
+A stolen owner session alone cannot issue these invitations. Suspending
+the last reviewer can still block hiring. Enrol a backup reviewer early.
+Two accounts could belong to one person or two people could cooperate
+to abuse access. Before launch, independently verify each person, require
+two operators for first setup and emergency recovery, and alert the
+company. Protect event records from database administrators who could
+otherwise change both permissions and the evidence.
 A job title on a form must never grant a permission by itself.
 
 ## Three decisions that need special care

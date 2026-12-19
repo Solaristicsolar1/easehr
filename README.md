@@ -6,6 +6,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 ## Documentation
 
 - [Start a company and invite staff](docs/EASEHR_ENGINEERING_PROGRESS_14.md)
+- [Set up independent review for privileged invitations](docs/EASEHR_ENGINEERING_PROGRESS_15.md)
 
 - [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
@@ -65,6 +66,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - Root Owners can nominate successors and suspend departing admins in the local test app.
 - The local security page separates private login warnings from company incidents. The mail worker delivers queued notices to Mailpit.
 - The local onboarding page supports MFA signup, postmaster confirmation, positions, owner approval and single-use invitations.
+- A security reviewer proposes privileged invitations. The Root Owner must approve them. First reviewer setup requires a separate database operator.
 - Production delivery and registration remain future work.
 
 ## Local email testing
