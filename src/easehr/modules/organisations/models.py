@@ -40,6 +40,9 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class Membership(UUIDPrimaryKeyMixin, Base):
+    employment_version: Mapped[int] = mapped_column(server_default=text("1"))
+    paused_by: Mapped[UUID | None]
+    terminated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __tablename__ = "memberships"
     __table_args__ = (
         PrimaryKeyConstraint("organisation_id", "id"),
@@ -177,3 +180,17 @@ class Invitation(UUIDPrimaryKeyMixin, Base):
     state: Mapped[str] = mapped_column(String(16))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     fingerprint: Mapped[bytes | None] = mapped_column(unique=True)
+
+
+class EmploymentHistory(Base):
+    __tablename__ = "employment_history"
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[UUID | None]
+    action: Mapped[str] = mapped_column(String(16))
+    position_id: Mapped[UUID | None]
+    manager_id: Mapped[UUID | None]
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

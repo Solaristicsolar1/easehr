@@ -22,7 +22,7 @@ run, stop the action. Hiding a button is never enough.
 | Future AI assistant | Approved tools within the caller's current permissions | Cannot approve its own request or take instructions from uploaded files as permission. |
 
 The database duties above reflect the current verification design.
-The [local directory](../EASEHR_ENGINEERING_PROGRESS_10.md) enforces read scopes. Sensitive writes and AI permissions remain future work.
+The [local directory](../EASEHR_ENGINEERING_PROGRESS_10.md) enforces read scopes. The [employee page](../EASEHR_ENGINEERING_PROGRESS_16.md) limits job changes and suspension to HR. The Root Owner reviews restoration and termination. AI permissions remain future work.
 
 Each active company must have exactly one Root Owner. For transfers,
 require a fresh sign-in, a second factor and acceptance by the new owner.

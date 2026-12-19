@@ -477,3 +477,254 @@ async def test_security_delivery_and_append_only(client, account, mfa, caplog):
                     "SELECT has_function_privilege(current_user,'public.security_review(uuid,uuid,uuid,text,bigint)','EXECUTE')"
                 )
             ) is (factory is mfa[0].sessions)
+
+
+@pytest.fixture
+async def workforce(client, account, mfa, recovery_team, companies):
+    _, hr, security = recovery_team
+    org, blue, _, member = companies
+    async with account[1].begin() as db:
+        boss = await db.scalar(
+            text(
+                "SELECT user_id FROM memberships WHERE organisation_id=:org AND role='root_owner'"
+            ),
+            {"org": org},
+        )
+        manager, manager_user = (
+            await db.execute(
+                text(
+                    "UPDATE memberships SET role='manager',manager_id=NULL WHERE organisation_id=:org AND display_name='Ben' RETURNING id,user_id"
+                ),
+                {"org": org},
+            )
+        ).one()
+        await db.execute(
+            text(
+                "INSERT INTO password_credentials(user_id,password_hash) SELECT :user,password_hash FROM password_credentials WHERE user_id=:source"
+            ),
+            [{"user": user, "source": account[0]} for user in (boss, manager_user)],
+        )
+        positions = [
+            await db.scalar(
+                text(
+                    "INSERT INTO positions(organisation_id,department,title) VALUES(:org,'Sales','Assistant') RETURNING id"
+                ),
+                {"org": company},
+            )
+            for company in (org, blue)
+        ]
+    tokens = {"hr": hr, "security": security}
+    async with mfa[0].sessions.begin() as db:
+        for role, user in (
+            ("owner", boss),
+            ("manager", manager_user),
+            ("self", account[0]),
+            ("weak", boss),
+        ):
+            strong = role != "weak"
+            tokens[role] = (
+                await issue(
+                    db, user, "passkey" if strong else "totp", "", "", bound_pair=strong
+                )
+            ).secret.get_secret_value()
+
+    async def call(role, action="profile", **extra):
+        body = {"organisation_id": str(org), "action": action}
+        if action != "list":
+            body["member_id"] = str(member)
+        return await client.post(
+            "/workforce",
+            json={"operation": {**body, **extra}},
+            headers={"cookie": f"{COOKIE}={tokens[role]}"},
+        )
+
+    try:
+        yield call, str(manager), *map(str, positions), tokens
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "DELETE FROM password_credentials WHERE user_id IN (:manager,:boss)"
+                ),
+                {"manager": manager_user, "boss": boss},
+            )
+            await db.execute(
+                text(
+                    "UPDATE memberships SET position_id=NULL WHERE organisation_id=:org"
+                ),
+                {"org": org},
+            )
+            await db.execute(
+                text("DELETE FROM positions WHERE id=ANY(:ids)"), {"ids": positions}
+            )
+
+
+async def test_profile_scope_and_assignment(workforce, companies, account):
+    call, manager, job, other, _ = workforce
+    profile = (await call("self")).json()
+    assert profile["email"] == f"{account[0]}@example.com"
+    assert (
+        profile["number"].startswith("E-")
+        and profile["history"][0]["action"] == "joined"
+    )
+    for role in ("weak", "security", "manager"):
+        assert (await call(role)).status_code == 403
+    assert (await call("hr", organisation_id=str(companies[1]))).status_code == 403
+    assert (await call("owner", member_id=str(uuid4()))).status_code == 403
+    assert (await call("hr", role_claim="root_owner")).status_code == 400
+    params = {"version": 1, "position_id": job, "manager_id": manager}
+    for bad in (
+        {"position_id": other},
+        {"manager_id": str(companies[3])},
+        {"manager_id": str(uuid4())},
+    ):
+        assert (await call("hr", "assign", **{**params, **bad})).status_code == 403
+    assert (await call("owner", "assign", **params)).status_code == 403
+    results = await asyncio.gather(
+        call("hr", "assign", **params), call("hr", "assign", **params)
+    )
+    assert sorted(r.status_code for r in results) == [200, 403]
+    report = (await call("manager")).json()
+    assert report["position"]["department"] == "Sales" and report["manager"] == "Ben"
+    assert not {"number", "email", "history", "version", "edit"} & report.keys()
+    hr = (await call("hr")).json()
+    assert hr["version"] == 2 and hr["edit"] and "email" not in hr
+    assert (
+        await call("hr", "assign", version=2, position_id=job, manager_id=None)
+    ).status_code == 200
+    assert (await call("manager")).status_code == 403
+    assert len((await call("manager", "list")).json()["members"]) == 1
+    assert (await call("self")).json()["history"][1]["manager"] == "Ben"
+
+
+async def test_departure(workforce, client, companies):
+    call, manager, _, _, tokens = workforce
+    assert (await call("owner", "terminate", version=1)).status_code == 403
+    assert (
+        await call("hr", "suspend", version=1, member_id=manager)
+    ).status_code == 403
+    assert (await call("owner", "suspend", version=1)).status_code == 403
+    assert (await call("hr", "suspend", version=1)).status_code == 200
+    assert (await call("self")).status_code == 403
+    assert (await call("hr", "terminate", version=2)).status_code == 403
+    assert (await call("owner", "terminate", version=1)).status_code == 403
+    assert (await call("owner")).json()["review"]
+    assert (await call("owner", "terminate", version=2)).status_code == 200
+    assert (await call("owner", "restore", version=3)).status_code == 403
+    record = (await call("hr")).json()
+    assert record["terminated_at"] and record["state"] == "terminated"
+    assert [row["action"] for row in record["history"]] == [
+        "terminate",
+        "suspend",
+        "joined",
+    ]
+    assert (
+        await client.post(
+            "/directory",
+            json={"organisation_id": str(companies[0])},
+            headers={"cookie": f"{COOKIE}={tokens['self']}"},
+        )
+    ).status_code == 403
+
+
+async def test_restore(workforce, account, mfa):
+    call, *_ = workforce
+    assert (await call("hr", "suspend", version=1)).status_code == 200
+    assert (await call("hr", "restore", version=2)).status_code == 403
+    assert (await call("owner", "restore", version=2)).status_code == 200
+    assert (await call("self")).status_code == 401
+    assert (await call("hr")).json()["state"] == "active"
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'employment_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                )
+            )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.workforce(uuid,uuid,text,uuid,integer,uuid,uuid,uuid)','EXECUTE')"
+                )
+            ) is (factory is mfa[0].sessions)
+
+
+async def test_workforce_browser(client, workforce):
+    import shutil
+
+    from playwright.async_api import async_playwright
+
+    *_, tokens = workforce
+    async with async_playwright() as runner:
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        try:
+            page = await browser.new_page(viewport={"width": 390, "height": 800})
+            page.set_default_timeout(7000)
+
+            async def serve(route):
+                request = route.request
+                headers = await request.all_headers()
+                headers["cookie"] = f"{COOKIE}={tokens['hr']}"
+                response = await client.request(
+                    request.method,
+                    request.url,
+                    headers=headers,
+                    content=request.post_data_buffer,
+                )
+                await route.fulfill(
+                    status=response.status_code,
+                    headers=dict(response.headers),
+                    body=response.content,
+                )
+
+            await page.route(ORIGIN + "/**", serve)
+            await page.goto(ORIGIN + "/workforce")
+            await page.locator("#people button").filter(has_text="Ada").click()
+            await page.get_by_text("Job assignment").wait_for()
+            await page.locator("article select").first.select_option(index=1)
+            page.on("dialog", lambda dialog: dialog.accept())
+            await page.get_by_text("Save assignment").click()
+            await page.get_by_text("Assignment changed", exact=False).wait_for()
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth <= innerWidth"
+            )
+            assert "@example.com" not in await page.locator("article").inner_text()
+        finally:
+            await browser.close()
+
+
+async def test_workforce_recovery_boundary(workforce, account, companies):
+    call, _, job, *_ = workforce
+    org, _, _, member = companies
+    case = uuid4()
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""
+            INSERT INTO recovery_cases(id,organisation_id,member_id,user_id,hr,state,deadline)
+            SELECT :case,organisation_id,:member,:uid,user_id,'requested',now()+interval '1 hour'
+            FROM memberships WHERE organisation_id=:org AND role='hr'
+        """),
+            {"case": case, "member": member, "uid": account[0], "org": org},
+        )
+
+    async def state():
+        async with account[1].begin() as db:
+            return await db.scalar(
+                text("SELECT state FROM recovery_cases WHERE id=:case"), {"case": case}
+            )
+
+    assert (
+        await call("hr", "assign", version=1, position_id=job, manager_id=None)
+    ).status_code == 200
+    assert await state() == "requested"
+    assert (await call("hr", "suspend", version=2)).status_code == 200
+    assert await state() == "cancelled"
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET suspended=true WHERE organisation_id=:org AND role='hr'"
+            ),
+            {"org": org},
+        )
+    assert (await call("owner", "terminate", version=3)).status_code == 403

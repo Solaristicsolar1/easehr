@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Employee records · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:4vh auto;padding:18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+a,header strong{color:#00675b}header strong{font-size:23px}h1,h2,h3,p{margin:0 0 12px}h1{margin-top:26px;font-size:30px}
+section,article{background:white;border:1px solid #d9e5e2;border-radius:16px;padding:22px;min-width:0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:14px;align-items:start}
+label,small,time{display:block;color:#486065;font-size:14px}label{font-weight:600;margin-bottom:12px}
+select,button{font:inherit;color:inherit;border:1px solid #a6bcb9;background:white;padding:10px;border-radius:8px}
+select{display:block;width:100%;margin-top:5px}button{cursor:pointer;background:#00675b;color:white;border:0;font-weight:600}
+button:disabled{opacity:.55}#people button,#more{display:block;width:100%;margin:5px 0;text-align:left;background:#f0f6f5;color:#16493f}
+#people button[aria-pressed=true]{box-shadow:inset 4px 0 #007161;background:#def1ec}
+.danger{background:#932b20}ol{padding:0;list-style:none}li,aside{border-top:1px solid #d9e5e2;padding:12px 0}
+#notice{min-height:24px;color:#71501e}#more[hidden],[hidden]{display:none}
+@media(max-width:640px){.grid{grid-template-columns:1fr}#people{max-height:190px;overflow:auto}main{margin:0 auto;padding:12px}}
+</style>
+<main>
+<header><strong>EaseHR</strong><a href="/login">Back to sign in</a></header>
+<h1>Employee records</h1>
+<p>Local test data only. Sign in within the last five minutes. Staff actions need a passkey sign-in with two registered non-syncable keys.</p>
+<label>Company<select id="company"></select></label>
+<p id="notice" role="status"></p>
+<div class="grid">
+<section><h2>People</h2><div id="people"></div><button id="more" hidden>Load more</button></section>
+<article id="card">Choose a person to view their record.</article>
+</div>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),company=el('company'),card=el('card'),people=el('people');
+let busy=false,cursor=null;
+function add(parent,tag,value){
+ const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
+}
+async function send(path,body){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store'});
+ if(!response.ok)throw Error();return response.json();
+}
+function operation(action,fields={}){
+ return send('/workforce',{operation:{action,organisation_id:company.value,...fields}});
+}
+async function run(task){
+ if(busy)return;
+ busy=true;company.disabled=true;document.querySelector('.grid').inert=true;el('notice').textContent='Working…';
+ try{const message=await task();el('notice').textContent=message||''}
+ catch{card.replaceChildren();people.replaceChildren();el('more').hidden=true;el('notice').textContent='Could not confirm the latest record. Reload or sign in again before retrying.'}
+ finally{busy=false;company.disabled=false;document.querySelector('.grid').inert=false}
+}
+async function list(more=false){
+ if(!more){cursor=null;people.replaceChildren();card.textContent='Choose a person to view their record.'}
+ const {members}=await operation('list',{after:cursor});
+ for(const item of members){
+  const button=add(people,'button',item.name);add(button,'small',item.state+' · '+item.id.slice(0,8));
+  button.dataset.id=item.id;button.onclick=()=>run(()=>show(item.id));cursor=item.id;
+ }
+ el('more').hidden=members.length<100;
+}
+function select(parent,label,items,selected,empty){
+ const field=add(add(parent,'label',label),'select','');
+ field.add(new Option(empty,''));
+ for(const [id,name] of items)field.add(new Option(name,id));
+ field.value=selected||'';return field;
+}
+async function show(id){
+ card.replaceChildren();
+ const p=await operation('profile',{member_id:id});
+ for(const b of people.children)b.setAttribute('aria-pressed',String(b.dataset.id===id));
+ add(card,'small',p.state.toUpperCase()+(p.number?' · '+p.number:''));
+ add(card,'h2',p.name);
+ if(p.email)add(card,'p',p.email);
+ add(card,'p',p.position?p.position.department+' · '+p.position.title:'No position assigned');
+ add(card,'p',p.manager?'Reports to '+p.manager:'No active manager');
+ const actions=add(card,'aside','');
+ function button(action,label,warning,extra=()=>({})){
+  const b=add(actions,'button',label);
+  if(action==='terminate'||action==='suspend')b.className='danger';
+  b.onclick=()=>run(async()=>{
+   const values=extra();if(!values)return 'Choose a current position and manager option.';
+   if(!confirm(label+' for '+p.name+' ('+p.number+') at '+company.selectedOptions[0].text+'? '+warning))return;
+   if(action==='terminate'&&prompt('Type the employee number '+p.number+' to confirm permanent termination.')!==p.number)return 'Termination cancelled.';
+   await operation(action,{member_id:id,version:p.version,...values});
+   await list();await show(id);return 'Record updated.';
+  });
+ }
+ if(p.edit){
+  add(actions,'h3','Job assignment');
+  const job=select(actions,'Position',p.positions.map(x=>[x.id,x.department+' · '+x.title]),p.position_id,'Choose position');
+  const manager=select(actions,'Reports to',p.managers.map(x=>[x.id,x.name+' · '+x.id]),p.manager_id,'No manager');
+  button('assign','Save assignment','Check the reporting line.',()=>job.value&&manager.selectedIndex>=0?{position_id:job.value,manager_id:manager.value||null}:null);
+  add(actions,'p','Suspension blocks access to this company immediately. The owner reviews the decision.');
+  button('suspend','Suspend access','This can interrupt account recovery.');
+ }else if(p.review){
+  add(actions,'h3','Review suspension');
+  add(actions,'p','Check the HR decision independently. Restoring access signs this person out across all companies. Termination is permanent.');
+  actions.className='row';
+  button('restore','Restore access','All sessions will end.');
+  button('terminate','Terminate employment','This cannot be reversed here.');
+ }else actions.hidden=true;
+ if(p.history){
+  add(card,'h3','Work history');
+  const timeline=add(card,'ol','');
+  const labels={baseline:'Existing record',joined:'Joined',assign:'Assignment changed',suspend:'Access suspended',restore:'Access restored',terminate:'Employment ended'};
+  for(const event of p.history){
+   const row=add(timeline,'li',labels[event.action]);add(row,'time',new Date(event.at).toLocaleString());
+   add(row,'small',[event.department,event.title,event.manager?'Manager · '+event.manager:''].filter(Boolean).join(' · '));
+  }
+ }
+}
+company.onchange=()=>run(()=>list());
+el('more').onclick=()=>run(()=>list(true));
+window.addEventListener('pagehide',()=>{people.replaceChildren();card.replaceChildren();company.replaceChildren()});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+run(async()=>{
+ const {companies}=await send('/companies',{});
+ for(const item of companies)company.add(new Option(item.name+' · '+item.id,item.id));
+ if(!company.value)return 'No active company membership.';
+ await list();
+});
+</script>
+</html>

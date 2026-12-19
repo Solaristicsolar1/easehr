@@ -88,3 +88,15 @@ A job title on a form must never grant a permission by itself.
 
 Update this model when data, permissions, providers or automated actions
 change. Give each new risk an owner, a test and a release decision.
+
+## Employee records and departures
+
+For [employee records](../EASEHR_ENGINEERING_PROGRESS_16.md), an HR officer
+could redirect a reporting line to expose an employee's job, or suspend
+a worker to interrupt recovery. Managers get a small set of current fields.
+The database checks the reporting line again on every request. HR cannot
+finish a termination. A different owner must confirm it while HR remains
+eligible. Restoration ends sessions across companies, so repeated abuse
+could disrupt unrelated work. Before launch, HR and security must test
+alerts and disputes, protect history against operator tampering, and
+agree on a retention period. Keep real employee data out of this build.

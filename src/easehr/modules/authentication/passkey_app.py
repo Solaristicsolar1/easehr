@@ -36,10 +36,11 @@ from easehr.modules.authentication.sessions import (
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
-from easehr.modules.organisations import onboarding
+from easehr.modules.organisations import onboarding, workforce
 from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
+WORKFORCE_PAGE = Path(__file__).with_name("workforce.html").read_text(encoding="utf8")
 ONBOARDING_PAGE = Path(__file__).with_name("onboarding.html").read_text(encoding="utf8")
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
 SECURITY_PAGE = Path(__file__).with_name("security.html").read_text(encoding="utf8")
@@ -134,6 +135,11 @@ async def recovery_page():
     return render(RECOVERY_PAGE)
 
 
+@app.get("/workforce")
+async def workforce_page():
+    return render(WORKFORCE_PAGE)
+
+
 @app.get("/onboarding")
 async def onboarding_page():
     return render(ONBOARDING_PAGE)
@@ -185,6 +191,7 @@ def session_response(result: dict | None):
 @app.post("/recovery/finish")
 @app.post("/login")
 @app.post("/login/finish")
+@app.post("/workforce")
 @app.post("/companies")
 @app.post("/directory")
 @app.post("/sessions")
@@ -211,6 +218,7 @@ async def operation(request: Request):
         if path in {
             "/security/activity",
             "/security/triage",
+            "/workforce",
             "/companies",
             "/directory",
         }:
@@ -236,6 +244,23 @@ async def operation(request: Request):
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/workforce":
+                operation = workforce.Request.model_validate_json(data).operation
+                company = operation.organisation_id
+                query = text(
+                    "SELECT public.workforce(:sid,:company,:action,:member_id,:version,:position_id,:manager_id,:after)"
+                )
+                params = {
+                    key: getattr(operation, key, None)
+                    for key in (
+                        "action",
+                        "member_id",
+                        "version",
+                        "position_id",
+                        "manager_id",
+                        "after",
+                    )
+                }
             elif path == "/directory":
                 company = Directory.model_validate_json(data).organisation_id
             else:
