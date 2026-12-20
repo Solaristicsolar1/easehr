@@ -36,10 +36,11 @@ from easehr.modules.authentication.sessions import (
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
-from easehr.modules.organisations import documents, onboarding, workforce
+from easehr.modules.organisations import documents, leave, onboarding, workforce
 from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
+LEAVE_PAGE = Path(__file__).with_name("leave.html").read_text(encoding="utf8")
 WORKFORCE_PAGE = Path(__file__).with_name("workforce.html").read_text(encoding="utf8")
 ONBOARDING_PAGE = Path(__file__).with_name("onboarding.html").read_text(encoding="utf8")
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
@@ -136,6 +137,11 @@ async def recovery_page():
     return render(RECOVERY_PAGE)
 
 
+@app.get("/leave")
+async def leave_page():
+    return render(LEAVE_PAGE)
+
+
 @app.get("/workforce")
 async def workforce_page():
     return render(WORKFORCE_PAGE)
@@ -193,6 +199,7 @@ def session_response(result: dict | None):
 @app.post("/login")
 @app.post("/login/finish")
 @app.post("/documents/{operation_name}")
+@app.post("/leave")
 @app.post("/workforce")
 @app.post("/companies")
 @app.post("/directory")
@@ -223,6 +230,7 @@ async def operation(request: Request):
         if path in {
             "/security/activity",
             "/security/triage",
+            "/leave",
             "/workforce",
             "/companies",
             "/directory",
@@ -249,6 +257,9 @@ async def operation(request: Request):
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/leave":
+                company, params = leave.parameters(data)
+                query = text(leave.QUERY)
             elif path == "/workforce":
                 operation = workforce.Request.model_validate_json(data).operation
                 company = operation.organisation_id

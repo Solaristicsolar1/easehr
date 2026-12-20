@@ -112,3 +112,19 @@ account and container image are part of the trust boundary. Before launch,
 security must verify signature freshness, independent file sanitisation,
 key rotation and protected audit copies. HR must define deletion deadlines
 and how to respond if a file was downloaded by the wrong person.
+
+## Leave balances and privacy
+
+In the [local leave exercise](../EASEHR_ENGINEERING_PROGRESS_18.md), an
+employee might submit two requests at once or send a false day count.
+PostgreSQL counts working days, serialises company changes and reserves
+pending days. Recheck the manager at decision time. Changing the reporting
+line cancels pending requests. Test approval racing with withdrawal.
+
+A dishonest HR officer could temporarily change a reporting line and
+collude with the new manager. An owner could infer that someone used
+a protected leave type by trying to lower an allowance. Dates alone
+can also reveal sensitive information. Before release, security must
+monitor unusual reassignment and policy changes, protect decision records
+from operators and agree with HR on privacy and retention rules. Legal
+review must cover local entitlements and late or disputed requests.

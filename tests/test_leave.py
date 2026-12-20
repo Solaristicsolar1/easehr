@@ -1,0 +1,315 @@
+import asyncio
+from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+
+from easehr.modules.authentication.sessions import COOKIE
+
+pytestmark = pytest.mark.anyio
+YEAR = datetime.now(UTC).year + 1
+JAN = date(YEAR, 1, 1)
+MONDAY = JAN + timedelta(days=7 - JAN.weekday())
+
+
+def day(offset):
+    return (MONDAY + timedelta(days=offset)).isoformat()
+
+
+POLICY = {
+    "annual": 4,
+    "sick": 2,
+    "parental": 30,
+    "weekdays": [1, 2, 3, 4, 5],
+    "holidays": [day(1)],
+    "version": 0,
+}
+APPLICATION = {"category": "annual", "starts": day(0), "ends": day(6), "version": 1}
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def leave(client, workforce, companies, account):
+    change, manager, job, _, tokens = workforce
+    org = companies[0]
+    assert (
+        await change("hr", "assign", position_id=job, manager_id=manager, version=1)
+    ).status_code == 200
+
+    async def post(actor, action="list", **kw):
+        data = {"action": action, "organisation_id": str(org), "year": YEAR, **kw}
+        return await client.post(
+            "/leave", json=data, headers={"cookie": f"{COOKIE}={tokens[actor]}"}
+        )
+
+    try:
+        yield post
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM leave_requests WHERE organisation_id=:org"),
+                {"org": org},
+            )
+            await db.execute(
+                text("DELETE FROM leave_policies WHERE organisation_id=:org"),
+                {"org": org},
+            )
+
+
+async def configure(post):
+    result = await post("owner", "configure", **POLICY)
+    assert result.status_code == 200 and result.json() == {"version": 1}
+
+
+async def test_leave_calendar_and_decision(leave, companies, account):
+    assert (await leave("self", "submit", **APPLICATION)).status_code == 403
+    await configure(leave)
+    result = await leave("self", "submit", **APPLICATION)
+    assert result.status_code == 200
+    ticket = result.json()["id"]
+    assert result.json()["days"] == 4
+    assert (await leave("self")).json()["balances"]["annual"] == {
+        "allowance": 4,
+        "pending": 4,
+        "approved": 0,
+        "available": 0,
+    }
+    review = (await leave("manager")).json()
+    assert review["balances"] is None and "category" not in review["requests"][0]
+    assert (await leave("owner")).json()["requests"] == []
+    for actor in ("self", "hr", "owner", "security"):
+        assert (await leave(actor, "approve", request_id=ticket)).status_code == 403
+    assert (
+        await leave(
+            "manager", "approve", request_id=ticket, organisation_id=str(companies[1])
+        )
+    ).status_code == 403
+    assert (await leave("manager", "approve", request_id=ticket)).status_code == 200
+    assert (await leave("manager", "reject", request_id=ticket)).status_code == 403
+    assert (await leave("self", "withdraw", request_id=ticket)).status_code == 403
+    own = (await leave("self")).json()
+    assert (
+        own["balances"]["annual"]["approved"] == 4
+        and own["balances"]["annual"]["pending"] == 0
+    )
+    assert own["requests"][0]["closed_at"] and own["requests"][0]["state"] == "approved"
+    async with account[1].begin() as db:
+        assert await db.scalar(
+            text("SELECT decided_by<>requester FROM leave_requests WHERE id=:id"),
+            {"id": ticket},
+        )
+
+
+async def test_leave_reservations(leave):
+    await configure(leave)
+    responses = await asyncio.gather(
+        *(leave("self", "submit", **APPLICATION) for _ in range(2))
+    )
+    assert sorted(r.status_code for r in responses) == [200, 403]
+    ticket = next(r.json()["id"] for r in responses if r.status_code == 200)
+    for change in ({"starts": day(7), "ends": day(7)}, {"category": "parental"}):
+        assert (
+            await leave("self", "submit", **{**APPLICATION, **change})
+        ).status_code == 403
+    assert (await leave("manager", "reject", request_id=ticket)).status_code == 200
+    sick = {**APPLICATION, "category": "sick", "ends": day(2)}
+    ticket = (await leave("self", "submit", **sick)).json()["id"]
+    assert (await leave("self")).json()["balances"]["sick"]["available"] == 0
+    assert (await leave("self", "withdraw", request_id=ticket)).status_code == 200
+    assert (await leave("manager", "approve", request_id=ticket)).status_code == 403
+    assert (await leave("self")).json()["balances"]["sick"]["available"] == 2
+    assert (
+        await leave("self", "submit", **{**APPLICATION, "category": "parental"})
+    ).status_code == 200
+
+
+async def test_leave_policy(leave, account, mfa):
+    for actor in ("weak", "hr", "self", "manager", "security"):
+        assert (await leave(actor, "configure", **POLICY)).status_code == 403
+    for change in (
+        {"weekdays": [1, 1]},
+        {"holidays": [day(1), day(1)]},
+        {"holidays": [str(date(YEAR + 1, 1, 1))]},
+    ):
+        assert (
+            await leave("owner", "configure", **{**POLICY, **change})
+        ).status_code == 403
+    await configure(leave)
+    assert (await leave("owner", "configure", **POLICY)).status_code == 403
+    assert (await leave("self", "submit", **APPLICATION, days=1)).status_code == 400
+    for change in (
+        {"starts": day(1), "ends": day(1)},
+        {"starts": day(5)},
+        {"starts": day(8)},
+        {"ends": str(date(YEAR + 1, 1, 1))},
+    ):
+        assert (
+            await leave("self", "submit", **{**APPLICATION, **change})
+        ).status_code == 403
+    assert (await leave("self", "submit", **APPLICATION)).status_code == 200
+    assert (
+        await leave("owner", "configure", **{**POLICY, "version": 1, "annual": 3})
+    ).status_code == 403
+    assert (
+        await leave(
+            "owner",
+            "configure",
+            **{**POLICY, "version": 1, "annual": 6, "weekdays": [6]},
+        )
+    ).status_code == 200
+    assert (await leave("self")).json()["balances"]["annual"]["available"] == 2
+    newer = {**APPLICATION, "starts": day(12), "ends": day(12)}
+    assert (await leave("self", "submit", **newer)).status_code == 403
+    assert (await leave("self", "submit", **{**newer, "version": 2})).json()[
+        "days"
+    ] == 1
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            for table in ("leave_policies", "leave_requests"):
+                assert not await db.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user,CAST(:table AS text),'SELECT,UPDATE,DELETE,INSERT,TRUNCATE')"
+                    ),
+                    {"table": table},
+                )
+
+
+@pytest.mark.parametrize("stop", ["reassign", "suspend"])
+async def test_leave_access_change(leave, workforce, stop):
+    await configure(leave)
+    ticket = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    change, manager, job, *_ = workforce
+    if stop == "reassign":
+        assert (
+            await change("hr", "assign", version=2, position_id=job, manager_id=None)
+        ).status_code == 200
+        assert (await leave("self", "submit", **APPLICATION)).status_code == 403
+        assert (
+            await change("hr", "assign", version=3, position_id=job, manager_id=manager)
+        ).status_code == 200
+        assert (await leave("self")).json()["requests"][0]["state"] == "cancelled"
+    else:
+        assert (await change("hr", "suspend", version=2)).status_code == 200
+        assert (await leave("self")).status_code == 403
+    assert (await leave("manager", "approve", request_id=ticket)).status_code == 403
+    assert (
+        await leave("manager", "approve", request_id=str(uuid4()))
+    ).status_code == 403
+
+
+async def test_leave_browser(leave, client, workforce, companies):
+    import shutil
+
+    from playwright.async_api import async_playwright
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    tokens = workforce[-1]
+    async with async_playwright() as runner:
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        try:
+
+            async def open_calendar(actor):
+                page = await browser.new_page(viewport={"width": 390, "height": 800})
+                page.set_default_timeout(8000)
+
+                async def serve(route):
+                    request = route.request
+                    headers = await request.all_headers()
+                    headers["cookie"] = f"{COOKIE}={tokens[actor]}"
+                    response = await client.request(
+                        request.method,
+                        request.url,
+                        headers=headers,
+                        content=request.post_data_buffer,
+                    )
+                    await route.fulfill(
+                        status=response.status_code,
+                        headers=dict(response.headers),
+                        body=response.content,
+                    )
+
+                await page.route(ORIGIN + "/**", serve)
+                page.on("dialog", lambda dialog: dialog.accept())
+                await page.goto(ORIGIN + "/leave")
+                ready = page.locator("#workspace:not([inert]) #content:not([hidden])")
+                await ready.wait_for()
+                await page.select_option("#company", str(companies[0]))
+                await ready.wait_for()
+                await page.select_option("#year", str(YEAR))
+                await ready.wait_for()
+                assert await page.evaluate(
+                    "document.documentElement.scrollWidth<=innerWidth"
+                )
+                return page
+
+            owner = await open_calendar("owner")
+            for kind in ("annual", "sick", "parental"):
+                await owner.fill("#" + kind, str(POLICY[kind]))
+            await owner.fill("#holidays", day(1))
+            await owner.click("#policy button")
+            await owner.get_by_text("Policy saved.", exact=True).wait_for()
+            employee = await open_calendar("self")
+            await employee.fill("#starts", day(0))
+            await employee.fill("#ends", day(6))
+            await employee.get_by_text("4 working day(s)", exact=False).wait_for()
+            await employee.click("#apply button")
+            await employee.get_by_text("Annual · Pending").wait_for()
+            manager = await open_calendar("manager")
+            assert "Annual" not in await manager.locator("#history").inner_text()
+            await manager.get_by_role("button", name="Approve").click()
+            await manager.get_by_text("Decision saved.").wait_for()
+            await employee.click("#reload")
+            await employee.get_by_text("Annual · Approved").wait_for()
+            assert "4 approved" in await employee.locator("#balances").inner_text()
+        finally:
+            await browser.close()
+
+
+async def test_leave_competing_decisions(leave):
+    await configure(leave)
+    ticket = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    approve, withdraw = await asyncio.gather(
+        leave("manager", "approve", request_id=ticket),
+        leave("self", "withdraw", request_id=ticket),
+    )
+    assert sorted([approve.status_code, withdraw.status_code]) == [200, 403]
+    result = (await leave("self")).json()
+    approved = approve.status_code == 200
+    assert result["requests"][0]["state"] == ("approved" if approved else "withdrawn")
+    assert result["balances"]["annual"]["available"] == (0 if approved else 4)
+
+
+async def test_leave_stale_or_weak_manager(leave, workforce, companies, account, mfa):
+    from easehr.modules.authentication.sessions import issue
+
+    await configure(leave)
+    ticket = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    async with account[1].begin() as db:
+        uid = await db.scalar(
+            text(
+                "SELECT user_id FROM memberships WHERE organisation_id=:org AND role='manager'"
+            ),
+            {"org": companies[0]},
+        )
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=:uid"
+            ),
+            {"uid": uid},
+        )
+    async with mfa[0].sessions.begin() as db:
+        workforce[-1]["totp"] = (
+            await issue(db, uid, "totp", "", "")
+        ).secret.get_secret_value()
+    for token in ("manager", "totp"):
+        assert (await leave(token)).status_code == 403
+        assert (await leave(token, "approve", request_id=ticket)).status_code == 403
+    assert (await leave("self")).json()["requests"][0]["state"] == "pending"

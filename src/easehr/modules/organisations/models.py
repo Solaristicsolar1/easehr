@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     PrimaryKeyConstraint,
     String,
     Text,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from easehr.database.base import Base
@@ -227,5 +229,63 @@ class DocumentEvent(UUIDPrimaryKeyMixin, Base):
     action: Mapped[str] = mapped_column(String(16))
     allowed: Mapped[bool]
     occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class LeavePolicy(Base):
+    __tablename__ = "leave_policies"
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    year: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    annual: Mapped[int]
+    sick: Mapped[int]
+    parental: Mapped[int]
+    weekdays: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    holidays: Mapped[list[date]] = mapped_column(ARRAY(Date))
+    author: Mapped[UUID]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class LeaveRequest(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "leave_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "year", "version"],
+            [
+                "leave_policies.organisation_id",
+                "leave_policies.year",
+                "leave_policies.version",
+            ],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "manager_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        Index("leave_employee", "organisation_id", "year", "member_id"),
+        Index("leave_manager", "organisation_id", "year", "manager_id"),
+    )
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    manager_id: Mapped[UUID]
+    year: Mapped[int]
+    version: Mapped[int]
+    category: Mapped[str] = mapped_column(String(10))
+    starts: Mapped[date]
+    ends: Mapped[date]
+    days: Mapped[int]
+    state: Mapped[str] = mapped_column(String(12))
+    requester: Mapped[UUID]
+    decided_by: Mapped[UUID | None]
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

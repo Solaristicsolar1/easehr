@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leave · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:4vh auto;padding:18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a,header strong{color:#00675b}header strong{font-size:23px}h1,h2,h3,p{margin:0 0 12px}h1{margin-top:26px;font-size:30px}h2{font-size:21px}h3{font-size:17px}
+section,article,form{background:white;border:1px solid #d9e5e2;border-radius:16px;padding:20px;min-width:0;overflow-wrap:anywhere;margin-bottom:14px}
+.counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.counts strong{font-size:30px;color:#00675b}label,small{display:block;color:#486065;font-size:14px}label{font-weight:600;flex:1;min-width:115px;margin-bottom:10px}
+input,textarea,select,button{font:inherit;color:inherit;border:1px solid #a6bcb9;background:white;padding:10px;border-radius:8px;max-width:100%}
+input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:5px}
+button{cursor:pointer;background:#00675b;color:white;border:0;font-weight:600}button.secondary{background:#edf3f3;color:#194944}button:disabled{opacity:.5}
+fieldset{border:0;padding:0;margin:10px 0}fieldset label{min-width:60px}legend{margin-bottom:10px}
+#notice{color:#714917;min-height:24px}#history section{padding:14px}#history small{margin:8px 0}summary{cursor:pointer;color:#00675b}
+[hidden]{display:none}@media(max-width:620px){main{margin:0 auto;padding:12px}.counts{grid-template-columns:1fr;gap:0}.counts article{padding:12px}.counts h3{display:inline;margin-right:12px}.counts strong{font-size:22px}.row>label{min-width:135px}}
+</style>
+<main>
+<header><strong>EaseHR</strong><a href="/login">Back to sign in</a></header>
+<h1>Leave</h1>
+<p>Local test data only. Sign in within five minutes. Owners and managers need a passkey sign-in with two registered non-syncable keys.</p>
+<div id="workspace">
+<div class="row">
+<label>Company<select id="company"></select></label>
+<label>Calendar year<select id="year"></select></label>
+<button id="reload" class="secondary">Refresh</button>
+</div>
+<p id="notice" role="status"></p>
+<div id="content" hidden>
+<section id="calendar"></section>
+<form id="policy" hidden>
+<h2>Company leave policy</h2>
+<p>Enter whole days per employee. Zero disables a leave type. Existing requests keep their original day counts.</p>
+<div class="row" id="allowances"></div>
+<fieldset><legend>Working days</legend><div class="row" id="week"></div></fieldset>
+<label>Public holidays · one YYYY-MM-DD date per line<textarea id="holidays" rows="3" placeholder="Leave blank for no holidays"></textarea></label>
+<button>Save policy</button>
+</form>
+<div id="balances" class="counts"></div>
+<form id="apply" hidden>
+<h2>Request time off</h2>
+<p>HR must assign a manager first. Include the first and last day. Split requests at December 31. Your manager sees the dates and day count. Leave type stays private.</p>
+<div class="row"><label>Leave type<select id="kind"></select></label>
+<label>First day<input type="date" id="starts" required></label>
+<label>Last day<input type="date" id="ends" required></label></div>
+<p id="estimate"></p>
+<button>Submit request</button>
+</form>
+<div id="records" hidden><h2 id="heading"></h2><div id="history"></div><button id="more" hidden>Load more</button></div>
+</div>
+</div>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),year=el('year'),company=el('company');
+const types=['annual','sick','parental'],names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const current=new Date().getUTCFullYear();
+let policy,after,busy=false;
+function add(parent,tag,text){
+ const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+}
+const title=s=>s[0].toUpperCase()+s.slice(1);
+for(const y of [current-1,current,current+1])year.add(new Option(y,y,false,y===current));
+for(const kind of types){
+ const n=add(add(el('allowances'),'label',title(kind)),'input','');
+ Object.assign(n,{type:'number',min:0,max:366,required:true,id:kind});
+ el('kind').add(new Option(title(kind),kind));
+}
+names.forEach((name,i)=>{
+ const label=add(el('week'),'label',name.slice(0,3));
+ const input=add(label,'input','');input.type='checkbox';input.value=i+1;
+});
+const checks=()=>[...el('week').querySelectorAll('input')];
+async function send(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error',cache:'no-store'});
+ if(!r.ok)throw Error();return r.json();
+}
+const call=(action,extra={})=>send('/leave',{organisation_id:company.value,year:Number(year.value),action,...extra});
+async function run(task){
+ if(busy)return;
+ busy=true;el('workspace').inert=true;el('notice').textContent='Checking…';
+ try{el('notice').textContent=(await task())||''}
+ catch{el('content').hidden=true;el('notice').textContent='Could not confirm this step. Refresh before retrying. Check your sign-in, manager assignment, dates and available days.'}
+ finally{busy=false;el('workspace').inert=false}
+}
+function preview(){
+ const first=el('starts').value,last=el('ends').value;
+ el('estimate').textContent='';
+ if(!first||!last||last<first||!el('apply').checkValidity())return;
+ let days=0;
+ for(let t=Date.parse(first);t<=Date.parse(last);t+=86400000){
+  const d=new Date(t);
+  if(policy.weekdays.includes(d.getUTCDay()||7)&&!policy.holidays.includes(d.toISOString().slice(0,10)))days++;
+ }
+ el('estimate').textContent=days+' working day(s) · Pending requests reserve days immediately.';
+}
+function render(row,role){
+ const section=add(el('history'),'section','');
+ const label=role==='manager'?row.employee+' · '+row.member_id.slice(0,8):title(row.category);
+ add(section,'h3',label+' · '+title(row.state));
+ add(section,'p',row.starts+' – '+row.ends+' · '+row.days+' working day(s)');
+ add(section,'small','Requested '+new Date(row.created_at).toLocaleString()+' · Policy '+row.version+(row.closed_at?' · Closed '+new Date(row.closed_at).toLocaleString():''));
+ if(row.state!=='pending')return;
+ const bar=add(section,'div','');bar.className='row';
+ for(const action of role==='manager'?['approve','reject']:['withdraw']){
+  const b=add(bar,'button',title(action));if(action!=='approve')b.className='secondary';
+  b.onclick=()=>run(async()=>{
+   if(!confirm(title(action)+' '+label+' at '+company.selectedOptions[0].text+' from '+row.starts+' to '+row.ends+'?'))return;
+   await call(action,{request_id:row.id});await refresh();return 'Decision saved.';
+  });
+ }
+}
+async function refresh(more=false){
+ if(!more){el('content').hidden=true;after=null;el('history').replaceChildren()}
+ const result=await call('list',{after});
+ const {role,requests,balances,today}=result;
+ if(!more){
+  policy=result.policy;
+  const open=Number(year.value)>=Number(today.slice(0,4));
+  el('calendar').textContent=policy?'Policy '+policy.version+' · '+policy.weekdays.map(d=>names[d-1].slice(0,3)).join(', ')+' · Holidays: '+(policy.holidays.join(', ')||'none'):'No policy saved for this year. The Root Owner sets the calendar.';
+  el('policy').hidden=role!=='root_owner'||!open;
+  for(const k of types)el(k).value=policy?.[k]??'';
+  for(const input of checks())input.checked=(policy?.weekdays||[1,2,3,4,5]).includes(Number(input.value));
+  el('holidays').value=policy?.holidays.join('\n')||'';
+  el('balances').replaceChildren();
+  if(balances)for(const k of types){
+   const a=add(el('balances'),'article',''),b=balances[k];
+   add(a,'h3',title(k));add(a,'strong',b.available+' left');
+   add(a,'small',b.allowance+' total · '+b.pending+' pending · '+b.approved+' approved');
+  }
+  el('apply').hidden=!balances||!open;el('apply').reset();el('estimate').textContent='';
+  for(const id of ['starts','ends']){
+   el(id).min=year.value===today.slice(0,4)?today:year.value+'-01-01';el(id).max=year.value+'-12-31';
+  }
+  el('records').hidden=role==='root_owner';el('heading').textContent=role==='manager'?'Direct report requests':'My requests';
+ }
+ for(const row of requests){render(row,role);after=row.id}
+ if(!el('history').children.length)add(el('history'),'p','No requests this year.');
+ el('more').hidden=requests.length<100;el('content').hidden=false;
+}
+el('policy').onsubmit=e=>{
+ e.preventDefault();run(async()=>{
+  const weekdays=checks().filter(c=>c.checked).map(c=>Number(c.value));
+  const holidays=el('holidays').value.split(/\s+/).filter(Boolean);
+  if(!weekdays.length||new Set(holidays).size!==holidays.length)return 'Choose working days and remove duplicate holidays.';
+  const quota=Object.fromEntries(types.map(k=>[k,Number(el(k).value)]));
+  if(!confirm('Save the '+year.value+' policy for '+company.selectedOptions[0].text+'?'))return;
+  await call('configure',{...quota,weekdays,holidays,version:policy?.version||0});await refresh();return 'Policy saved.';
+ });
+};
+el('apply').oninput=preview;
+el('apply').onsubmit=e=>{
+ e.preventDefault();run(async()=>{
+  await call('submit',{category:el('kind').value,starts:el('starts').value,ends:el('ends').value,version:policy.version});
+  await refresh();return 'Request sent to your manager.';
+ });
+};
+el('reload').onclick=year.onchange=company.onchange=()=>run(()=>refresh());
+el('more').onclick=()=>run(()=>refresh(true));
+window.addEventListener('pagehide',()=>{el('workspace').replaceChildren()});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+run(async()=>{
+ const {companies}=await send('/companies',{});
+ for(const c of companies)if(['employee','manager','root_owner'].includes(c.role))company.add(new Option(c.name+' · '+c.id,c.id));
+ if(!company.value)return 'No eligible membership.';
+ await refresh();
+});
+</script>
+</html>
