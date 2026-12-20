@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Company locations · EaseHR Local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+main{max-width:930px;margin:3vh auto;padding:18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header strong,a{color:#00675b}header strong{font-size:23px}h1,h2,p{margin:0 0 12px}h1{margin-top:26px;font-size:30px}h2{font-size:20px}
+section,article{background:white;border:1px solid #d9e5e2;border-radius:14px;padding:20px;min-width:0;overflow-wrap:anywhere;margin-bottom:12px}
+label,small{display:block;color:#486065;font-size:14px}label{font-weight:600;margin-bottom:10px}
+input,select,button{font:inherit;color:inherit;border:1px solid #a6bcb9;background:white;padding:10px;border-radius:8px}
+input,select{display:block;width:100%;margin-top:5px}input:read-only{background:#edf3f3}
+button{cursor:pointer;background:#00675b;color:white;border:0;font-weight:600}button.alt{background:#edf3f3;color:#194944}button.danger{color:#922e18;background:#fff1e9}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.tools button{font-size:14px;padding:8px 12px}
+#notice{min-height:24px;color:#77471a}#searchBox{flex:1;min-width:160px}
+.tag{font-size:13px;color:#005146;background:#def3eb;border-radius:6px;padding:4px 9px}
+[hidden]{display:none}@media(max-width:600px){main{margin:0 auto;padding:13px}section,article{padding:15px}.grid{display:block}}
+</style>
+<main>
+<header><strong>EaseHR</strong><a href="/login">Back to sign in</a></header>
+<h1>Company locations</h1>
+<p>Local practice only. Use made-up business addresses. Adding locations leaves attendance off.</p>
+<p>Root Owners need a passkey sign-in within five minutes and two registered non-syncable keys.</p>
+<p id="notice" role="status"></p>
+<div id="workspace">
+<label>Company<select id="company"></select></label>
+<div id="panel" hidden>
+<section>
+<form class="row" id="find" method="post">
+<label id="searchBox">Search all locations by name or code<input type="search" id="query" maxlength="120"></label>
+<button>Search</button>
+</form>
+<div class="tools">
+<button class="alt" id="all">All locations</button>
+<button class="alt" id="roots">Top level</button>
+<button id="new">Add location</button>
+</div>
+</section>
+<section id="editor" hidden>
+<h2 id="formTitle"></h2>
+<form id="details" method="post">
+<div class="grid">
+<label>Permanent code<input id="code" required maxlength="32" placeholder="LAG-HQ"></label>
+<label>Location name<input id="name" required maxlength="120"></label>
+<label>Type<select id="kind"></select></label>
+<label>Parent code · blank for top level<input id="parent" maxlength="32"></label>
+<label>Time zone<input id="zone" list="zones" required maxlength="64" placeholder="Africa/Lagos"></label>
+<datalist id="zones"></datalist>
+<label>Business address · optional<input id="address" maxlength="240"></label>
+</div>
+<div class="tools"><button>Save location</button><button type="button" class="alt" id="cancel">Cancel</button></div>
+</form>
+</section>
+<h2 id="heading"></h2>
+<div id="rows"></div>
+<button id="more" hidden>Load more</button>
+</div>
+</div>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),company=el('company'),rows=el('rows');
+const kinds={country:'Country',region:'Region',headquarters:'Headquarters',branch:'Branch',warehouse:'Warehouse',customer:'Customer site',project:'Project site',other:'Other'};
+for(const [code,label] of Object.entries(kinds))el('kind').add(new Option(label,code));
+for(const zone of ['UTC',...(Intl.supportedValuesOf?.('timeZone')||[])])el('zones').append(new Option(zone,zone));
+let busy=false,filter={},cursor=null,editing=null;
+function add(parent,tag,value){
+ const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
+}
+async function send(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error',cache:'no-store'});
+ if(!r.ok)throw Error();return r.json();
+}
+const call=(action,extra)=>send('/locations',{action,organisation_id:company.value,...extra});
+async function run(task){
+ if(busy)return;
+ busy=true;el('workspace').inert=true;el('notice').textContent='Checking…';
+ try{el('notice').textContent=(await task())||''}
+ catch{
+  rows.replaceChildren();editing=null;el('details').reset();el('editor').hidden=el('more').hidden=true;
+  el('notice').textContent='Could not confirm this action. Reload before retrying. Check your sign-in, code, time zone, parent and open branches.';
+ }
+ finally{busy=false;el('workspace').inert=false}
+}
+function edit(item=null,parent=''){
+ editing=item;el('details').reset();el('editor').hidden=false;
+ el('formTitle').textContent=item?'Edit '+item.code:'Add location';
+ el('code').readOnly=!!item;
+ for(const key of ['code','name','address','zone'])el(key).value=item?.[key]||'';
+ el('kind').value=item?.kind||'branch';el('parent').value=item?.parent_code||parent;
+ el('editor').scrollIntoView({block:'nearest'});el(item?'name':'code').focus();
+}
+function render(item){
+ const card=add(rows,'article',''),line=add(card,'div','');line.className='row';
+ add(line,'strong',item.name+' · '+item.code);
+ add(line,'span',item.active?'Active':'Closed').className='tag';
+ add(card,'small',[kinds[item.kind],item.zone,item.parent_code?'Under '+item.parent_code:'Top level'].join(' · '));
+ if(item.address)add(card,'div',item.address);
+ const bar=add(card,'div','');bar.className='tools';
+ function button(label,fn,style='alt'){
+  const b=add(bar,'button',label);b.className=style;b.onclick=fn;
+ }
+ button('View children',()=>run(()=>list({children_only:true,parent_code:item.code})));
+ if(item.active){
+  button('Add child',()=>edit(null,item.code));
+  button('Edit',()=>edit(item));
+ }
+ const log=add(card,'div','');
+ async function history(before=null){
+  const {events}=await call('history',{code:item.code,before});
+  for(const e of events){
+   const s=e.snapshot;
+   add(log,'p','Version '+e.version+' · '+e.action+' · '+new Date(e.occurred_at).toLocaleString());
+   add(log,'small',[s.name,kinds[s.kind],s.zone,s.parent_code||'Top level',s.address].filter(Boolean).join(' · '));
+   add(log,'small','Account '+e.actor);
+  }
+  if(events.length===50){
+   const next=add(log,'button','Older changes');
+   next.onclick=()=>run(async()=>{next.remove();await history(events.at(-1).version)});
+  }
+ }
+ button('History',()=>run(async()=>{if(log.childElementCount)log.replaceChildren();else await history()}));
+ const label=item.active?'Close':'Reopen';
+ button(label,()=>run(async()=>{
+  if(!confirm(label+' '+item.name+' ('+item.code+') in '+company.selectedOptions[0].text+'?'))return;
+  await call(label.toLowerCase(),{code:item.code,version:item.version});await list(filter);return 'Location status updated.';
+ }),item.active?'danger':'alt');
+}
+async function list(options,more=false){
+ if(!more){
+  el('editor').hidden=true;editing=null;el('details').reset();rows.replaceChildren();cursor=null;filter=options;
+  el('query').value=filter.search||'';
+  el('heading').textContent=filter.children_only?(filter.parent_code?'Under '+filter.parent_code:'Top level'):(filter.search?'Results for '+filter.search:'All locations');
+ }
+ const {locations}=await call('list',{...filter,after:cursor});
+ for(const item of locations){render(item);cursor=item.code}
+ if(!rows.children.length)add(rows,'p','No locations here.');
+ el('more').hidden=locations.length<50;el('panel').hidden=false;
+}
+company.onchange=()=>run(async()=>{el('panel').hidden=true;await list({})});
+el('find').onsubmit=e=>{e.preventDefault();run(()=>list({search:el('query').value.trim()}))};
+el('all').onclick=()=>run(()=>list({}));
+el('roots').onclick=()=>run(()=>list({children_only:true}));
+el('more').onclick=()=>run(()=>list(filter,true));
+el('new').onclick=()=>edit();
+el('cancel').onclick=()=>{el('editor').hidden=true};
+el('details').onsubmit=e=>{
+ e.preventDefault();run(async()=>{
+  const data={code:el('code').value.trim().toUpperCase(),name:el('name').value.trim(),kind:el('kind').value,zone:el('zone').value.trim(),address:el('address').value.trim(),parent_code:el('parent').value.trim().toUpperCase()||null};
+  if(!/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(data.code)||!data.name)return 'Enter a name and a code with letters, numbers, hyphens or underscores.';
+  if(editing)data.version=editing.version;
+  if(!confirm('Save '+data.code+' under '+(data.parent_code||'the top level')+' in '+company.selectedOptions[0].text+'?'))return;
+  await call(editing?'edit':'create',data);await list({search:data.code});return 'Location saved.';
+ });
+};
+window.addEventListener('pagehide',()=>el('workspace').replaceChildren());
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+run(async()=>{
+ const {companies}=await send('/companies',{});
+ for(const item of companies)if(item.role==='root_owner')company.add(new Option(item.name+' · '+item.id,item.id));
+ if(!company.value)return 'No active Root Owner membership.';
+ await list({});
+});
+</script>
+</html>

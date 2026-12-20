@@ -128,3 +128,12 @@ can also reveal sensitive information. Before release, security must
 monitor unusual reassignment and policy changes, protect decision records
 from operators and agree with HR on privacy and retention rules. Legal
 review must cover local entitlements and late or disputed requests.
+
+## Locations and attendance
+
+A stolen owner session could change a branch address, move a whole
+region or close a site. Check company ownership, reject circular moves
+and preserve previous values. Site edits do not grant attendance rights.
+Before linking locations to employee decisions, security and HR must
+review the [attendance security model](../EASEHR_ATTENDANCE_SECURITY_MODEL.md)
+and test the [scenario catalogue](../EASEHR_ATTENDANCE_SCENARIOS.md).

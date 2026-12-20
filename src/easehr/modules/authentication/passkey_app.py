@@ -36,10 +36,17 @@ from easehr.modules.authentication.sessions import (
     manage,
 )
 from easehr.modules.authentication.verification_api import _csp_hash
-from easehr.modules.organisations import documents, leave, onboarding, workforce
+from easehr.modules.organisations import (
+    documents,
+    leave,
+    locations,
+    onboarding,
+    workforce,
+)
 from easehr.modules.organisations.ownership import Decision, decide
 
 PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
+LOCATIONS_PAGE = Path(__file__).with_name("locations.html").read_text(encoding="utf8")
 LEAVE_PAGE = Path(__file__).with_name("leave.html").read_text(encoding="utf8")
 WORKFORCE_PAGE = Path(__file__).with_name("workforce.html").read_text(encoding="utf8")
 ONBOARDING_PAGE = Path(__file__).with_name("onboarding.html").read_text(encoding="utf8")
@@ -137,6 +144,11 @@ async def recovery_page():
     return render(RECOVERY_PAGE)
 
 
+@app.get("/locations")
+async def locations_page():
+    return render(LOCATIONS_PAGE)
+
+
 @app.get("/leave")
 async def leave_page():
     return render(LEAVE_PAGE)
@@ -199,6 +211,7 @@ def session_response(result: dict | None):
 @app.post("/login")
 @app.post("/login/finish")
 @app.post("/documents/{operation_name}")
+@app.post("/locations")
 @app.post("/leave")
 @app.post("/workforce")
 @app.post("/companies")
@@ -230,6 +243,7 @@ async def operation(request: Request):
         if path in {
             "/security/activity",
             "/security/triage",
+            "/locations",
             "/leave",
             "/workforce",
             "/companies",
@@ -257,6 +271,9 @@ async def operation(request: Request):
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/locations":
+                company, params = locations.parameters(data)
+                query = text(locations.QUERY)
             elif path == "/leave":
                 company, params = leave.parameters(data)
                 query = text(leave.QUERY)

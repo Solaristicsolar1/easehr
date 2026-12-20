@@ -16,7 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from easehr.database.base import Base
@@ -287,5 +287,45 @@ class LeaveRequest(UUIDPrimaryKeyMixin, Base):
     decided_by: Mapped[UUID | None]
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class Location(Base):
+    __tablename__ = "locations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "parent_code"],
+            ["locations.organisation_id", "locations.code"],
+        ),
+        Index("location_children", "organisation_id", "parent_code", "code"),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    code: Mapped[str] = mapped_column(String(32, collation="C"), primary_key=True)
+    parent_code: Mapped[str | None] = mapped_column(String(32, collation="C"))
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20))
+    zone: Mapped[str] = mapped_column(String(64))
+    address: Mapped[str] = mapped_column(String(240))
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+    version: Mapped[int] = mapped_column(server_default=text("1"))
+
+
+class LocationEvent(Base):
+    __tablename__ = "location_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "code"], ["locations.organisation_id", "locations.code"]
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32, collation="C"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[UUID]
+    action: Mapped[str] = mapped_column(String(10))
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

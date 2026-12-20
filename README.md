@@ -10,6 +10,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Employee records and leaving a company](docs/EASEHR_ENGINEERING_PROGRESS_16.md)
 - [Share an employee document](docs/EASEHR_ENGINEERING_PROGRESS_17.md)
 - [Request time off and approve leave](docs/EASEHR_ENGINEERING_PROGRESS_18.md)
+- [Manage company locations](docs/EASEHR_ENGINEERING_PROGRESS_19.md)
+- Attendance planning — [architecture](docs/EASEHR_ATTENDANCE_ARCHITECTURE.md), [scenarios](docs/EASEHR_ATTENDANCE_SCENARIOS.md) and [security](docs/EASEHR_ATTENDANCE_SECURITY_MODEL.md)
 
 - [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
@@ -73,6 +75,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - HR can update employee assignments and suspend access. The Root Owner reviews restoration or termination.
 - Local HR document sharing uses a separate encryption key, ClamAV scans, expiry dates and download records.
 - Company leave calendars support annual, sick and parental balances with direct manager approval.
+- Root Owners can organise business locations into a hierarchy and review changes. Attendance tracking remains off.
 - Production delivery and registration remain future work.
 
 ## Local email testing

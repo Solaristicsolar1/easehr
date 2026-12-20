@@ -1,0 +1,296 @@
+import asyncio
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+
+from easehr.modules.authentication.sessions import COOKIE
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def locations(workforce, companies, account, client):
+    tokens = workforce[-1]
+    org, blue, *_ = companies
+
+    async def post(action="list", actor="owner", **fields):
+        return await client.post(
+            "/locations",
+            json={"organisation_id": str(org), "action": action, **fields},
+            headers={"cookie": f"{COOKIE}={tokens[actor]}"},
+        )
+
+    try:
+        yield post
+    finally:
+        async with account[1].begin() as db:
+            for query in (
+                "DELETE FROM location_events WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM locations WHERE organisation_id=ANY(:ids)",
+            ):
+                await db.execute(text(query), {"ids": [org, blue]})
+
+
+def site(code, parent=None, **changes):
+    return {
+        "code": code,
+        "name": "Ikeja Office",
+        "kind": "branch",
+        "zone": "Africa/Lagos",
+        "address": "Demo Street",
+        "parent_code": parent,
+        **changes,
+    }
+
+
+async def test_location_tree(locations, companies):
+    post = locations
+    blue = str(companies[1])
+    assert (await post()).json() == {"locations": []}
+    assert (
+        await post("create", **site("NG", name="Nigeria", kind="country"))
+    ).status_code == 200
+    assert (await post("create", **site("NG"))).status_code == 403
+    assert (
+        await post("create", **site("LAG", "NG"), organisation_id=blue)
+    ).status_code == 403
+    assert (
+        await post("create", **site("NG", name="Different"), organisation_id=blue)
+    ).status_code == 200
+    assert (await post("create", **site("LAG", "NG", kind="region"))).status_code == 200
+    assert (await post("create", **site("IKJ", "LAG"))).status_code == 200
+    assert (await post("edit", **site("NG", "IKJ"), version=1)).status_code == 403
+    assert (await post("edit", **site("LAG", "LAG"), version=1)).status_code == 403
+    assert (await post("close", code="LAG", version=1)).status_code == 403
+    assert [
+        r["code"] for r in (await post(children_only=True)).json()["locations"]
+    ] == ["NG"]
+    assert [
+        r["code"]
+        for r in (await post(children_only=True, parent_code="LAG")).json()["locations"]
+    ] == ["IKJ"]
+    assert (await post(search="nigeria")).json()["locations"][0]["code"] == "NG"
+    assert (await post("history", code="NG", organisation_id=blue)).json()["events"][0][
+        "snapshot"
+    ]["name"] == "Different"
+    assert (await post("close", code="IKJ", version=1)).status_code == 200
+    assert (await post("close", code="LAG", version=1)).status_code == 200
+    assert (await post("create", **site("NEW", "LAG"))).status_code == 403
+    assert (await post("reopen", code="IKJ", version=2)).status_code == 403
+    assert (await post("reopen", code="LAG", version=2)).status_code == 200
+    assert (await post("reopen", code="IKJ", version=2)).status_code == 200
+    assert (await post("edit", **site("IKJ", "NG"), version=3)).status_code == 200
+    events = (await post("history", code="IKJ")).json()["events"]
+    assert [e["action"] for e in events] == ["edit", "reopen", "close", "create"]
+    assert (
+        events[0]["snapshot"]["parent_code"] == "NG"
+        and events[-1]["snapshot"]["parent_code"] == "LAG"
+    )
+
+
+async def test_location_locking(locations):
+    post = locations
+    for code in ["A", "B"]:
+        assert (await post("create", **site(code))).status_code == 200
+    edits = await asyncio.gather(
+        post("edit", **site("A", "B"), version=1),
+        post("edit", **site("B", "A"), version=1),
+    )
+    assert sorted(e.status_code for e in edits) == [200, 403]
+    current = (await post()).json()["locations"][0]
+    edits = await asyncio.gather(
+        *(
+            post("edit", **site("A", name=name), version=current["version"])
+            for name in ("North", "South")
+        )
+    )
+    assert sorted(e.status_code for e in edits) == [200, 403]
+
+
+async def test_location_permissions(locations, account, companies, mfa):
+    post = locations
+    assert (await post("create", **site("A"))).status_code == 200
+    for actor in ("weak", "manager", "hr", "security", "self"):
+        assert (await post(actor=actor)).status_code == 403
+        assert (await post("history", actor=actor, code="A")).status_code == 403
+        assert (
+            await post("close", actor=actor, code="A", version=1)
+        ).status_code == 403
+    assert (await post(organisation_id=str(uuid4()))).status_code == 403
+    for change in (
+        {"zone": "Invalid/Here"},
+        {"name": "  "},
+        {"code": "a/b"},
+        {"active": True},
+        {"name": "Bad\u202ename"},
+        {"role": "root_owner"},
+    ):
+        assert (await post("create", **{**site("NEW"), **change})).status_code == 400
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            for table in ("locations", "location_events"):
+                assert not await db.scalar(
+                    text(
+                        "SELECT has_table_privilege(current_user,CAST(:t AS text),'SELECT,INSERT,DELETE,UPDATE,TRUNCATE')"
+                    ),
+                    {"t": table},
+                )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.manage_locations(uuid,uuid,text,jsonb)','EXECUTE')"
+                )
+            ) is (factory is mfa[0].sessions)
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET suspended=true WHERE organisation_id=:org AND role='root_owner'"
+            ),
+            {"org": companies[0]},
+        )
+    assert (await post()).status_code == 403
+
+
+async def test_location_paging(locations, account, companies):
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""
+            INSERT INTO locations(organisation_id,code,name,kind,zone,address)
+            SELECT :org,'B-'||n,'Branch '||n,'branch','UTC','' FROM generate_series(1,524) n
+        """),
+            {"org": companies[0]},
+        )
+    codes = []
+    for _ in range(11):
+        rows = (await locations(after=codes[-1] if codes else None)).json()["locations"]
+        assert 0 < len(rows) <= 50
+        codes.extend(r["code"] for r in rows)
+    assert len(set(codes)) == 524
+    assert (await locations(search="b-524")).json()["locations"][0][
+        "name"
+    ] == "Branch 524"
+
+
+async def test_location_browser(locations, client, workforce, companies):
+    import shutil
+
+    from playwright.async_api import async_playwright
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    async with async_playwright() as runner:
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        try:
+            page = await browser.new_page(viewport={"width": 390, "height": 800})
+            page.set_default_timeout(10000)
+
+            async def serve(route):
+                request = route.request
+                headers = await request.all_headers()
+                headers["cookie"] = f"{COOKIE}={workforce[-1]['owner']}"
+                response = await client.request(
+                    request.method,
+                    request.url,
+                    headers=headers,
+                    content=request.post_data_buffer,
+                )
+                await route.fulfill(
+                    status=response.status_code,
+                    headers=dict(response.headers),
+                    body=response.content,
+                )
+
+            await page.route(ORIGIN + "/**", serve)
+            page.on("dialog", lambda dialog: dialog.accept())
+            await page.goto(ORIGIN + "/locations")
+            await page.locator("#panel").wait_for()
+            await page.select_option("#company", str(companies[0]))
+            await page.click("#new")
+            await page.fill("#code", "lag")
+            await page.fill("#name", "Lagos")
+            await page.fill("#zone", "Africa/Lagos")
+            await page.select_option("#kind", "region")
+            await page.click(
+                "#details button[type=submit], #details button:not([type])"
+            )
+            await page.get_by_role("button", name="Add child").click()
+            assert await page.input_value("#parent") == "LAG"
+            await page.fill("#code", "IKJ")
+            await page.fill("#name", "<b>Ikeja</b>")
+            await page.fill("#zone", "Africa/Lagos")
+            await page.get_by_role("button", name="Save location").click()
+            await page.get_by_text("<b>Ikeja</b> · IKJ", exact=True).wait_for()
+            assert not await page.locator("#rows b").count()
+            await page.click("#roots")
+            await page.get_by_text("Lagos · LAG", exact=True).wait_for()
+            await page.get_by_role("button", name="View children").click()
+            await page.get_by_text("Under LAG", exact=True).wait_for()
+            await page.get_by_role("button", name="Close", exact=True).click()
+            await page.get_by_text("Closed", exact=True).wait_for()
+            await page.get_by_role("button", name="History").click()
+            await page.get_by_text("Version 2 · close", exact=False).wait_for()
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth<=innerWidth"
+            )
+            await page.select_option("#company", str(companies[1]))
+            await page.get_by_text("No locations here.").wait_for()
+            assert "Ikeja" not in await page.locator("#rows").inner_text()
+        finally:
+            await browser.close()
+
+
+async def test_location_stale_owner(locations, account, companies):
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""
+            UPDATE login_sessions SET created_at=now()-interval '6 minutes'
+            WHERE user_id=(SELECT user_id FROM memberships WHERE organisation_id=:org AND role='root_owner')
+        """),
+            {"org": companies[0]},
+        )
+    assert (await locations()).status_code == 403
+    assert (await locations("create", **site("A"))).status_code == 403
+
+
+async def test_location_owner_cannot_cross_companies(locations, companies, account):
+    org, other, *_ = companies
+    assert (await locations("create", **site("A"))).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""
+            INSERT INTO locations(organisation_id,code,name,kind,zone,address)
+            VALUES(:org,'A','Private','branch','UTC','')
+        """),
+            {"org": other},
+        )
+        await db.execute(
+            text(
+                "UPDATE memberships SET role='employee' WHERE organisation_id=:org AND role='root_owner'"
+            ),
+            {"org": other},
+        )
+        await db.execute(
+            text(
+                "INSERT INTO memberships(organisation_id,user_id,role,display_name) VALUES(:org,:uid,'root_owner','Other owner')"
+            ),
+            {"org": other, "uid": account[0]},
+        )
+    assert (await locations(organisation_id=str(org))).status_code == 200
+    assert (await locations(organisation_id=str(other))).status_code == 403
+    assert (
+        await locations("close", organisation_id=str(other), code="A", version=1)
+    ).status_code == 403
+    async with account[1].begin() as db:
+        assert await db.scalar(
+            text(
+                "SELECT active FROM locations WHERE organisation_id=:org AND code='A'"
+            ),
+            {"org": other},
+        )
