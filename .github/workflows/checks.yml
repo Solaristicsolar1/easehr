@@ -30,7 +30,21 @@ jobs:
       - run: uv run ruff format --check src tests scripts
       - name: Check Python security rules
         run: uv run ruff check --select S src scripts
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - name: Build and test the static frontend
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm ci --ignore-scripts
+          npm audit
+          npm test
+          npm run build
       - name: Test with isolated PostgreSQL and Mailpit
+        env:
+          EASEHR_TEST_WEB: "1"
         run: bash scripts/db_roles.sh test
       - name: Check dependency advisories
         run: uv audit --locked

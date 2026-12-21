@@ -37,3 +37,10 @@ htmlcov/
 !.env.example
 # Local antivirus socket
 .clamav/
+
+# Frontend build products
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo

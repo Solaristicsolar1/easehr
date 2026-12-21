@@ -4,15 +4,15 @@ Read this when resuming work. Update the checkpoint, open work and tests
 with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
 
-- **Last product feature** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),
+- **Last attendance feature** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),
   commit `4ae2542`. A company can organise its sites. Nobody is clocking in yet.
 - **Completed review** — [6.0 backend and frontend API audit](EASEHR_ENGINEERING_PROGRESS_20.md).
   The email verification contract now describes success and error replies.
   Most features still run only in the local practice app.
-- **Design preparation** — [Impeccable and the palette](../DESIGN.md) are ready for 6.1. The new website is still planned.
-- **Next** — 6.1 frontend foundation. Start with the same-origin setup and
-  typed health and email verification client. Test failed and delayed replies.
-  Keep the local practice app isolated.
+- **Completed** — [6.1 frontend foundation](EASEHR_ENGINEERING_PROGRESS_21.md).
+  The local site supports email verification in two themes. Sign-in remains separate.
+- **Next** — 6.2 reusable controls, typography and accessible form states.
+  Keep the [palette](../DESIGN.md) and the practice server boundary.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
