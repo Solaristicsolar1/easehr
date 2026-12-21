@@ -9,6 +9,7 @@ commit and CI before continuing.
 - **Completed review** — [6.0 backend and frontend API audit](EASEHR_ENGINEERING_PROGRESS_20.md).
   The email verification contract now describes success and error replies.
   Most features still run only in the local practice app.
+- **Design preparation** — [Impeccable and the palette](../DESIGN.md) are ready for 6.1. The new website is still planned.
 - **Next** — 6.1 frontend foundation. Start with the same-origin setup and
   typed health and email verification client. Test failed and delayed replies.
   Keep the local practice app isolated.
@@ -32,3 +33,11 @@ when planning these milestones. Build one working flow at a time. For each,
 review permissions, test success and failure, document what changed, then
 commit, push the feature branch and verify CI. Use fictional data and free
 tools for the demo. Keep production rollout separate.
+
+## Design tools
+
+The project includes [Impeccable 4.13.16](https://github.com/pbakaus/impeccable/tree/509ebf43a9540fce3ce67f904ce05768db76649d/.agents/skills/impeccable)
+under `.agents/skills/impeccable`, with the upstream license and notice.
+Open this repository in a fresh Codex session and use `$impeccable`.
+The launcher verifies engine 0.1.51 against its pinned checksums on first
+download. No automatic hook is installed. Review changes before updating.
