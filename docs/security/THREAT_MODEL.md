@@ -138,11 +138,11 @@ Before linking locations to employee decisions, security and HR must
 review the [attendance security model](../EASEHR_ATTENDANCE_SECURITY_MODEL.md)
 and test the [scenario catalogue](../EASEHR_ATTENDANCE_SCENARIOS.md).
 
-## Local account website (Phase 6.3)
+## Local account and company website (Phases 6.3–6.4)
 
 The [account entry point](../../scripts/serve_accounts.py) has the MFA
 database role. Keep it on the trusted local computer. It accepts a fixed
-set of operations. It does not expose company data or reviewer decisions.
+set of account and company operations. Recovery review stays separate.
 The key enrollment endpoint checks the stored action before verifying
 a proof. The employee recovery endpoint cannot open or approve a case.
 
@@ -156,3 +156,19 @@ secret or backup codes are sensitive even during a demo.
 Before deployment, define a dedicated HTTPS origin and relying party,
 review session and CSRF controls under that topology, replace test mail
 delivery, check real security keys and rehearse supervised recovery.
+
+## Company access in multiple tabs
+
+A user may sign out and another person may sign in while an old company
+tab is open. Company requests include the session ID seen when that page
+loaded. The server authenticates the cookie and compares the ID inside
+the same database transaction before reading data or changing anything.
+A session ID alone cannot authenticate a person. Reject a mismatch without
+deleting the new session. The browser removes the old view on a 401.
+
+Already displayed information can remain visible until another request
+or the local timeout. Close tabs on shared devices. Do not rely on a page
+timer for security. PostgreSQL enforces company membership, role, identity
+and freshness for onboarding. A signed-in user may have less directory
+access with a weaker login. Never infer full access from a job title.
+The local postmaster simulation cannot establish legal company ownership.

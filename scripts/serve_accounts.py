@@ -1,4 +1,6 @@
-"""Local accounts only. Requires the MFA role and the exact WebAuthn origin."""
+"""Local account and company access. Requires the MFA role and the exact WebAuthn origin."""
+
+from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
@@ -58,3 +60,41 @@ async def account_action(request: Request, operation: str):
     ):
         return denied()
     return await dispatch(request, target)
+
+
+COMPANY_ACTIONS = {
+    "list": "/companies",
+    "directory": "/directory",
+    "register": "/onboarding/register",
+    "verify": "/onboarding/verify",
+    "preview": "/onboarding/preview",
+    "accept": "/onboarding/accept",
+    "manage": "/onboarding/list",
+    "position": "/onboarding/position",
+    "archive": "/onboarding/archive",
+    "invite": "/onboarding/invite",
+    "approve": "/onboarding/approve",
+    "cancel": "/onboarding/cancel",
+}
+
+
+@app.get("/companies")
+async def companies():
+    response = browser_page("companies.html")
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    return response
+
+
+@app.post("/api/v1/companies/{action}")
+async def company_action(request: Request, action: str):
+    target = COMPANY_ACTIONS.get(action)
+    if (
+        not target
+        or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+    ):
+        return denied()
+    try:
+        session = UUID(request.headers.get("x-easehr-session", ""))
+    except ValueError:
+        return denied(401)
+    return await dispatch(request, target, expected_session=session)

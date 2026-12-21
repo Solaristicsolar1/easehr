@@ -1,0 +1,241 @@
+.companyLink {
+  margin-bottom: 24px;
+  text-decoration: none;
+}
+.desk.organisations {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.organisations .toolbar {
+  padding: 0 max(5%, calc((100% - 1050px) / 2));
+}
+.organisations .toolbar .inline {
+  position: static;
+  gap: 22px;
+}
+.organisations a {
+  color: var(--accent);
+  text-underline-offset: 4px;
+}
+.organisations .toolbar a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  font-weight: 550;
+}
+.organisations .toolbar a:hover {
+  text-decoration: underline;
+}
+.orgBody {
+  max-width: 1000px;
+  width: 90%;
+  margin: clamp(36px, 7vh, 84px) auto 0;
+  padding-bottom: 60px;
+}
+.orgBody fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.orgHeading {
+  margin: 18px 0 30px;
+}
+.orgHeading p {
+  margin-top: 9px;
+  color: var(--body);
+  font-size: 16px;
+}
+.orgHeading h1:focus {
+  outline: none;
+}
+.orgGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.orgPanel,
+.orgActions {
+  padding: 26px;
+}
+.orgPanel.narrow {
+  max-width: 570px;
+}
+.orgPanel h2:not(:first-child) {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.orgPanel p,
+.orgPanel h2,
+.orgPanel .split:has(h2) {
+  margin-bottom: 18px;
+}
+.orgPanel p:last-child {
+  margin-bottom: 0;
+}
+.orgPanel .split h2 {
+  margin: 0;
+}
+.orgPanel svg,
+.orgActions svg,
+.orgEntry svg {
+  color: var(--accent);
+}
+.orgPanel .solid svg {
+  color: inherit;
+}
+.orgEntry,
+.orgActions button {
+  background: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 17px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 450;
+}
+.orgEntry:last-child,
+.orgActions button:last-child {
+  padding-bottom: 3px;
+}
+.orgEntry svg,
+.orgActions svg:last-child {
+  margin-left: auto;
+}
+.orgEntry b,
+.orgActions button {
+  font-size: 16px;
+  font-weight: 600;
+}
+.orgEntry small {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.orgEntry > span {
+  min-width: 0;
+}
+.orgMark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  background: var(--pale);
+  color: light-dark(var(--primary-900), var(--dark-primary));
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.orgEntry:nth-child(3n) .orgMark {
+  background: light-dark(var(--neutral-50), var(--dark-surface-raised));
+  color: var(--body);
+}
+.orgEntry:hover b,
+.orgActions button:hover {
+  color: var(--accent);
+}
+.orgActions {
+  overflow: hidden;
+}
+.panorama {
+  height: 146px;
+  margin: -26px -26px 6px;
+  background: var(--mist) url("./lake.webp") center 62% / cover;
+}
+.panorama + button {
+  border: 0;
+}
+.orgPanel label {
+  display: block;
+  margin: 15px 0;
+}
+.orgPanel form {
+  margin: 16px 0 0;
+}
+.orgPanel input,
+.orgPanel select {
+  display: block;
+  font-size: 16px;
+  padding: 0 12px;
+  width: 100%;
+  height: 45px;
+  margin-top: 6px;
+  background: var(--surface);
+  font-weight: 400;
+}
+.orgPanel .action {
+  width: 100%;
+  margin-top: 14px;
+}
+.orgPanel .link {
+  margin: 12px auto 0;
+}
+.orgPanel .job {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+}
+.orgPanel .job .link {
+  margin: 0;
+}
+.orgNote {
+  margin-bottom: 18px;
+  padding: 14px;
+  background: var(--mist);
+  color: light-dark(var(--primary-900), var(--dark-primary));
+  border-left: 3px solid var(--accent);
+}
+.orgBody button:disabled {
+  opacity: 0.65;
+}
+@media (max-width: 760px) {
+  .organisations .toolbar {
+    height: 70px;
+  }
+  .organisations .toolbar .inline {
+    gap: 10px;
+  }
+  .organisations .brand {
+    font-size: 21px;
+    gap: 6px;
+  }
+  .organisations .brand svg {
+    width: 28px;
+  }
+  .orgGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .orgPanel,
+  .orgActions {
+    padding: 18px;
+  }
+  .panorama {
+    height: 108px;
+    margin: -18px -18px 0;
+  }
+  .orgBody {
+    margin-top: 28px;
+  }
+  .orgHeading {
+    margin-bottom: 20px;
+  }
+  .orgEntry,
+  .orgActions button {
+    gap: 9px;
+  }
+  .orgEntry b,
+  .orgActions button {
+    font-size: 14px;
+  }
+  .orgEntry small {
+    font-size: 12px;
+  }
+  .orgMark {
+    flex-basis: 38px;
+    height: 38px;
+  }
+}

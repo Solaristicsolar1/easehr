@@ -6,6 +6,7 @@ export type Challenge = { ticket: string } & (
     }
 );
 export type Session = {
+  id: string;
   current: boolean;
   method: string;
   browser: string;
@@ -52,6 +53,7 @@ function validResult(
         r.sessions.every(
           (s) =>
             s &&
+            typeof s.id === "string" &&
             typeof s.browser === "string" &&
             typeof s.current === "boolean" &&
             typeof s.method === "string" &&

@@ -226,7 +226,9 @@ async def operation(request: Request):
     return await dispatch(request, request.url.path)
 
 
-async def dispatch(request: Request, path: str):
+async def dispatch(
+    request: Request, path: str, *, expected_session: UUID | None = None
+):
     """Run a registered local operation with the same rate and body limits."""
     service = request.app.state.service
     try:
@@ -306,6 +308,8 @@ async def dispatch(request: Request, path: str):
                 if identity is None:
                     return denied(401)
                 current, _, now = identity
+                if expected_session is not None and current.id != expected_session:
+                    return denied(401)
                 result = await db.scalar(
                     query,
                     {"sid": current.id, "company": company, **params},
@@ -340,7 +344,12 @@ async def dispatch(request: Request, path: str):
             if action not in onboarding.MODELS:
                 return denied()
             result = await onboarding.operate(
-                service, previous, action, data, request.app.state.onboard
+                service,
+                previous,
+                action,
+                data,
+                request.app.state.onboard,
+                expected_session=expected_session,
             )
         elif path == "/ownership":
             result = await decide(
@@ -393,6 +402,8 @@ async def dispatch(request: Request, path: str):
             target = Revoke.model_validate_json(data).id if path == "/revoke" else None
             async with service.sessions.begin() as db:
                 return session_response(await manage(db, previous, path[1:], target))
+    except onboarding.SessionChanged:
+        return denied(401)
     except (ValidationError, json.JSONDecodeError):
         return denied(400)
     except (OSError, SQLAlchemyError, PostgresError):

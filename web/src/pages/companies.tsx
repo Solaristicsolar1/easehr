@@ -1,0 +1,776 @@
+import Head from "next/head";
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  ChevronRight,
+  MailPlus,
+  ShieldCheck,
+  UserCircle,
+  Users,
+} from "lucide-react";
+import { post, AccessError } from "../account";
+import {
+  companyPost,
+  type Company,
+  type Member,
+  type Invitation,
+  type Management,
+  type Preview,
+  type Position,
+} from "../company";
+import { Brand, ThemeButton, Button } from "../ui";
+
+type Screen =
+  | { kind: "picker" | "register" | "verify" | "join" | "blocked" }
+  | { kind: "accept"; code: string; details: Preview }
+  | { kind: "directory"; company: Company; members: Member[] }
+  | {
+      kind: "manage";
+      company: Company;
+      data: Management;
+      managers: Member[];
+      review?: Invitation;
+      archive?: Position;
+    };
+const titles = {
+  picker: "Your companies",
+  register: "Register a company",
+  verify: "Verify your domain",
+  join: "Join a company",
+  accept: "Review invitation",
+  directory: "Company directory",
+  manage: "Positions and invitations",
+  blocked: "Check your session",
+};
+const roleNames: Record<string, string> = {
+  root_owner: "Root Owner",
+  admin: "Administrator",
+  employee: "Employee",
+  security: "Security reviewer",
+  manager: "Manager",
+  hr: "HR",
+};
+function role(s: string) {
+  return roleNames[s] ?? s;
+}
+function Submit({
+  label,
+  children,
+  save,
+}: {
+  label: string;
+  children: ReactNode;
+  save: (fields: FormData) => void;
+}) {
+  return (
+    <form
+      method="post"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fields = new FormData(e.currentTarget);
+        e.currentTarget.reset();
+        save(fields);
+      }}
+    >
+      {children}
+      <Button type="submit" className="solid">
+        {label}
+        <ArrowRight size={17} />
+      </Button>
+    </form>
+  );
+}
+function Code({ label }: { label: string }) {
+  return (
+    <label>
+      {label}
+      <input
+        name="code"
+        type="password"
+        autoComplete="off"
+        required
+        minLength={64}
+        maxLength={64}
+      />
+    </label>
+  );
+}
+function text(data: FormData, key: string) {
+  return String(data.get(key) || "").trim();
+}
+function Avatar({ name }: { name: string }) {
+  return (
+    <span aria-hidden className="orgMark">
+      {name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((v) => v[0])
+        .join("")
+        .toUpperCase()}
+    </span>
+  );
+}
+function Entry({
+  name,
+  detail,
+  choose,
+}: {
+  name: string;
+  detail: string;
+  choose?: () => void;
+}) {
+  const content = (
+    <>
+      <Avatar name={name} />
+      <span>
+        <b>{name}</b>
+        <small>{detail}</small>
+      </span>
+      {choose && <ChevronRight size={18} />}
+    </>
+  );
+  return choose ? (
+    <button className="orgEntry" onClick={choose}>
+      {content}
+    </button>
+  ) : (
+    <div className="orgEntry">{content}</div>
+  );
+}
+export default function Companies() {
+  const [view, setView] = useState<Screen>({ kind: "picker" });
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const session = useRef("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { kind } = view;
+  function open(next: Screen, success = "") {
+    setError("");
+    setNotice(success);
+    setView(next);
+    requestAnimationFrame(() => {
+      heading.current?.focus();
+      window.scrollTo(0, 0);
+    });
+  }
+  function lock() {
+    session.current = "";
+    setCompanies([]);
+    open({ kind: "blocked" });
+  }
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await work();
+    } catch (e) {
+      const status = e instanceof AccessError ? e.status : 0;
+      if (status === 401) {
+        lock();
+        return;
+      }
+      if (
+        status === 403 &&
+        (kind === "manage" || kind === "directory" || kind === "accept")
+      ) {
+        setCompanies([]);
+        open({ kind: "picker" });
+      }
+      setError(
+        status === 429
+          ? "Too many attempts. Wait before trying again."
+          : status === 403
+            ? "Access denied. Check your role or code, then sign out and sign in again for a fresh check."
+            : status === 400
+              ? "Check the names, email and IDs before trying again."
+              : "We couldn’t confirm the result. Reload and check before repeating any action.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function picker(note = "") {
+    const result = await companyPost(session.current, "list");
+    setCompanies(result.companies);
+    open({ kind: "picker" }, note);
+  }
+  useEffect(() => {
+    void run(async () => {
+      const current = (await post("sessions")).sessions.find((s) => s.current);
+      if (!current?.id) throw new AccessError(401);
+      session.current = current.id;
+      await picker();
+    });
+    function restore(e: PageTransitionEvent) {
+      if (e.persisted) location.reload();
+    }
+    window.addEventListener("pagehide", lock);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("pagehide", lock);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  useEffect(() => {
+    if (busy || kind === "blocked") return;
+    const timer = setTimeout(lock, 15 * 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [busy, kind]);
+  async function directory(company: Company) {
+    const result = await companyPost(session.current, "directory", {
+      organisation_id: company.id,
+    });
+    open({ kind: "directory", company, members: result.members });
+  }
+  async function manage(company: Company, msg = "") {
+    const data = await companyPost(session.current, "manage", {
+      organisation_id: company.id,
+    });
+    const managers =
+      view.kind === "directory"
+        ? view.members.filter((member) => member.role === "manager")
+        : view.kind === "manage"
+          ? view.managers
+          : [];
+    open({ kind: "manage", company, data, managers }, msg);
+  }
+  async function mutate(
+    company: Company,
+    action: "position" | "archive" | "invite" | "approve" | "cancel",
+    fields: object,
+    msg: string,
+  ) {
+    await companyPost(session.current, action, {
+      ...fields,
+      organisation_id: company.id,
+    });
+    await manage(company, msg);
+  }
+  const title = "company" in view ? view.company.name : titles[kind];
+  return (
+    <>
+      <Head>
+        <title>Company access · EaseHR</title>
+        <link rel="icon" href="/icon.svg" />
+      </Head>
+      <main className="desk organisations">
+        <div className="toolbar split">
+          <Brand />
+          <div className="inline">
+            <a href="/">
+              <UserCircle size={18} />
+              Account
+            </a>
+            <ThemeButton />
+          </div>
+        </div>
+        <div className="orgBody">
+          <fieldset disabled={busy}>
+            {kind !== "picker" && kind !== "blocked" && (
+              <button className="link" onClick={() => void run(() => picker())}>
+                <ArrowLeft size={16} />
+                All companies
+              </button>
+            )}
+            <div className="orgHeading">
+              <h1 ref={heading} tabIndex={-1}>
+                {title}
+              </h1>
+              {"company" in view && (
+                <p>
+                  {role(view.company.role)} · {titles[kind]}
+                </p>
+              )}
+              {kind === "picker" && (
+                <p>Select a company to see the people you can access.</p>
+              )}
+            </div>
+            {busy && <p role="status">Checking access…</p>}
+            {notice && (
+              <p role="status" className="orgNote">
+                {notice}
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {kind === "picker" && !busy && !session.current && (
+              <a href="/">Return to your account</a>
+            )}
+            {kind === "blocked" && (
+              <p>
+                Your session ended or changed.{" "}
+                <a href="/">Return to your account</a> to continue.
+              </p>
+            )}
+            {kind === "picker" && !busy && session.current && (
+              <div className="orgGrid">
+                <div className="surface orgPanel">
+                  <div className="split">
+                    <h2>Company memberships</h2>
+                    <Users size={20} />
+                  </div>
+                  {companies.map((c) => (
+                    <Entry
+                      key={c.id}
+                      name={c.name}
+                      detail={role(c.role) + " · " + c.id.slice(0, 8)}
+                      choose={() => void run(() => directory(c))}
+                    />
+                  ))}
+                  {!companies.length && (
+                    <p>
+                      {error
+                        ? "Refresh to check access again."
+                        : "No active memberships yet. Join with an invitation or register your company."}
+                    </p>
+                  )}
+                  {error && (
+                    <button className="link" onClick={() => location.reload()}>
+                      Refresh
+                    </button>
+                  )}
+                </div>
+                <div className="surface orgActions">
+                  <div className="panorama" />
+                  <button onClick={() => open({ kind: "join" })}>
+                    <MailPlus size={20} />
+                    Join with a code
+                    <ChevronRight size={16} />
+                  </button>
+                  <button onClick={() => open({ kind: "register" })}>
+                    <Building2 size={20} />
+                    Register a company
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {kind === "register" && (
+              <div className="surface orgPanel narrow">
+                <p>
+                  Sign in with one of two registered non-syncable keys within
+                  five minutes of this step. We’ll send a code to the postmaster
+                  at your verified email domain.
+                </p>
+                <Submit
+                  label="Send company code"
+                  save={(f) =>
+                    void run(async () => {
+                      await companyPost(session.current, "register", {
+                        name: text(f, "name"),
+                        display_name: text(f, "owner"),
+                      });
+                      open({ kind: "verify" });
+                    })
+                  }
+                >
+                  <label>
+                    Company name
+                    <input name="name" required maxLength={100} />
+                  </label>
+                  <label>
+                    Your display name
+                    <input name="owner" required maxLength={100} />
+                  </label>
+                </Submit>
+                <button
+                  className="link"
+                  onClick={() => open({ kind: "verify" })}
+                >
+                  I already have a company code
+                </button>
+              </div>
+            )}
+            {kind === "verify" && (
+              <div className="surface orgPanel narrow">
+                <p>
+                  Ask the postmaster to check your name and company before
+                  sharing the code. It expires in 30 minutes. Verification makes
+                  you the Root Owner and signs out other browsers.
+                </p>
+                <Submit
+                  label="Verify and create company"
+                  save={(f) =>
+                    void run(async () => {
+                      const r = await companyPost(session.current, "verify", {
+                        code: text(f, "code"),
+                      });
+                      await picker(
+                        "Company created. Your employee number is " +
+                          r.employee_number +
+                          ".",
+                      );
+                    })
+                  }
+                >
+                  <Code label="Company code" />
+                </Submit>
+              </div>
+            )}
+            {kind === "join" && (
+              <div className="surface orgPanel narrow">
+                <p>
+                  Use the account that received the invitation. You’ll review
+                  the company and role before joining.
+                </p>
+                <Submit
+                  label="Review invitation"
+                  save={(f) =>
+                    void run(async () => {
+                      const code = text(f, "code");
+                      const details = await companyPost(
+                        session.current,
+                        "preview",
+                        { code },
+                      );
+                      open({ kind: "accept", code, details });
+                    })
+                  }
+                >
+                  <Code label="Invitation code" />
+                </Submit>
+              </div>
+            )}
+            {view.kind === "accept" && (
+              <div className="surface orgPanel narrow">
+                <Entry
+                  name={view.details.company}
+                  detail={view.details.domain}
+                />
+                <p>
+                  {view.details.display_name} · {view.details.department} ·{" "}
+                  {view.details.title}
+                </p>
+                <p>
+                  Access role · <b>{role(view.details.role)}</b>
+                </p>
+                <p>
+                  Check these details with your employer. Joining signs out your
+                  other browsers.
+                </p>
+                <Button
+                  className="solid"
+                  onClick={() =>
+                    void run(async () => {
+                      const r = await companyPost(session.current, "accept", {
+                        code: view.code,
+                      });
+                      await picker(
+                        "Joined " +
+                          r.company +
+                          ". Your employee number is " +
+                          r.employee_number +
+                          ".",
+                      );
+                    })
+                  }
+                >
+                  Accept and join
+                </Button>
+              </div>
+            )}
+            {view.kind === "directory" && (
+              <div className="orgGrid">
+                <div className="surface orgPanel">
+                  <h2>People you can see</h2>
+                  {view.members.map((m) => (
+                    <Entry
+                      key={m.id}
+                      name={m.name}
+                      detail={
+                        (m.role ? role(m.role) : "Team member") +
+                        (["roles", "directory"].includes(view.company.scope)
+                          ? " · " + m.id
+                          : "")
+                      }
+                    />
+                  ))}
+                  {view.members.length === 100 && (
+                    <p>Showing the first 100 people.</p>
+                  )}
+                </div>
+                <div className="surface orgPanel">
+                  <h2>Company access</h2>
+                  <p>
+                    Company ID
+                    <br />
+                    {view.company.id}
+                  </p>
+                  {["hr", "root_owner", "admin"].includes(
+                    view.company.role,
+                  ) && (
+                    <>
+                      <p>
+                        Owners, HR and designated security reviewers need a
+                        fresh sign-in with one of two non-syncable keys to
+                        manage invitations.
+                      </p>
+                      <Button
+                        className="solid"
+                        onClick={() => void run(() => manage(view.company))}
+                      >
+                        <ShieldCheck size={17} />
+                        Manage invitations
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {view.kind === "manage" && (
+              <ManagementPanel
+                view={view}
+                open={open}
+                change={(action, fields, msg) =>
+                  void run(() => mutate(view.company, action, fields, msg))
+                }
+              />
+            )}
+          </fieldset>
+        </div>
+      </main>
+    </>
+  );
+}
+function ManagementPanel({
+  view,
+  open,
+  change,
+}: {
+  view: Extract<Screen, { kind: "manage" }>;
+  open: (v: Screen) => void;
+  change: (
+    action: "position" | "archive" | "invite" | "approve" | "cancel",
+    fields: object,
+    msg: string,
+  ) => void;
+}) {
+  const { data, review, archive } = view;
+  const owner = data.role === "root_owner";
+  const roles =
+    data.role === "security"
+      ? ["manager", "hr", "admin", "security"]
+      : ["employee"];
+  const back = (
+    <button
+      className="link"
+      onClick={() => open({ ...view, review: undefined, archive: undefined })}
+    >
+      Back to invitations
+    </button>
+  );
+  if (archive)
+    return (
+      <div className="surface orgPanel narrow">
+        <h2>Archive {archive.title}?</h2>
+        <p>
+          {archive.department} · {data.domain}
+        </p>
+        <p>
+          This also cancels pending invitations for this position. Current staff
+          keep their assignments.
+        </p>
+        <Button
+          onClick={() =>
+            change("archive", { id: archive.id }, "Position archived.")
+          }
+        >
+          Archive and cancel invitations
+        </Button>
+        {back}
+      </div>
+    );
+  if (review) {
+    const job = data.positions.find((p) => p.id === review.position_id);
+    return (
+      <div className="surface orgPanel narrow">
+        <h2>Review invitation</h2>
+        <p>{data.domain}</p>
+        <Entry name={review.display_name} detail={review.email} />
+        <p>
+          Access role · <b>{role(review.role)}</b>
+        </p>
+        <p>
+          {job ? job.department + " · " + job.title : "Position unavailable"}
+        </p>
+        <p>
+          Manager ·{" "}
+          {view.managers.find((m) => m.id === review.manager_id)?.name}{" "}
+          {review.manager_id || "None"}
+        </p>
+        <p>
+          Proposed by {review.proposed_by || "Unknown"}
+          <br />
+          {review.issuer}
+        </p>
+        <p>Expires {new Date(review.expires_at).toLocaleString()}</p>
+        {owner && review.state === "requested" && job && (
+          <Button
+            className="solid"
+            onClick={() =>
+              change(
+                "approve",
+                { id: review.id },
+                "Invitation sent to the local inbox.",
+              )
+            }
+          >
+            Approve and send
+          </Button>
+        )}
+        <Button
+          onClick={() => {
+            if (
+              window.confirm("Cancel the invitation for " + review.email + "?")
+            )
+              change("cancel", { id: review.id }, "Invitation cancelled.");
+          }}
+        >
+          Cancel invitation
+        </Button>
+        {back}
+      </div>
+    );
+  }
+  return (
+    <div className="orgGrid">
+      <div className="surface orgPanel">
+        <h2>Invite a team member</h2>
+        <p>
+          {data.domain} · {role(data.role)}
+        </p>
+        {data.positions.length ? (
+          <Submit
+            label="Propose invitation"
+            save={(f) =>
+              change(
+                "invite",
+                {
+                  email: text(f, "email"),
+                  display_name: text(f, "name"),
+                  role: text(f, "role"),
+                  position_id: text(f, "position"),
+                  manager_id: text(f, "manager") || null,
+                },
+                "Proposal saved. The Root Owner must approve it before delivery.",
+              )
+            }
+          >
+            <label>
+              Full name
+              <input required name="name" maxLength={100} />
+            </label>
+            <label>
+              Work email
+              <input required type="email" name="email" />
+            </label>
+            <label>
+              Job position
+              <select name="position" required>
+                {data.positions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.department} · {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Access role
+              <select name="role">
+                {roles.map((r) => (
+                  <option key={r} value={r}>
+                    {role(r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Manager membership ID (optional)
+              <input
+                name="manager"
+                list="manager-options"
+                maxLength={36}
+                autoComplete="off"
+              />
+              <datalist id="manager-options">
+                {view.managers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </datalist>
+            </label>
+          </Submit>
+        ) : (
+          <p>
+            {owner
+              ? "Add a position before inviting someone."
+              : "Ask the Root Owner to add a position."}
+          </p>
+        )}
+        {owner && (
+          <>
+            <h2>Job positions</h2>
+            {data.positions.map((p) => (
+              <div className="split job" key={p.id}>
+                <span>
+                  {p.department} · {p.title}
+                </span>
+                <button
+                  className="link"
+                  onClick={() => open({ ...view, archive: p })}
+                >
+                  Archive
+                </button>
+              </div>
+            ))}
+            <Submit
+              label="Add position"
+              save={(f) =>
+                change(
+                  "position",
+                  {
+                    department: text(f, "department"),
+                    title: text(f, "title"),
+                  },
+                  "Position saved.",
+                )
+              }
+            >
+              <label>
+                Department
+                <input required maxLength={80} name="department" />
+              </label>
+              <label>
+                Job title
+                <input required maxLength={100} name="title" />
+              </label>
+            </Submit>
+          </>
+        )}
+      </div>
+      <div className="surface orgPanel">
+        <h2>Pending invitations</h2>
+        {data.pending.map((i) => (
+          <Entry
+            key={i.id}
+            name={i.display_name}
+            detail={
+              role(i.role) +
+              " · " +
+              (i.state === "sent" ? "Sent" : "Needs approval") +
+              " · " +
+              i.email
+            }
+            choose={() => open({ ...view, review: i })}
+          />
+        ))}
+        {!data.pending.length && <p>No open invitations.</p>}
+      </div>
+    </div>
+  );
+}

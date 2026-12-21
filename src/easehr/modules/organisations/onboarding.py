@@ -161,7 +161,13 @@ async def signup(service, action, request, send):
         }
 
 
-async def operate(service, cookie, action, data, send):
+class SessionChanged(Exception):
+    """The company page no longer belongs to this browser session."""
+
+
+async def operate(
+    service, cookie, action, data, send, *, expected_session: UUID | None = None
+):
     request = MODELS[action].model_validate_json(data)
     if action in ("signup", "setup", "complete"):
         return await signup(service, action, request, send)
@@ -188,6 +194,10 @@ async def operate(service, cookie, action, data, send):
         )
     async with service.sessions.begin() as db:
         identity = await authenticate(db, cookie)
+        if expected_session is not None and (
+            not identity or identity[0].id != expected_session
+        ):
+            raise SessionChanged
         if not identity:
             return None
         current, _, _ = identity

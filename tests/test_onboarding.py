@@ -586,3 +586,183 @@ async def test_reviewer_revocation(flow, account, mfa):
             text("SELECT first_reviewer(:organisation_id,:uid,:email)"),
             {**org, "uid": recipient, "email": email},
         )
+
+
+async def test_versioned_company_workspace(flow, mfa, account):
+    import os
+    import runpy
+    import shutil
+    from pathlib import Path
+
+    from playwright.async_api import async_playwright, expect
+
+    if os.getenv("EASEHR_TEST_WEB") != "1":
+        pytest.skip("requires npm run build")
+    server = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py")
+    )["app"]
+    server.state.service = mfa[0]
+    server.state.onboard = app.state.onboard
+    _, inbox, weak = flow
+    async with mfa[0].sessions.begin() as db:
+        owner = (
+            await issue(db, mfa[1], "passkey", "", "", bound_pair=True)
+        ).secret.get_secret_value()
+    headers = {"origin": ORIGIN, "cookie": f"{COOKIE}={owner}"}
+    base = "/api/v1/companies/"
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=server), base_url=ORIGIN
+        ) as api,
+        async_playwright() as runner,
+    ):
+        assert (
+            await api.post(base + "list", headers=headers, json={})
+        ).status_code == 401
+        sessions = (
+            await api.post("/api/v1/auth/sessions", headers=headers, json={})
+        ).json()
+        headers["x-easehr-session"] = next(
+            s["id"] for s in sessions["sessions"] if s["current"]
+        )
+        stale = {**headers, "cookie": f"{COOKIE}={weak}"}
+        assert (
+            await api.post(base + "list", headers=stale, json={})
+        ).status_code == 401
+        assert (
+            await api.post(
+                base + "register",
+                headers=stale,
+                json={"name": "Sample", "display_name": "Ada"},
+            )
+        ).status_code == 401
+        assert not inbox
+        assert (
+            await api.post(base + "signup", headers=headers, json={})
+        ).status_code == 403
+        assert (
+            await api.post(
+                base + "directory",
+                headers=headers,
+                json={"organisation_id": str(uuid4())},
+            )
+        ).status_code == 403
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        page = await browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(type(error).__name__))
+        page.set_default_timeout(10000)
+
+        seed = None
+
+        async def bridge(route):
+            nonlocal seed
+            req = route.request
+            assert req.url.startswith(ORIGIN + "/") and "?" not in req.url
+            api.cookies.clear()
+            reply = await api.request(
+                req.method,
+                req.url,
+                headers=await req.all_headers(),
+                content=req.post_data_buffer,
+            )
+            if seed and req.url == ORIGIN + "/":
+                reply.headers["set-cookie"] = (
+                    f"{COOKIE}={seed}; Path=/; Secure; HttpOnly; SameSite=Strict"
+                )
+                seed = None
+            await route.fulfill(
+                status=reply.status_code,
+                headers=dict(reply.headers),
+                body=reply.content,
+            )
+
+        await page.route("**/*", bridge)
+
+        async def enter(token):
+            nonlocal seed
+            await page.context.clear_cookies()
+            seed = token
+            await page.goto(ORIGIN + "/")
+            await page.get_by_text("Choose company").click()
+            await page.get_by_text("Company memberships").wait_for()
+
+        await enter(owner)
+        await page.get_by_role("button", name="Register a company").click()
+        await page.get_by_label("Company name").fill("Green Farm")
+        await page.get_by_label("Your display name").fill("Ada")
+        await page.get_by_text("Send company code").click()
+        await page.get_by_label("Company code").wait_for()
+        assert inbox["register"][0] == "postmaster@example.com"
+        await page.get_by_label("Company code").fill(inbox["register"][1])
+        await page.get_by_text("Verify and create company").click()
+        await page.get_by_text("Green Farm", exact=True).click()
+        await page.get_by_role("button", name="Manage invitations").click()
+        async with account[1].begin() as db:
+            org = str(
+                await db.scalar(
+                    text("SELECT id FROM organisations WHERE domain='example.com'")
+                )
+            )
+        await page.get_by_label("Department").fill("Operations")
+        await page.get_by_label("Job title").fill("Assistant")
+        await page.get_by_text("Add position", exact=True).click()
+        email = f"{uuid4()}@example.org"
+        await page.get_by_label("Full name").fill("Ben")
+        await page.get_by_label("Work email").fill(email)
+        position = await page.get_by_label("Job position").input_value()
+        forged = {
+            "organisation_id": org,
+            "email": email,
+            "display_name": "Ben",
+            "position_id": position,
+            "role": "admin",
+        }
+        assert (
+            await api.post(base + "invite", json=forged, headers=headers)
+        ).status_code == 403
+        await page.get_by_text("Propose invitation").click()
+        await page.get_by_text("Ben", exact=True).click()
+        assert "approve" not in inbox
+        await page.get_by_text("Approve and send").click()
+        await page.get_by_text("Invitation sent", exact=False).wait_for()
+        assert inbox["approve"][0] == email
+        code = inbox["approve"][1]
+        employee, _ = await signup(flow, email)
+        await page.set_viewport_size({"width": 360, "height": 780})
+        await page.emulate_media(color_scheme="dark")
+        await enter(employee)
+        await page.get_by_text("Join with a code").click()
+        await page.get_by_label("Invitation code").fill(code)
+        await page.get_by_text("Review invitation", exact=True).click()
+        await expect(page.locator("main")).to_contain_text("Operations")
+        await page.get_by_text("Accept and join").click()
+        await page.get_by_text("Joined Green Farm", exact=False).wait_for()
+        await page.get_by_text("Green Farm", exact=True).click()
+        await page.get_by_text("Ben", exact=True).wait_for()
+        assert await page.get_by_role("button", name="Manage invitations").count() == 0
+        assert await page.get_by_text("Ada", exact=True).count() == 0
+        assert await page.evaluate(
+            "document.documentElement.scrollWidth<=innerWidth && !localStorage.length && !sessionStorage.length"
+        )
+        employee_headers = {"origin": ORIGIN, "cookie": f"{COOKIE}={employee}"}
+        sessions = (
+            await api.post("/api/v1/auth/sessions", headers=employee_headers, json={})
+        ).json()
+        employee_headers["x-easehr-session"] = next(
+            s["id"] for s in sessions["sessions"] if s["current"]
+        )
+        assert (
+            await api.post(
+                base + "manage", json={"organisation_id": org}, headers=employee_headers
+            )
+        ).status_code == 403
+        await page.get_by_text("All companies").click()
+        await page.get_by_text("Join with a code").click()
+        await page.get_by_label("Invitation code").fill(code)
+        await page.get_by_text("Review invitation", exact=True).click()
+        await expect(page.locator("main [role=alert]")).to_contain_text("Access denied")
+        assert not errors
+        await browser.close()

@@ -530,6 +530,9 @@ export default function Account() {
             {view.page === "sessions" && (
               <>
                 <p>
+                  <a className="primary companyLink" href="/companies">
+                    Choose company <ArrowRight size={18} />
+                  </a>
                   Review where you’re signed in. Browser names are estimates.
                 </p>
                 {view.sessions.map((s, i) => (
