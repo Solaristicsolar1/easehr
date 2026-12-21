@@ -65,6 +65,7 @@ async def account_action(request: Request, operation: str):
 COMPANY_ACTIONS = {
     "list": "/companies",
     "directory": "/directory",
+    "leave-summary": "/leave-summary",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",
     "preview": "/onboarding/preview",

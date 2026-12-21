@@ -19,8 +19,11 @@ commit and CI before continuing.
 - **Completed** — [6.4 company onboarding](EASEHR_ENGINEERING_PROGRESS_24.md).
   The signed-in account now opens a company picker, scoped directory,
   registration, positions, invitations and joining. Domain proof is local only.
-- **Next** — 6.5 dashboards by permission. Recheck membership and session
-  strength for each data source. Keep sample records in the preview only.
+- **Completed** — [6.5 company dashboards](EASEHR_ENGINEERING_PROGRESS_25.md).
+  A selected company shows the directory, onboarding controls and leave
+  information allowed for the signed-in role.
+- **Next** — 6.6 worker and contract history. Start with dated employment
+  and contract records and keep their access separate from login roles.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
@@ -30,7 +33,6 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.5 | Dashboards by permission |
 | 6.6–6.7 | Worker and contract history, documents and leave |
 | 6.8–6.10 | Durable events, confidential complaints and contract reminders |
 | 6.11 | Resume the attendance sequence above |

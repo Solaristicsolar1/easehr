@@ -239,3 +239,57 @@
     height: 38px;
   }
 }
+
+.dashboardDetails {
+  display: grid;
+  gap: 20px;
+}
+.companyReference {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+}
+.companyReference summary {
+  cursor: pointer;
+  margin: 4px 0;
+}
+.leaveOverview label {
+  display: grid;
+  grid-template-columns: 1fr minmax(90px, 38%);
+  align-items: center;
+  margin-bottom: 18px;
+}
+.leaveOverview select {
+  margin: 0;
+}
+.leaveEntries {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-height: 26rem;
+  overflow: auto;
+}
+.leaveEntries li {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.leaveState {
+  background: var(--canvas);
+  color: var(--body);
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: capitalize;
+  font-size: 12px;
+}
+.leaveState[data-state="pending"] {
+  color: light-dark(var(--warning-text), var(--dark-warning-text));
+  background: light-dark(var(--warning-bg), var(--dark-surface-raised));
+}
+.leaveState[data-state="approved"] {
+  color: light-dark(var(--success-text), var(--dark-success-text));
+  background: light-dark(var(--success-bg), var(--dark-surface-raised));
+}

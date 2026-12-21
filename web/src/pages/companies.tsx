@@ -6,7 +6,6 @@ import {
   Building2,
   ChevronRight,
   MailPlus,
-  ShieldCheck,
   UserCircle,
   Users,
 } from "lucide-react";
@@ -21,6 +20,7 @@ import {
   type Position,
 } from "../company";
 import { Brand, ThemeButton, Button } from "../ui";
+import { CompanyOverview } from "../company-dashboard";
 
 type Screen =
   | { kind: "picker" | "register" | "verify" | "join" | "blocked" }
@@ -40,7 +40,7 @@ const titles = {
   verify: "Verify your domain",
   join: "Join a company",
   accept: "Review invitation",
-  directory: "Company directory",
+  directory: "Overview",
   manage: "Positions and invitations",
   blocked: "Check your session",
 };
@@ -493,32 +493,12 @@ export default function Companies() {
                     <p>Showing the first 100 people.</p>
                   )}
                 </div>
-                <div className="surface orgPanel">
-                  <h2>Company access</h2>
-                  <p>
-                    Company ID
-                    <br />
-                    {view.company.id}
-                  </p>
-                  {["hr", "root_owner", "admin"].includes(
-                    view.company.role,
-                  ) && (
-                    <>
-                      <p>
-                        Owners, HR and designated security reviewers need a
-                        fresh sign-in with one of two non-syncable keys to
-                        manage invitations.
-                      </p>
-                      <Button
-                        className="solid"
-                        onClick={() => void run(() => manage(view.company))}
-                      >
-                        <ShieldCheck size={17} />
-                        Manage invitations
-                      </Button>
-                    </>
-                  )}
-                </div>
+                <CompanyOverview
+                  company={view.company}
+                  session={session.current}
+                  lock={lock}
+                  manage={() => void run(() => manage(view.company))}
+                />
               </div>
             )}
             {view.kind === "manage" && (

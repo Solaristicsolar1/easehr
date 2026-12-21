@@ -28,7 +28,21 @@ export type Preview = {
   title: string;
   role: string;
 };
+export type LeaveSummary = {
+  role: "employee" | "manager" | "root_owner";
+  policy_version: number | null;
+  annual_available: number | null;
+  requests: {
+    employee: string;
+    starts: string;
+    ends: string;
+    days: number;
+    state: string;
+  }[];
+  limited: boolean;
+};
 type Result = {
+  "leave-summary": LeaveSummary;
   list: { companies: Company[] };
   directory: { members: Member[] };
   manage: Management;
@@ -64,6 +78,20 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
       return (
         Array.isArray(r.companies) &&
         r.companies.every((c) => fields(c, "id", "name", "scope", "role"))
+      );
+    case "leave-summary":
+      return (
+        typeof r.role === "string" &&
+        ["employee", "manager", "root_owner"].includes(r.role) &&
+        (r.policy_version === null || Number.isInteger(r.policy_version)) &&
+        (r.annual_available === null || Number.isInteger(r.annual_available)) &&
+        typeof r.limited === "boolean" &&
+        Array.isArray(r.requests) &&
+        r.requests.every(
+          (entry) =>
+            fields(entry, "employee", "starts", "ends", "state") &&
+            Number.isInteger(entry.days),
+        )
       );
     case "directory":
       return (
@@ -130,6 +158,7 @@ export async function companyPost<K extends keyof Result>(
   session: string,
   action: K,
   data: object = {},
+  signal?: AbortSignal,
 ): Promise<Result[K]> {
   const response = await fetch("/api/v1/companies/" + action, {
     method: "POST",
@@ -138,7 +167,9 @@ export async function companyPost<K extends keyof Result>(
     redirect: "error",
     referrerPolicy: "no-referrer",
     cache: "no-store",
-    signal: AbortSignal.timeout(20000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
     headers: {
       "Content-Type": "application/json",
       "X-EaseHR-Session": session,

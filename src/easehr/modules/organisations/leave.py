@@ -75,3 +75,29 @@ def parameters(data):
         else None
     )
     return request.organisation_id, params
+
+
+def summary_parameters(data):
+    scope = Scope.model_validate_json(data)
+    return parameters(Listing(**scope.model_dump(), action="list").model_dump_json())
+
+
+def summary(result):
+    """Only include the fields the dashboard displays."""
+    requests = result["requests"]
+    policy = result["policy"]
+    return {
+        "role": result["role"],
+        "policy_version": policy["version"] if policy else None,
+        "annual_available": (result["balances"] or {})
+        .get("annual", {})
+        .get("available"),
+        "requests": [
+            {
+                field: request[field]
+                for field in ("employee", "starts", "ends", "days", "state")
+            }
+            for request in requests
+        ],
+        "limited": len(requests) == 100,
+    }

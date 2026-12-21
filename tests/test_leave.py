@@ -313,3 +313,132 @@ async def test_leave_stale_or_weak_manager(leave, workforce, companies, account,
         assert (await leave(token)).status_code == 403
         assert (await leave(token, "approve", request_id=ticket)).status_code == 403
     assert (await leave("self")).json()["requests"][0]["state"] == "pending"
+
+
+async def test_company_dashboard_respects_leave_permissions(
+    leave, workforce, mfa, companies, account
+):
+    import os
+    import runpy
+    import shutil
+    from pathlib import Path
+
+    import httpx
+    from playwright.async_api import async_playwright, expect
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    if os.getenv("EASEHR_TEST_WEB") != "1":
+        pytest.skip("requires npm run build")
+    await configure(leave)
+    assert (await leave("self", "submit", **APPLICATION)).status_code == 200
+    path = Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py"
+    app = runpy.run_path(str(path))["app"]
+    app.state.service = mfa[0]
+    endpoint = "/api/v1/companies/leave-summary"
+    body = {"organisation_id": str(companies[0]), "year": YEAR}
+    tokens = workforce[-1]
+
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=ORIGIN
+        ) as api,
+        async_playwright() as runner,
+    ):
+
+        async def authorised(actor):
+            headers = {"origin": ORIGIN, "cookie": f"{COOKIE}={tokens[actor]}"}
+            response = await api.post("/api/v1/auth/sessions", headers=headers, json={})
+            sessions = response.json()["sessions"]
+            return {
+                **headers,
+                "x-easehr-session": next(
+                    row["id"] for row in sessions if row["current"]
+                ),
+            }
+
+        employee = await authorised("self")
+        manager = await authorised("manager")
+        owner = await authorised("owner")
+        weak = await authorised("weak")
+        hr = await authorised("hr")
+        for headers in (weak, hr):
+            assert (
+                await api.post(endpoint, headers=headers, json=body)
+            ).status_code == 403
+        assert (
+            await api.post(
+                endpoint,
+                headers=manager,
+                json={**body, "organisation_id": str(companies[1])},
+            )
+        ).status_code == 403
+        assert (
+            await api.post(
+                endpoint, headers=owner, json={**body, "action": "configure"}
+            )
+        ).status_code == 400
+        summary = (await api.post(endpoint, headers=employee, json=body)).json()
+        assert summary["annual_available"] == 0
+        assert summary["requests"][0]["state"] == "pending"
+        review = (await api.post(endpoint, headers=manager, json=body)).json()
+        assert review["annual_available"] is None
+        assert set(review["requests"][0]) == {
+            "employee",
+            "starts",
+            "ends",
+            "days",
+            "state",
+        }
+        policy = (await api.post(endpoint, headers=owner, json=body)).json()
+        assert policy["policy_version"] == 1 and policy["requests"] == []
+
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        page = await browser.new_page(viewport={"width": 360, "height": 780})
+        await page.emulate_media(color_scheme="dark")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(type(error).__name__))
+        actor = "manager"
+
+        async def bridge(route):
+            request = route.request
+            assert request.url.startswith(ORIGIN + "/")
+            response = await api.request(
+                request.method,
+                request.url,
+                headers={
+                    **await request.all_headers(),
+                    "cookie": f"{COOKIE}={tokens[actor]}",
+                },
+                content=request.post_data_buffer,
+            )
+            await route.fulfill(
+                status=response.status_code,
+                headers=dict(response.headers),
+                body=response.content,
+            )
+
+        try:
+            await page.route("**/*", bridge)
+            await page.goto(ORIGIN + "/companies")
+            await page.get_by_role("button", name="Green Farm", exact=False).click()
+            await page.get_by_label("Year").select_option(str(YEAR))
+            await expect(
+                page.get_by_role("list", name="Leave requests")
+            ).to_contain_text("pending")
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth<=innerWidth"
+            )
+            actor = "self"
+            await page.get_by_label("Year").select_option(str(YEAR - 1))
+            await expect(page.get_by_role("heading", level=1)).to_have_text(
+                "Check your session"
+            )
+            await expect(page.get_by_role("list", name="Leave requests")).to_have_count(
+                0
+            )
+            assert not errors
+        finally:
+            await browser.close()

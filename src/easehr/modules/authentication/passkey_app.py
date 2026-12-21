@@ -249,6 +249,7 @@ async def dispatch(
             "/security/triage",
             "/locations",
             "/leave",
+            "/leave-summary",
             "/workforce",
             "/companies",
             "/directory",
@@ -278,6 +279,9 @@ async def dispatch(
             elif path == "/locations":
                 company, params = locations.parameters(data)
                 query = text(locations.QUERY)
+            elif path == "/leave-summary":
+                company, params = leave.summary_parameters(data)
+                query = text(leave.QUERY)
             elif path == "/leave":
                 company, params = leave.parameters(data)
                 query = text(leave.QUERY)
@@ -317,6 +321,8 @@ async def dispatch(
                 if result is None:
                     return denied()
                 current.last_seen = max(now, current.last_seen)
+                if path == "/leave-summary":
+                    result = leave.summary(result)
                 return JSONResponse(result, headers=HEADERS)
         if path.startswith("/documents/"):
             action = path.rsplit("/", 1)[1]
