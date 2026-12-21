@@ -213,6 +213,7 @@ def session_response(result: dict | None):
 @app.post("/documents/{operation_name}")
 @app.post("/locations")
 @app.post("/leave")
+@app.post("/agreements")
 @app.post("/workforce")
 @app.post("/companies")
 @app.post("/directory")
@@ -223,6 +224,12 @@ def session_response(result: dict | None):
 @app.post("/start")
 @app.post("/finish")
 async def operation(request: Request):
+    if request.url.path == "/agreements":
+        try:
+            session = UUID(request.headers.get("x-easehr-session", ""))
+        except ValueError:
+            return denied(401)
+        return await dispatch(request, request.url.path, expected_session=session)
     return await dispatch(request, request.url.path)
 
 
@@ -251,6 +258,8 @@ async def dispatch(
             "/leave",
             "/leave-summary",
             "/workforce",
+            "/agreements",
+            "/agreement-history",
             "/companies",
             "/directory",
         }:
@@ -285,6 +294,30 @@ async def dispatch(
             elif path == "/leave":
                 company, params = leave.parameters(data)
                 query = text(leave.QUERY)
+            elif path in {"/agreements", "/agreement-history"}:
+                operation = workforce.AgreementRequest.model_validate_json(
+                    data
+                ).operation
+                if path == "/agreement-history" and operation.action != "history":
+                    return denied()
+                company = operation.organisation_id
+                query = text(
+                    "SELECT public.worker_agreement(:sid,:company,:member_id,:action,:version,"
+                    ":relationship,:term,:starts_on,:ends_on,:before_version)"
+                )
+                params = {
+                    key: getattr(operation, key, None)
+                    for key in (
+                        "member_id",
+                        "action",
+                        "version",
+                        "relationship",
+                        "term",
+                        "starts_on",
+                        "ends_on",
+                        "before_version",
+                    )
+                }
             elif path == "/workforce":
                 operation = workforce.Request.model_validate_json(data).operation
                 company = operation.organisation_id

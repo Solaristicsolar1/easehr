@@ -33,12 +33,12 @@ input{display:block;max-width:100%;margin-top:5px}aside button{margin:8px 0}asid
 <script>
 'use strict';
 const el=id=>document.getElementById(id),company=el('company'),card=el('card'),people=el('people');
-let busy=false,cursor=null;
+let busy=false,cursor=null,agreementSession=null;
 function add(parent,tag,value){
  const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
 }
-async function send(path,body){
- const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store'});
+async function send(path,body,headers={}){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),redirect:'error',cache:'no-store'});
  if(!response.ok)throw Error();return response.json();
 }
 function operation(action,fields={}){
@@ -124,6 +124,124 @@ function documentsPanel(profile){
  }
  open.onclick=()=>run(load);
 }
+function agreementPanel(profile) {
+  const panel = add(card, 'aside', '');
+  add(panel, 'h3', 'Agreement history');
+  const open = add(panel, 'button', 'View agreements');
+  const body = add(panel, 'div', '');
+  const kinds = {
+    employee: 'Employee',
+    contractor: 'Independent contractor',
+    agency: 'Agency worker',
+  };
+  const terms = { open: 'Open-ended', fixed: 'Fixed term', project: 'Project' };
+  function request(action, fields = {}) {
+    return send(
+      '/agreements',
+      {
+        operation: {
+          action,
+          organisation_id: company.value,
+          member_id: profile.id,
+          ...fields,
+        },
+      },
+      { 'X-EaseHR-Session': agreementSession },
+    );
+  }
+  async function load(before = null) {
+    const data = await request('history', { before_version: before });
+    if (before === null) body.replaceChildren();
+    open.textContent = 'Refresh agreements';
+    if (!data.entries.length && before === null)
+      add(body, 'p', 'No agreement recorded yet.');
+    if (data.manage && before === null) {
+      const form = add(body, 'form', '');
+      add(form, 'h3', 'Record agreement');
+      add(
+        form,
+        'p',
+        'Enter terms agreed with the worker. A new version keeps the earlier record. Dates do not change sign-in or pay.',
+      );
+      const kind = select(
+        form,
+        'Worker relationship',
+        Object.entries(kinds),
+        '',
+        'Choose relationship',
+      );
+      const term = select(
+        form,
+        'Contract term',
+        Object.entries(terms),
+        '',
+        'Choose term',
+      );
+      const start = add(add(form, 'label', 'Effective from'), 'input', '');
+      const end = add(add(form, 'label', 'Agreed end date'), 'input', '');
+      kind.required = term.required = start.required = true;
+      start.type = end.type = 'date';
+      start.min = data.entries[0]?.starts_on || '';
+      term.onchange = () => {
+        end.disabled = term.value === 'open';
+        end.required = term.value === 'fixed';
+        if (end.disabled) end.value = '';
+      };
+      start.onchange = () => {
+        end.min = start.value;
+      };
+      add(form, 'button', 'Save agreement').type = 'submit';
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        run(async () => {
+          if (
+            !confirm(
+              'Record these terms for ' +
+                profile.name +
+                ' at ' +
+                company.selectedOptions[0].text +
+                '?',
+            )
+          )
+            return;
+          await request('record', {
+            version: data.version,
+            relationship: kind.value,
+            term: term.value,
+            starts_on: start.value,
+            ends_on: end.value || null,
+          });
+          await load();
+          return 'Agreement recorded.';
+        });
+      };
+    }
+    for (const entry of data.entries) {
+      const row = add(body, 'aside', '');
+      add(row, 'strong', kinds[entry.relationship] + ' · ' + terms[entry.term]);
+      add(
+        row,
+        'small',
+        'Version ' +
+          entry.version +
+          ' · From ' +
+          entry.starts_on +
+          (entry.ends_on
+            ? ' through ' + entry.ends_on
+            : ' · No agreed end date'),
+      );
+    }
+    if (data.entries.length === 25) {
+      const more = add(body, 'button', 'Earlier agreements');
+      more.onclick = () =>
+        run(async () => {
+          more.remove();
+          await load(data.entries.at(-1).version);
+        });
+    }
+  }
+  open.onclick = () => run(() => load());
+}
 async function show(id){
  card.replaceChildren();
  const p=await operation('profile',{member_id:id});
@@ -161,6 +279,7 @@ async function show(id){
  }else actions.hidden=true;
  if(p.email||p.edit)documentsPanel(p);
  if(p.history){
+  agreementPanel(p);
   add(card,'h3','Work history');
   const timeline=add(card,'ol','');
   const labels={baseline:'Existing record',joined:'Joined',assign:'Assignment changed',suspend:'Access suspended',restore:'Access restored',terminate:'Employment ended'};
@@ -175,6 +294,9 @@ el('more').onclick=()=>run(()=>list(true));
 window.addEventListener('pagehide',()=>{people.replaceChildren();card.replaceChildren();company.replaceChildren()});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 run(async()=>{
+ const {sessions}=await send('/sessions',{});
+ agreementSession=sessions.find(item=>item.current)?.id;
+ if(!agreementSession)throw Error();
  const {companies}=await send('/companies',{});
  for(const item of companies)company.add(new Option(item.name+' · '+item.id,item.id));
  if(!company.value)return 'No active company membership.';

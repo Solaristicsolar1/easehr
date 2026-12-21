@@ -13,6 +13,7 @@ import { post, AccessError } from "../account";
 import {
   companyPost,
   type Company,
+  type AgreementHistory,
   type Member,
   type Invitation,
   type Management,
@@ -25,6 +26,13 @@ import { CompanyOverview } from "../company-dashboard";
 type Screen =
   | { kind: "picker" | "register" | "verify" | "join" | "blocked" }
   | { kind: "accept"; code: string; details: Preview }
+  | {
+      kind: "agreements";
+      company: Company;
+      member: Member;
+      history: AgreementHistory;
+      older: boolean;
+    }
   | { kind: "directory"; company: Company; members: Member[] }
   | {
       kind: "manage";
@@ -41,6 +49,7 @@ const titles = {
   join: "Join a company",
   accept: "Review invitation",
   directory: "Overview",
+  agreements: "Agreement history",
   manage: "Positions and invitations",
   blocked: "Check your session",
 };
@@ -176,7 +185,10 @@ export default function Companies() {
       }
       if (
         status === 403 &&
-        (kind === "manage" || kind === "directory" || kind === "accept")
+        (kind === "manage" ||
+          kind === "directory" ||
+          kind === "agreements" ||
+          kind === "accept")
       ) {
         setCompanies([]);
         open({ kind: "picker" });
@@ -221,6 +233,23 @@ export default function Companies() {
     const timer = setTimeout(lock, 15 * 60 * 1000);
     return () => clearTimeout(timer);
   }, [busy, kind]);
+  async function agreements(company: Company, member: Member, before?: number) {
+    const history = await companyPost(session.current, "agreement-history", {
+      operation: {
+        organisation_id: company.id,
+        member_id: member.id,
+        action: "history",
+        before_version: before,
+      },
+    });
+    open({
+      kind: "agreements",
+      company,
+      member,
+      history,
+      older: before !== undefined,
+    });
+  }
   async function directory(company: Company) {
     const result = await companyPost(session.current, "directory", {
       organisation_id: company.id,
@@ -481,6 +510,17 @@ export default function Companies() {
                     <Entry
                       key={m.id}
                       name={m.name}
+                      choose={
+                        view.company.scope === "self" ||
+                        (view.company.role === "hr" &&
+                          view.company.scope === "directory") ||
+                        (view.company.role === "root_owner" &&
+                          (m.role === "employee" || m.role === "root_owner")) ||
+                        (view.company.scope === "team" &&
+                          m.role === view.company.role)
+                          ? () => void run(() => agreements(view.company, m))
+                          : undefined
+                      }
                       detail={
                         (m.role ? role(m.role) : "Team member") +
                         (["roles", "directory"].includes(view.company.scope)
@@ -500,6 +540,77 @@ export default function Companies() {
                   manage={() => void run(() => manage(view.company))}
                 />
               </div>
+            )}
+            {view.kind === "agreements" && (
+              <section className="surface orgPanel">
+                <button
+                  className="link"
+                  onClick={() => void run(() => directory(view.company))}
+                >
+                  <ArrowLeft size={16} /> Company overview
+                </button>
+                <h2>{view.member.name} · Agreement history</h2>
+                {view.history.entries.length === 0 && (
+                  <p>
+                    {view.older
+                      ? "You’ve reached the first agreement."
+                      : "No agreement recorded yet."}
+                  </p>
+                )}
+                {view.history.entries.map((entry) => (
+                  <div key={entry.version} className="orgEntry">
+                    <span>
+                      <b>
+                        {
+                          {
+                            employee: "Employee",
+                            contractor: "Independent contractor",
+                            agency: "Agency worker",
+                          }[entry.relationship]
+                        }{" "}
+                        ·{" "}
+                        {
+                          {
+                            open: "Open-ended",
+                            fixed: "Fixed term",
+                            project: "Project",
+                          }[entry.term]
+                        }
+                      </b>
+                      <small>
+                        Version {entry.version} · From {entry.starts_on}
+                        {entry.ends_on
+                          ? " through " + entry.ends_on
+                          : " · No agreed end date"}
+                      </small>
+                    </span>
+                  </div>
+                ))}
+                {view.history.entries.length === 25 && (
+                  <Button
+                    onClick={() =>
+                      void run(() =>
+                        agreements(
+                          view.company,
+                          view.member,
+                          view.history.entries.at(-1)?.version,
+                        ),
+                      )
+                    }
+                  >
+                    Earlier agreements
+                  </Button>
+                )}
+                {view.older && (
+                  <Button
+                    onClick={() =>
+                      void run(() => agreements(view.company, view.member))
+                    }
+                  >
+                    Latest agreements
+                  </Button>
+                )}
+              </section>
             )}
             {view.kind === "manage" && (
               <ManagementPanel

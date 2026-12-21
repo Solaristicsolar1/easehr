@@ -590,6 +590,15 @@ async def test_workforce_browser(client, workforce):
                 "document.documentElement.scrollWidth <= innerWidth"
             )
             assert "@example.com" not in await page.locator("article").inner_text()
+            await page.get_by_role("button", name="View agreements").click()
+            await page.get_by_label("Worker relationship").select_option("agency")
+            await page.get_by_label("Contract term").select_option("project")
+            await page.get_by_label("Effective from").fill("2025-02-01")
+            await page.get_by_role("button", name="Save agreement").click()
+            await page.get_by_text("Agency worker · Project", exact=True).wait_for()
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth <= innerWidth"
+            )
         finally:
             await browser.close()
 
@@ -628,3 +637,106 @@ async def test_workforce_recovery_boundary(workforce, account, companies):
             {"org": org},
         )
     assert (await call("owner", "terminate", version=3)).status_code == 403
+
+
+async def test_worker_agreements(client, workforce, companies, account):
+    org, blue, _, member = companies
+    tokens = workforce[-1]
+
+    sessions = {}
+
+    async def call(role, action="history", **fields):
+        cookie = {"cookie": f"{COOKIE}={tokens[role]}"}
+        if role not in sessions:
+            result = await client.post("/sessions", json={}, headers=cookie)
+            sessions[role] = next(
+                row["id"] for row in result.json()["sessions"] if row["current"]
+            )
+        return await client.post(
+            "/agreements",
+            json={
+                "operation": {
+                    "action": action,
+                    "organisation_id": str(org),
+                    "member_id": str(member),
+                    **fields,
+                }
+            },
+            headers={**cookie, "x-easehr-session": sessions[role]},
+        )
+
+    change, manager, job, *_ = workforce
+    assert (
+        await change("hr", "assign", position_id=job, manager_id=manager, version=1)
+    ).status_code == 200
+
+    record = {
+        "version": 0,
+        "relationship": "contractor",
+        "term": "fixed",
+        "starts_on": "2025-01-01",
+        "ends_on": "2025-06-30",
+    }
+    for role in ("self", "manager", "owner", "weak", "security"):
+        assert (await call(role, "record", **record)).status_code == 403
+    for role in ("manager", "weak", "security"):
+        assert (await call(role)).status_code == 403
+    assert (await call("hr", organisation_id=str(blue))).status_code == 403
+    wrong_session = await client.post(
+        "/agreements",
+        json={
+            "operation": {
+                "action": "record",
+                "organisation_id": str(org),
+                "member_id": str(member),
+                **record,
+            }
+        },
+        headers={
+            "cookie": f"{COOKIE}={tokens['hr']}",
+            "x-easehr-session": sessions["self"],
+        },
+    )
+    assert wrong_session.status_code == 401
+    assert (await call("self")).json() == {"version": 0, "manage": False, "entries": []}
+    assert (await call("hr", "record", **record)).json() == {"version": 1}
+    assert (await call("hr", "record", **record)).status_code == 403
+    for updates in (
+        {"ends_on": "2024-01-01"},
+        {"ends_on": None},
+        {"term": "open"},
+        {"starts_on": "2024-12-01"},
+    ):
+        assert (
+            await call("hr", "record", **(record | {"version": 1} | updates))
+        ).status_code == 403
+    conversion = {
+        "version": 1,
+        "relationship": "employee",
+        "term": "open",
+        "starts_on": "2025-07-01",
+        "ends_on": None,
+    }
+    assert (await call("hr", "record", **conversion)).json() == {"version": 2}
+    history = (await call("self")).json()
+    assert [e["relationship"] for e in history["entries"]] == ["employee", "contractor"]
+    assert (await call("owner", before_version=2)).json()["entries"] == history[
+        "entries"
+    ][1:]
+    assert (await workforce[0]("self")).json()["state"] == "active"
+
+    async with account[1].begin() as db:
+        for role in ("easehr_mfa", "easehr_runtime", "easehr_mailer"):
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(:role,'worker_agreements','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                ),
+                {"role": role},
+            )
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE id=:sid"
+            ),
+            {"sid": sessions["hr"]},
+        )
+    assert (await call("hr")).status_code == 403

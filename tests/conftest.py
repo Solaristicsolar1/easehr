@@ -216,6 +216,10 @@ async def companies(account):
         async with owner.begin() as db:
             ids = {"ids": [green, blue, red]}
             await db.execute(
+                text("DELETE FROM worker_agreements WHERE organisation_id=ANY(:ids)"),
+                ids,
+            )
+            await db.execute(
                 text("DELETE FROM memberships WHERE organisation_id=ANY(:ids)"), ids
             )
             await db.execute(text("DELETE FROM organisations WHERE id=ANY(:ids)"), ids)

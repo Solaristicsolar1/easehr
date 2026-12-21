@@ -66,6 +66,7 @@ COMPANY_ACTIONS = {
     "list": "/companies",
     "directory": "/directory",
     "leave-summary": "/leave-summary",
+    "agreement-history": "/agreement-history",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",
     "preview": "/onboarding/preview",

@@ -41,7 +41,17 @@ export type LeaveSummary = {
   }[];
   limited: boolean;
 };
+export type AgreementHistory = {
+  entries: {
+    version: number;
+    relationship: string;
+    term: string;
+    starts_on: string;
+    ends_on: string | null;
+  }[];
+};
 type Result = {
+  "agreement-history": AgreementHistory;
   "leave-summary": LeaveSummary;
   list: { companies: Company[] };
   directory: { members: Member[] };
@@ -74,6 +84,17 @@ function fields(value: unknown, ...keys: string[]) {
 }
 function valid(action: keyof Result, r: Record<string, unknown>) {
   switch (action) {
+    case "agreement-history":
+      return (
+        Array.isArray(r.entries) &&
+        r.entries.length <= 25 &&
+        r.entries.every(
+          (e) =>
+            fields(e, "relationship", "term", "starts_on") &&
+            Number.isInteger(e.version) &&
+            (typeof e.ends_on === "string" || e.ends_on === null),
+        )
+      );
     case "list":
       return (
         Array.isArray(r.companies) &&

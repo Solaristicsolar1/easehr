@@ -22,8 +22,11 @@ commit and CI before continuing.
 - **Completed** — [6.5 company dashboards](EASEHR_ENGINEERING_PROGRESS_25.md).
   A selected company shows the directory, onboarding controls and leave
   information allowed for the signed-in role.
-- **Next** — 6.6 worker and contract history. Start with dated employment
-  and contract records and keep their access separate from login roles.
+- **Completed** — [6.6 worker and contract history](EASEHR_ENGINEERING_PROGRESS_26.md).
+  HR can record dated terms in the practice profile. Workers can read their
+  history in the company dashboard. An end date does not change access.
+- **Next** — 6.7 documents and leave. Connect the existing scoped workflows
+  to the company dashboard.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.

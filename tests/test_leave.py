@@ -439,6 +439,13 @@ async def test_company_dashboard_respects_leave_permissions(
             await expect(page.get_by_role("list", name="Leave requests")).to_have_count(
                 0
             )
+            await page.reload()
+            await page.get_by_role("button", name="Green Farm", exact=False).click()
+            await page.get_by_role("button", name="Ada", exact=False).click()
+            await expect(
+                page.get_by_role("heading", name="Ada · Agreement history")
+            ).to_be_visible()
+            await expect(page.get_by_text("No agreement recorded yet.")).to_be_visible()
             assert not errors
         finally:
             await browser.close()
