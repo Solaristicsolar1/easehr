@@ -263,3 +263,123 @@ footer {
     font-size: 23px;
   }
 }
+.access .content {
+  padding: 38px 0;
+}
+.access h1 {
+  margin: 0 0 12px;
+}
+.access form {
+  margin-top: 22px;
+}
+.access fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.access .field {
+  margin: 6px 0 17px;
+}
+.access input {
+  height: 48px;
+  padding-right: 46px;
+}
+.methods {
+  display: flex;
+  padding: 4px;
+  background: light-dark(var(--neutral-50), var(--dark-surface-raised));
+  border-radius: 11px;
+  margin-top: 24px;
+}
+.methods button,
+.options button,
+.reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  font-size: 14px;
+  color: var(--accent);
+}
+.methods button {
+  flex: 1;
+  color: var(--body);
+}
+.methods [aria-pressed="true"] {
+  background: var(--paper);
+  border-radius: 8px;
+  box-shadow: 0 2px 5px #134e4a14;
+  color: var(--accent);
+  font-weight: 640;
+}
+.reveal {
+  position: absolute;
+  right: 4px;
+  width: 40px;
+  color: var(--muted);
+}
+.reveal svg {
+  position: static;
+}
+.access .primary {
+  margin-top: 7px;
+}
+.options {
+  margin-top: 14px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--body);
+}
+.options button:hover {
+  text-decoration: underline;
+}
+.access [role="alert"],
+.accountNote {
+  margin: 14px 0;
+  font-size: 14px;
+}
+.private,
+.codes {
+  display: block;
+  background: var(--mist);
+  padding: 14px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  margin: 16px 0;
+}
+.codes {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  font-size: 14px;
+}
+.sessionRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.sessionRow small {
+  display: block;
+  color: var(--muted);
+}
+.access .content {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 400px) {
+  .methods button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .access .content {
+    padding: 28px 0;
+  }
+}
+.options > button {
+  display: flex;
+  margin-inline: auto;
+}

@@ -1,0 +1,60 @@
+"""Local accounts only. Requires the MFA role and the exact WebAuthn origin."""
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from easehr.modules.authentication.passkey_app import (
+    denied,
+    dispatch,
+    lifespan,
+    local_only,
+)
+from easehr.web_assets import OUTPUT, browser_page
+
+app = FastAPI(lifespan=lifespan, openapi_url=None, redirect_slashes=False)
+app.middleware("http")(local_only)
+app.mount("/_next/static", StaticFiles(directory=OUTPUT / "_next/static"))
+
+# Never forward arbitrary paths to the practice application.
+OPERATIONS = {
+    "register": "/onboarding/signup",
+    "setup": "/onboarding/setup",
+    "complete": "/onboarding/complete",
+    "login": "/login",
+    "login/finish": "/login/finish",
+    "keys/start": "/keys/add",
+    "keys/finish": "/keys/add/finish",
+    "sessions": "/sessions",
+    "logout": "/logout",
+    "logout-all": "/logout-all",
+    "recovery/dispute": "/recovery/dispute",
+    "recovery/claim": "/recovery/claim",
+    "recovery/finish": "/recovery/finish",
+}
+
+
+@app.get("/")
+async def account():
+    response = browser_page("account.html")
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] += (
+        ", publickey-credentials-create=(self), publickey-credentials-get=(self)"
+    )
+    return response
+
+
+@app.get("/icon.svg")
+async def icon():
+    return FileResponse(OUTPUT / "icon.svg")
+
+
+@app.post("/api/v1/auth/{operation:path}")
+async def account_action(request: Request, operation: str):
+    target = OPERATIONS.get(operation)
+    if (
+        target is None
+        or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+    ):
+        return denied()
+    return await dispatch(request, target)

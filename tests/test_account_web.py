@@ -1,0 +1,288 @@
+"""Exercise the exported account screen and local WebAuthn boundary."""
+
+import os
+import runpy
+import secrets
+import shutil
+import time
+from pathlib import Path
+from uuid import uuid4
+
+import httpx
+import pyotp
+import pytest
+from playwright.async_api import async_playwright, expect
+from sqlalchemy import text
+
+from easehr.modules.authentication import recovery
+from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.sessions import COOKIE
+
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.skipif(
+        os.getenv("EASEHR_TEST_WEB") != "1", reason="requires npm run build"
+    ),
+]
+BASE = "/api/v1/auth/"
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+def server():
+    path = Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py"
+    return runpy.run_path(str(path))["app"]
+
+
+async def test_accounts_boundary(server):
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=server), base_url=ORIGIN
+    ) as api:
+        response = await api.get("/")
+        assert response.headers["cache-control"] == "no-store"
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        assert (
+            "publickey-credentials-get=(self)" in response.headers["permissions-policy"]
+        )
+        for path in (
+            "/login",
+            "/preview",
+            "/workforce",
+            "/onboarding",
+            "/openapi.json",
+        ):
+            assert (await api.get(path)).status_code == 404
+        for path in (
+            "recovery/review",
+            "recovery/request",
+            "onboarding/invite",
+            "workforce",
+            "documents/upload",
+        ):
+            assert (
+                await api.post(BASE + path, json={}, headers={"origin": ORIGIN})
+            ).status_code == 403
+        for headers in (
+            {},
+            {"origin": "http://localhost:8000"},
+            {"origin": ORIGIN, "sec-fetch-site": "cross-site"},
+            {"origin": ORIGIN, "host": "localhost:8000"},
+            {"origin": ORIGIN, "content-type": "text/plain"},
+        ):
+            assert (
+                await api.post(BASE + "login", json={}, headers=headers)
+            ).status_code == 403
+        assert (
+            await api.post(BASE + "login?code=bad", json={}, headers={"origin": ORIGIN})
+        ).status_code == 403
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=server, client=("192.0.2.2", 22)),
+        base_url=ORIGIN,
+    ) as remote:
+        assert (await remote.get("/")).status_code == 403
+
+
+@pytest.fixture
+async def screen(server, client, mfa):
+    server.state.service = mfa[0]
+    errors = []
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=server), base_url=ORIGIN
+        ) as api,
+        async_playwright() as runner,
+    ):
+
+        async def bridge(route):
+            req = route.request
+            assert req.url.startswith(ORIGIN + "/")
+            api.cookies.clear()
+            reply = await api.request(
+                req.method,
+                req.url,
+                headers=await req.all_headers(),
+                content=req.post_data_buffer,
+            )
+            await route.fulfill(
+                status=reply.status_code,
+                headers=dict(reply.headers),
+                body=reply.content,
+            )
+
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        page = await browser.new_page()
+        page.set_default_timeout(8000)
+        page.on("pageerror", lambda exc: errors.append(type(exc).__name__))
+        await page.route("**/*", bridge)
+        await page.goto(ORIGIN)
+        await expect(page.locator("h1")).to_have_text("Welcome back")
+        yield page
+        await browser.close()
+        assert not errors
+
+
+async def check_session(page):
+    await expect(page.locator("h1")).to_have_text("Signed-in browsers")
+    cookies = await page.context.cookies()
+    assert len(cookies) == 1
+    cookie = cookies[0]
+    assert cookie["name"] == COOKIE and cookie["secure"] and cookie["httpOnly"]
+    assert cookie["sameSite"] == "Strict"
+    assert await page.evaluate(
+        "!document.cookie && !localStorage.length && !sessionStorage.length"
+    )
+    await page.reload()
+    await page.get_by_text("Sign out everywhere").click()
+    await expect(page.locator("h1")).to_have_text("Welcome back")
+    assert not await page.context.cookies()
+
+
+async def test_signup_and_totp(screen, server, account):
+    page = screen
+    email = f"{uuid4()}@example.com"
+    password = secrets.token_urlsafe(24)
+    inbox = []
+
+    async def send(address, action, code, details):
+        assert address == email and action == "signup"
+        inbox.append(code)
+
+    server.state.onboard = send
+    await page.set_viewport_size({"width": 360, "height": 780})
+    await page.emulate_media(color_scheme="dark")
+    try:
+        await page.get_by_text("Create account", exact=True).click()
+        await page.fill("#email", email)
+        await page.click("form .primary")
+        await page.wait_for_selector("#code")
+        await page.fill("#code", inbox[0].get_secret_value())
+        await page.click("form .primary")
+        otp = pyotp.TOTP(await page.inner_text("#seed"))
+        await page.fill("#password", password)
+        await page.fill("#code", otp.now())
+        await page.click("form .primary")
+        await page.wait_for_selector("#uid")
+        assert await page.locator(".codes code").count() == 10
+        assert not await page.locator("#seed").count()
+        assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        await page.get_by_text("I’ve saved my codes").click()
+        await page.fill("#email", email)
+        await page.fill("#password", password)
+        await page.fill("#code", otp.at(int(time.time()) + 30))
+        await page.click("form .primary")
+        await check_session(page)
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "DELETE FROM password_credentials WHERE user_id IN (SELECT id FROM users WHERE email=:email)"
+                ),
+                {"email": email},
+            )
+            await db.execute(
+                text("DELETE FROM users WHERE email=:email"), {"email": email}
+            )
+
+
+async def test_enroll_and_sign_in_with_key(screen, setup_key, mfa):
+    page = screen
+    dev = await page.context.new_cdp_session(page)
+    await dev.send("WebAuthn.enable")
+    await add_key(dev)
+    _, uid, password, _ = mfa
+    await page.get_by_text("Add a passkey").click()
+    await page.fill("#uid", str(uid))
+    await page.fill("#name", "Office")
+    await page.fill("#password", password.get_secret_value())
+    await page.fill("#code", setup_key[0].code.get_secret_value())
+    await page.click("form .primary")
+    await page.get_by_text("Register key", exact=True).click()
+    await page.get_by_text("Verify key", exact=True).click()
+    await page.wait_for_selector("#email")
+    await page.get_by_role("button", name="Authenticator", exact=True).click()
+    await page.fill("#email", f"{uid}@example.com")
+    await page.fill("#password", password.get_secret_value())
+    await page.fill("#code", "000000")
+    await page.click("form .primary")
+    await page.wait_for_selector("h1:text('Use your passkey')")
+    assert not await page.context.cookies()
+    await page.get_by_text("Verify key", exact=True).click()
+    await check_session(page)
+
+
+async def add_key(dev):
+    return await dev.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "usb",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+
+
+async def test_recover_with_two_keys(screen, mfa, recovery_team, account):
+    service, uid, password, _ = mfa
+    target, hr, security = recovery_team
+    case = await recovery.review(
+        service, hr, recovery.Request(**target, evidence="in_person")
+    )
+    args = {**target, "case_id": case["case_id"]}
+    callback = recovery.Review(**args, evidence="verified_callback")
+    assert await recovery.review(service, security, callback)
+    release = recovery.Review(**args, evidence="supervised_handoff")
+    assert not await recovery.review(service, hr, release)
+    # Only advance the disposable test case after verifying the real hold.
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE recovery_cases SET ready_at=now()-interval '1 minute' WHERE user_id=:uid"
+            ),
+            {"uid": uid},
+        )
+    handoff = await recovery.review(service, hr, release)
+    await screen.get_by_text("Lost your keys?").click()
+    await screen.fill("#case_id", case["case_id"])
+    await screen.fill("#password", password.get_secret_value())
+    await screen.fill("#code", handoff["code"])
+    await screen.click("form .primary")
+    dev = await screen.context.new_cdp_session(screen)
+    await dev.send("WebAuthn.enable")
+    for _ in range(2):
+        device = await add_key(dev)
+        await screen.get_by_text("Register key", exact=True).click()
+        await screen.get_by_text("Verify key", exact=True).click()
+        await (
+            screen.locator("h1")
+            .filter(has_text="Use your passkey")
+            .wait_for(state="hidden")
+        )
+        await dev.send("WebAuthn.removeVirtualAuthenticator", device)
+    await expect(screen.get_by_role("status")).to_contain_text("Passkey setup complete")
+    assert not await screen.context.cookies()
+
+
+async def test_dispute_before_handoff(screen, mfa, recovery_team):
+    service, _, password, _ = mfa
+    target, hr, _ = recovery_team
+    case = await recovery.review(
+        service, hr, recovery.Request(**target, evidence="in_person")
+    )
+    await screen.get_by_text("Lost your keys?").click()
+    await screen.get_by_text("I didn’t request recovery").click()
+    await screen.fill("#case_id", case["case_id"])
+    await screen.fill("#password", password.get_secret_value())
+    await screen.click("form .primary")
+    await expect(screen.get_by_role("status")).to_have_text("Recovery cancelled.")
+    assert not await screen.context.cookies()

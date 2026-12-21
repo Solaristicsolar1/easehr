@@ -7,6 +7,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 - [Design guide](DESIGN.md) and [product context](PRODUCT.md)
 - [Development checkpoint and next steps](docs/PROJECT_STATUS.md)
+- [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Run the new verification page](docs/EASEHR_ENGINEERING_PROGRESS_21.md)
 - [Explore the time off workspace demo](docs/EASEHR_ENGINEERING_PROGRESS_22.md)
 - [Phase 6.0 API audit](docs/EASEHR_ENGINEERING_PROGRESS_20.md)

@@ -223,21 +223,23 @@ def session_response(result: dict | None):
 @app.post("/start")
 @app.post("/finish")
 async def operation(request: Request):
+    return await dispatch(request, request.url.path)
+
+
+async def dispatch(request: Request, path: str):
+    """Run a registered local operation with the same rate and body limits."""
     service = request.app.state.service
     try:
         async with service.sessions.begin() as db:
             allowed = await db.scalar(text("SELECT public.allow_passkey_source()"))
         if not allowed:
             return denied(429)
-        limit = (
-            documents.MAX_REQUEST if request.url.path == "/documents/upload" else 65536
-        )
+        limit = documents.MAX_REQUEST if path == "/documents/upload" else 65536
         data = bytearray()
         async for chunk in request.stream():
             if len(data) + len(chunk) > limit:
                 return denied(413)
             data.extend(chunk)
-        path = request.url.path
         agent = request.headers.get("user-agent", "")
         previous = request.cookies.get(COOKIE, "")
         if path in {
@@ -313,7 +315,7 @@ async def operation(request: Request):
                 current.last_seen = max(now, current.last_seen)
                 return JSONResponse(result, headers=HEADERS)
         if path.startswith("/documents/"):
-            action = request.path_params["operation_name"]
+            action = path.rsplit("/", 1)[1]
             if action not in documents.INPUTS:
                 return denied()
             result = await documents.operate(
@@ -321,7 +323,7 @@ async def operation(request: Request):
                 previous,
                 action,
                 data,
-                getattr(app.state, "document_key", None),
+                getattr(request.app.state, "document_key", None),
             )
             if isinstance(result, bytes):
                 return Response(
@@ -334,7 +336,7 @@ async def operation(request: Request):
                     },
                 )
         elif path.startswith("/onboarding/"):
-            action = request.path_params["operation_name"]
+            action = path.rsplit("/", 1)[1]
             if action not in onboarding.MODELS:
                 return denied()
             result = await onboarding.operate(
@@ -371,13 +373,19 @@ async def operation(request: Request):
             result = await start_login(
                 service, Login.model_validate_json(data), agent, previous
             )
+        elif path == "/keys/add":
+            enrollment = Start.model_validate_json(data)
+            if enrollment.action != "add" or enrollment.target is not None:
+                return denied()
+            result = await begin(service, enrollment)
         elif path == "/start":
             result = await begin(service, Start.model_validate_json(data))
-        elif path in {"/finish", "/login/finish"}:
+        elif path in {"/finish", "/login/finish", "/keys/add/finish"}:
             result = await finish(
                 service,
                 Finish.model_validate_json(data),
                 login=path == "/login/finish",
+                enrollment_only=path == "/keys/add/finish",
                 agent=agent,
                 previous=previous,
             )

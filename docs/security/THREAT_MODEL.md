@@ -137,3 +137,22 @@ and preserve previous values. Site edits do not grant attendance rights.
 Before linking locations to employee decisions, security and HR must
 review the [attendance security model](../EASEHR_ATTENDANCE_SECURITY_MODEL.md)
 and test the [scenario catalogue](../EASEHR_ATTENDANCE_SCENARIOS.md).
+
+## Local account website (Phase 6.3)
+
+The [account entry point](../../scripts/serve_accounts.py) has the MFA
+database role. Keep it on the trusted local computer. It accepts a fixed
+set of operations. It does not expose company data or reviewer decisions.
+The key enrollment endpoint checks the stored action before verifying
+a proof. The employee recovery endpoint cannot open or approve a case.
+
+The new screen and the earlier practice app share the same origin when
+run in turn. Treat both as trusted code. A port is not a cookie boundary.
+Close unused sessions, separate reviewer profiles, use fictional data and
+keep other localhost services under your control. Do not publish either
+app through a tunnel. Mailpit and the browser showing the enrollment
+secret or backup codes are sensitive even during a demo.
+
+Before deployment, define a dedicated HTTPS origin and relying party,
+review session and CSRF controls under that topology, replace test mail
+delivery, check real security keys and rehearse supervised recovery.

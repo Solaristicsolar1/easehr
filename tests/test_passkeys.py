@@ -148,9 +148,9 @@ async def test_chromium_key_proof_and_replay(mfa, setup_key, browser):
     assert not await service.begin(uid, password, backup)
     flow = await begin(service, Start(uid=uid, password=password, action="verify"))
     assert flow["stage"] == "authorize"
-    assert (await finish(service, await answer(page, flow)))[
-        "event"
-    ] == "passkey_verified"
+    verification = await answer(page, flow)
+    assert not await finish(service, verification, enrollment_only=True)
+    assert (await finish(service, verification))["event"] == "passkey_verified"
 
 
 async def test_reject_other_origin(mfa, setup_key, browser):

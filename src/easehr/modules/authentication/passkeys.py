@@ -346,6 +346,7 @@ async def finish(
     request: Finish,
     *,
     login: bool = False,
+    enrollment_only: bool = False,
     agent: str = "",
     previous: str = "",
 ) -> dict | Grant | None:
@@ -373,6 +374,7 @@ async def finish(
             flow is None
             or recipient is None
             or flow.action == "recovery"
+            or (enrollment_only and flow.action != "add")
             or await quarantined(db, uid)
         ):
             return None
