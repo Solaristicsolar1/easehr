@@ -30,6 +30,25 @@ HEADERS = {
 }
 
 
+class VerificationMessage(BaseModel):
+    message: str
+
+
+class VerificationError(BaseModel):
+    detail: str
+
+
+POST_ERRORS = {
+    status: {"model": VerificationError} for status in (400, 413, 415, 422, 429, 503)
+}
+POST_ERRORS[429]["headers"] = {
+    "Retry-After": {
+        "description": "Seconds before retrying",
+        "schema": {"type": "integer"},
+    }
+}
+
+
 class VerificationRequest(UserCreate):
     """Reuse the same ASCII email rules as user creation."""
 
@@ -119,29 +138,33 @@ router = APIRouter(
 )
 
 
-@router.post("/request", status_code=202)
-@router.post("/resend", status_code=202)
+@router.post("/request", status_code=202, responses=POST_ERRORS)
+@router.post("/resend", status_code=202, responses=POST_ERRORS)
 async def request_verification(
     payload: VerificationRequest, session: Session
-) -> dict[str, str]:
+) -> VerificationMessage:
     async with session.begin():
         await session.execute(
             text("SELECT public.request_email_verification(:email)"),
             {"email": payload.email},
         )
     logger.info("verification.request_received")
-    return {"message": "If the address is eligible, a verification email will be sent."}
+    return VerificationMessage(
+        message="If the address is eligible, a verification email will be sent."
+    )
 
 
-@router.post("/confirm", response_model=None)
-async def confirm(payload: Confirmation, session: Session) -> Response:
+@router.post("/confirm", response_model=VerificationMessage, responses=POST_ERRORS)
+async def confirm(
+    payload: Confirmation, session: Session
+) -> VerificationMessage | JSONResponse:
     async with session.begin():
         verified = await consume_verification(session, payload.token)
     if not verified:
         logger.info("verification.rejected")
         return reject(400, "Invalid or expired verification link.")
     logger.info("verification.confirmed")
-    return JSONResponse({"message": "Email verified."})
+    return VerificationMessage(message="Email verified.")
 
 
 _SCRIPT = """
