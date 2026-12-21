@@ -31,21 +31,21 @@ body {
   background: var(--primary-100);
   color: var(--primary-900);
 }
-main {
+main:not(.desk) {
   display: grid;
   grid-template-columns: 51% 49%;
   min-height: 100svh;
 }
-aside {
+aside:not(.rail) {
   margin: 20px 20px 20px 0;
   border-radius: 24px;
   background: var(--mist) url("./lake.webp") center/cover;
 }
-:root[data-theme="dark"] aside {
+:root[data-theme="dark"] aside:not(.rail) {
   filter: brightness(0.66);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) aside {
+  :root:not([data-theme="light"]) aside:not(.rail) {
     filter: brightness(0.66);
   }
 }
@@ -246,14 +246,14 @@ footer {
   }
 }
 @media (max-width: 800px) {
-  main {
+  main:not(.desk) {
     display: block;
   }
   section {
     padding: 26px 24px;
     min-height: 100svh;
   }
-  aside {
+  aside:not(.rail) {
     display: none;
   }
   .content {

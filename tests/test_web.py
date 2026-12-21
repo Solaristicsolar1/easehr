@@ -96,3 +96,82 @@ async def test_browser_verification(account, clean_env):
         assert len(posts) == 2
         assert not errors
         await browser.close()
+
+
+@pytest.mark.skipif(
+    os.getenv("EASEHR_TEST_WEB") != "1", reason="requires npm run build"
+)
+@pytest.mark.anyio
+async def test_preview_is_local_and_resets(clean_env):
+    app = runpy.run_path(str(ROOT / "scripts/serve_web.py"))["app"]
+    errors = []
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=ORIGIN
+        ) as client,
+        async_playwright() as runner,
+    ):
+
+        async def static_only(route):
+            req = route.request
+            if req.method != "GET" or not (
+                req.url in {ORIGIN + "/preview", ORIGIN + "/icon.svg"}
+                or req.url.startswith(ORIGIN + "/_next/static/")
+            ):
+                errors.append("unexpected network access")
+                await route.abort()
+                return
+            reply = await client.get(req.url)
+            await route.fulfill(
+                status=reply.status_code,
+                headers=dict(reply.headers),
+                body=reply.content,
+            )
+
+        assert (
+            await client.get("/preview", headers={"host": "example.com"})
+        ).status_code == 400
+        response = await client.get("/preview")
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        page = await browser.new_page(viewport={"width": 1280, "height": 850})
+        page.set_default_timeout(7000)
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        await page.route("**/*", static_only)
+        await page.goto(ORIGIN + "/preview")
+        await page.get_by_label("Next week").click()
+        await expect(page.get_by_role("img")).to_have_attribute(
+            "aria-label", re.compile("June 22")
+        )
+        await page.get_by_label("Previous week").click()
+        await page.get_by_text("Pending review").click()
+        await expect(page.locator("tbody tr")).to_have_count(3)
+        await page.get_by_label("Search people").fill("ada")
+        await expect(page.locator("tbody tr")).to_have_count(1)
+        await page.set_viewport_size({"width": 360, "height": 760})
+        await page.emulate_media(color_scheme="dark")
+        await page.get_by_text("Review", exact=True).click()
+        await page.get_by_role("button", name="Approve", exact=True).click()
+        await expect(page.get_by_role("status")).to_have_text("Demo request approved.")
+        await page.get_by_text("New request").click()
+        await page.get_by_label("Start date").fill("2026-06-23")
+        await page.get_by_label("End date").fill("2026-06-24")
+        await page.get_by_text("Create demo request").click()
+        await expect(page.get_by_role("dialog").get_by_role("alert")).to_contain_text(
+            "already"
+        )
+        await page.get_by_label("Start date").fill("2026-06-24")
+        await page.get_by_text("Create demo request").click()
+        await expect(page.locator("tbody tr")).to_have_count(13)
+        await page.get_by_text("New request").click()
+        await page.keyboard.press("Escape")
+        await expect(page.get_by_role("dialog")).to_have_count(0)
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        await page.reload()
+        await page.get_by_text("Pending review").click()
+        await expect(page.locator("tbody tr")).to_have_count(3)
+        await expect(page.locator("tbody")).to_contain_text("Ada Okafor")
+        assert not errors
+        await browser.close()

@@ -1,3 +1,4 @@
+import { Brand, ThemeButton } from "../ui";
 import Head from "next/head";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -5,8 +6,6 @@ import {
   Mail,
   MailCheck,
   ShieldCheck,
-  Moon,
-  Sun,
   CircleHelp,
   ChevronDown,
   Check,
@@ -31,16 +30,9 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [wait, setWait] = useState(0);
-  const [dark, setDark] = useState(false);
   const token = useRef("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    function sync() {
-      if (!document.documentElement.dataset.theme) setDark(media.matches);
-    }
-    sync();
-    media.addEventListener("change", sync);
     if (location.hash) {
       const value =
         new URLSearchParams(location.hash.slice(1)).get("token") || "";
@@ -51,7 +43,6 @@ export default function Home() {
       } else setError("This link is incomplete. Request a new link below.");
     }
     setReady(true);
-    return () => media.removeEventListener("change", sync);
   }, []);
   useEffect(() => {
     if (wait) {
@@ -94,35 +85,13 @@ export default function Home() {
     <>
       <Head>
         <link rel="icon" href="/icon.svg" />
-        <title>{titles[step]} · EaseHR</title>
+        <title>{titles[step] + " · EaseHR"}</title>
       </Head>
       <main>
         <section>
           <header>
-            <div className="brand">
-              <svg
-                viewBox="0 0 36 36"
-                width="36"
-                height="36"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path d="M3 12C3 6 7 3 13 3h21c0 6-4 9-10 9zm0 11c0-6 4-9 10-9h15c0 6-4 9-10 9zm0 2h29c0 5-4 9-10 9H12c-5 0-9-4-9-9Z" />
-              </svg>
-              EaseHR
-            </div>
-            <button
-              className="theme"
-              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={() => {
-                document.documentElement.dataset.theme = dark
-                  ? "light"
-                  : "dark";
-                setDark(!dark);
-              }}
-            >
-              {dark ? <Sun /> : <Moon />}
-            </button>
+            <Brand />
+            <ThemeButton />
           </header>
           <div className="content">
             <div className="symbol">

@@ -4,7 +4,7 @@
 Responsive web application for desktop and mobile.
 
 ## Stack
-FastAPI and PostgreSQL. The email verification page uses Next.js and TypeScript.
+FastAPI and PostgreSQL. The email verification page and fictional workspace use Next.js and TypeScript.
 
 ## Users
 Employees and contractors check their own requests. Managers review their teams.

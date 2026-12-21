@@ -11,8 +11,11 @@ commit and CI before continuing.
   Most features still run only in the local practice app.
 - **Completed** — [6.1 frontend foundation](EASEHR_ENGINEERING_PROGRESS_21.md).
   The local site supports email verification in two themes. Sign-in remains separate.
-- **Next** — 6.2 reusable controls, typography and accessible form states.
-  Keep the [palette](../DESIGN.md) and the practice server boundary.
+- **Completed** — [6.2 workspace and reusable components](EASEHR_ENGINEERING_PROGRESS_22.md).
+  The preview uses fictional records. It cannot approve real leave.
+- **Next** — 6.3 secure registration, sign-in, MFA and recovery. Start by
+  designing versioned endpoints, origin checks and the browser session contract.
+  Keep the practice server isolated and protect all real data on the server.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
@@ -22,7 +25,7 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.2–6.5 | Design system, secure sign-in and recovery, company onboarding and dashboards by permission |
+| 6.3–6.5 | Secure sign-in and recovery, company onboarding and dashboards by permission |
 | 6.6–6.7 | Worker and contract history, documents and leave |
 | 6.8–6.10 | Durable events, confidential complaints and contract reminders |
 | 6.11 | Resume the attendance sequence above |

@@ -27,10 +27,9 @@ async def local_browser(request: Request, call_next):
     return await call_next(request)
 
 
-@app.get("/", include_in_schema=False)
-async def verification_page():
+def browser_page(filename: str):
     return FileResponse(
-        OUTPUT / "index.html",
+        OUTPUT / filename,
         headers={
             "Content-Security-Policy": (
                 "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -48,3 +47,13 @@ async def verification_page():
 @app.get("/icon.svg", include_in_schema=False)
 async def icon():
     return FileResponse(OUTPUT / "icon.svg")
+
+
+@app.get("/", include_in_schema=False)
+async def verification_page():
+    return browser_page("index.html")
+
+
+@app.get("/preview", include_in_schema=False)
+async def workspace_preview():
+    return browser_page("preview.html")

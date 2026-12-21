@@ -124,3 +124,13 @@ with a heading and spacing.
 Respect reduced motion. Keep status messages visible after animation.
 Never imply approval through colour alone. Never show private complaint
 details in a general dashboard. Verify contrast again after custom branding.
+
+### Workspace implementation notes
+
+Use the [shared controls](web/src/ui.tsx) and [workspace example](web/src/pages/preview.tsx).
+Keep the company and demo label visible. Use 14px text for dense lists,
+12px for supporting labels, 18px for panel headings and 26–34px for page titles.
+The 1rem body size remains the default for reading and form entry.
+Pair a status word with its icon. Use a native dialog for a single task.
+Show field errors inside it and support Escape. On narrow screens stack
+each record so its name, dates, status and action stay together.
