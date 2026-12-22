@@ -462,3 +462,88 @@ async def test_company_dashboard_respects_leave_permissions(
             assert not errors
         finally:
             await browser.close()
+
+
+async def test_deadline_follows_request(leave, account, mfa):
+    from easehr.modules.organisations.deadlines import process_one
+
+    await configure(leave)
+    ticket = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    assert not await process_one(account[2])
+    lookup = text(
+        "SELECT due_on,outcome,completed_at FROM leave_events WHERE request_id=:id"
+    )
+    async with account[1].begin() as db:
+        event = (await db.execute(lookup, {"id": ticket})).one()
+        assert event.due_on == MONDAY + timedelta(days=1)
+        assert event.outcome is None and event.completed_at is None
+    assert (await leave("manager", "approve", request_id=ticket)).status_code == 200
+    async with account[1].begin() as db:
+        event = (await db.execute(lookup, {"id": ticket})).one()
+        assert event.outcome == "superseded" and event.completed_at
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'leave_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                )
+            )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.process_leave_deadline()','EXECUTE')"
+                )
+            ) == (factory is account[2])
+
+
+async def test_deadline_rollback_restart_and_competing_workers(leave, account):
+    from easehr.modules.organisations.deadlines import process_one
+
+    await configure(leave)
+    ticket = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    # Use an earlier policy year so this works even on January 1.
+    previous = YEAR - 2
+    params = {"source": ticket, "year": previous, "id": uuid4()}
+    insert = text("""
+        INSERT INTO leave_requests(id,organisation_id,member_id,manager_id,year,version,
+            category,starts,ends,days,state,requester)
+        SELECT :id,organisation_id,member_id,manager_id,:year,version,category,
+            make_date(:year,1,1),make_date(:year,1,1),1,'pending',requester
+        FROM leave_requests WHERE id=:source
+    """)
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""
+            INSERT INTO leave_policies(organisation_id,year,version,annual,sick,parental,weekdays,holidays,author)
+            SELECT organisation_id,:year,version,annual,sick,parental,weekdays,'{}',requester
+            FROM leave_requests JOIN leave_policies USING (organisation_id,year,version)
+            WHERE id=:source
+        """),
+            params,
+        )
+        savepoint = await db.begin_nested()
+        await db.execute(insert, params)
+        await savepoint.rollback()
+        assert not await db.scalar(
+            text("SELECT EXISTS(SELECT FROM leave_events WHERE request_id=:id)"), params
+        )
+        await db.execute(insert, params)
+    runtime = account[2]
+    async with runtime() as interrupted:
+        assert await interrupted.scalar(text("SELECT public.process_leave_deadline()"))
+        assert not await process_one(runtime)
+        await interrupted.rollback()
+    results = await asyncio.gather(process_one(runtime), process_one(runtime))
+    assert sorted(results) == [False, True]
+    assert not await process_one(runtime)
+    async with account[1].begin() as db:
+        row = (
+            await db.execute(
+                text("""
+            SELECT state,decided_by,outcome,closed_at,completed_at FROM leave_requests r
+            JOIN leave_events e ON e.request_id=r.id WHERE r.id=:id
+        """),
+                params,
+            )
+        ).one()
+        assert row.state == row.outcome == "expired"
+        assert row.decided_by is None and row.closed_at and row.completed_at

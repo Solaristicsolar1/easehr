@@ -28,8 +28,11 @@ commit and CI before continuing.
 - **Completed** — [6.7 documents and leave](EASEHR_ENGINEERING_PROGRESS_27.md).
   The local dashboard supports document sharing and withdrawal, leave requests,
   manager decisions and owner policy updates.
-- **Next** — 6.8 durable events. Save an HR action and its pending event together
-  so a background worker can recover after an interruption.
+- **Completed** — [6.8 durable leave deadlines](EASEHR_ENGINEERING_PROGRESS_28.md).
+  A leave request and its deadline are saved together. The local worker
+  records overdue requests as expired and recovers interrupted work.
+- **Next** — 6.9 confidential complaints. Start with private intake,
+  a receipt and a pending follow-up saved together. Limit who can read a report.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
@@ -39,7 +42,7 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.8–6.10 | Durable events, confidential complaints and contract reminders |
+| 6.9–6.10 | Confidential complaints and contract reminders |
 | 6.11 | Resume the attendance sequence above |
 | 6.12–6.13 | Agent activity, morning briefing, safety tests and hackathon demo |
 

@@ -10,6 +10,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)
+- [Run the local leave deadline worker](docs/EASEHR_ENGINEERING_PROGRESS_28.md)
 - [Share private documents and manage leave in the company dashboard](docs/EASEHR_ENGINEERING_PROGRESS_27.md)
 - [Use a company dashboard](docs/EASEHR_ENGINEERING_PROGRESS_25.md)
 - [Run the new verification page](docs/EASEHR_ENGINEERING_PROGRESS_21.md)

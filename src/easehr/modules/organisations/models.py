@@ -350,3 +350,23 @@ class WorkerAgreement(Base):
     term: Mapped[str] = mapped_column(Text)
     starts_on: Mapped[date]
     ends_on: Mapped[date | None]
+
+
+class LeaveEvent(Base):
+    """A request has exactly one deadline, keyed by its globally unique ID."""
+
+    __tablename__ = "leave_events"
+    __table_args__ = (
+        Index(
+            "leave_events_due",
+            "due_on",
+            "request_id",
+            postgresql_where=text("completed_at IS NULL"),
+        ),
+    )
+    request_id: Mapped[UUID] = mapped_column(
+        ForeignKey("leave_requests.id", ondelete="CASCADE"), primary_key=True
+    )
+    due_on: Mapped[date]
+    outcome: Mapped[str | None] = mapped_column(Text)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
