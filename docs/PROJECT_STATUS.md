@@ -31,8 +31,11 @@ commit and CI before continuing.
 - **Completed** — [6.8 durable leave deadlines](EASEHR_ENGINEERING_PROGRESS_28.md).
   A leave request and its deadline are saved together. The local worker
   records overdue requests as expired and recovers interrupted work.
-- **Next** — 6.9 confidential complaints. Start with private intake,
-  a receipt and a pending follow-up saved together. Limit who can read a report.
+- **Completed** — [6.9 confidential reports](EASEHR_ENGINEERING_PROGRESS_29.md).
+  A local LangGraph supervisor routes named reports to one chosen reviewer.
+  Anonymous intake, on-call escalation and investigation follow-up are open.
+- **Next** — 6.10 contract expiry reminders. Check the latest agreement
+  before preparing a reminder and leave employment decisions to people.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
@@ -42,7 +45,7 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.9–6.10 | Confidential complaints and contract reminders |
+| 6.10 | Contract reminders |
 | 6.11 | Resume the attendance sequence above |
 | 6.12–6.13 | Agent activity, morning briefing, safety tests and hackathon demo |
 

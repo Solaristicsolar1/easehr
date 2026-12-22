@@ -113,8 +113,8 @@ if [[ ${1:-} == mfa ]]; then
     (
         set -C
 
-        printf 'EASEHR_MFA_PASSWORD=%s\nEASEHR_MFA_KEY=%s\nEASEHR_DOCUMENT_KEY=%s\n' \
-            "$mfa" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env.mfa
+        printf 'EASEHR_MFA_PASSWORD=%s\nEASEHR_MFA_KEY=%s\nEASEHR_DOCUMENT_KEY=%s\nEASEHR_CASE_KEY=%s\n' \
+            "$mfa" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env.mfa
     )
 
     create_mfa_role "$mfa"

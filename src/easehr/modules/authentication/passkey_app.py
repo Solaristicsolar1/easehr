@@ -38,6 +38,7 @@ from easehr.modules.authentication.sessions import (
 )
 from easehr.modules.authentication.verification_api import _csp_hash
 from easehr.modules.organisations import (
+    complaints,
     documents,
     leave,
     locations,
@@ -83,6 +84,7 @@ async def lifespan(app: FastAPI):
     engine = create_database_engine(settings.database_url)
     try:
         mailer = LocalSmtpTransport(LocalEmailSettings())
+        app.state.case_key = settings.case_key
         app.state.document_key = settings.document_key
         app.state.onboard = mailer.onboard
         app.state.ownership_notice = mailer.notify_ownership
@@ -358,7 +360,15 @@ async def dispatch(
                 if path == "/leave-summary":
                     result = leave.summary(result)
                 return JSONResponse(result, headers=HEADERS)
-        if path.startswith("/documents/"):
+        if path == "/cases":
+            result = await complaints.operate(
+                service,
+                previous,
+                data,
+                getattr(request.app.state, "case_key", None),
+                expected_session,
+            )
+        elif path.startswith("/documents/"):
             action = path.rsplit("/", 1)[1]
             if action not in documents.INPUTS:
                 return denied()

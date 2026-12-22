@@ -370,3 +370,29 @@ class LeaveEvent(Base):
     due_on: Mapped[date]
     outcome: Mapped[str | None] = mapped_column(Text)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConfidentialCase(Base):
+    __tablename__ = "confidential_cases"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    organisation_id: Mapped[UUID]
+    reporter: Mapped[UUID]
+    reviewer: Mapped[UUID]
+    recipient: Mapped[UUID]
+    urgent: Mapped[bool]
+    sealed: Mapped[bytes]
+    state: Mapped[str] = mapped_column(Text, server_default="queued")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    routed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+Index(
+    "cases_pending",
+    ConfidentialCase.urgent.desc(),
+    ConfidentialCase.created_at,
+    postgresql_where=text("state='queued'"),
+)

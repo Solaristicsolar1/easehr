@@ -208,9 +208,9 @@ export async function companyPost<K extends keyof Result>(
   if (!result || !valid(action, result)) throw new AccessError(503);
   return result;
 }
-async function companyRequest(
+export async function companyRequest(
   session: string,
-  action: keyof Result | "document-download",
+  action: keyof Result | "document-download" | "cases",
   data: object,
   signal?: AbortSignal,
 ) {

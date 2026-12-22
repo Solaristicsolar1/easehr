@@ -66,6 +66,7 @@ async def account_action(request: Request, operation: str):
 COMPANY_ACTIONS = {
     "list": "/companies",
     "directory": "/directory",
+    "cases": "/cases",
     "leave": "/leave",
     "document-list": "/documents/list",
     "document-download": "/documents/download",

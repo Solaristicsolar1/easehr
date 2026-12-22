@@ -134,12 +134,23 @@ class MfaSettings(Settings):
         validation_alias="EASEHR_MFA_PASSWORD", min_length=1, repr=False, exclude=True
     )
     mfa_key: SecretStr = Field(min_length=64, max_length=64, repr=False, exclude=True)
+    case_key: SecretStr | None = Field(
+        default=None, min_length=64, max_length=64, repr=False, exclude=True
+    )
     document_key: SecretStr | None = Field(
         default=None, min_length=64, max_length=64, repr=False, exclude=True
     )
 
     @model_validator(mode="after")
     def separate_document_key(self) -> Self:
+        if self.case_key is not None:
+            case_key = bytes.fromhex(self.case_key.get_secret_value())
+            if len(case_key) != 32 or any(
+                case_key == bytes.fromhex(secret.get_secret_value())
+                for secret in (self.mfa_key, self.document_key)
+                if secret is not None
+            ):
+                raise ValueError("Use an independent 32-byte case key")
         if self.document_key is not None:
             key = bytes.fromhex(self.document_key.get_secret_value())
             if len(key) != 32 or key == bytes.fromhex(self.mfa_key.get_secret_value()):

@@ -1,7 +1,6 @@
 # Worker history and event-driven HR assistance
 
-**Design for future phases.** The [checkpoint](PROJECT_STATUS.md) tracks
-delivery. The agents and background processing described here are planned.
+The [checkpoint](PROJECT_STATUS.md) tracks delivery. The [first supervisor](EASEHR_ENGINEERING_PROGRESS_29.md) routes named reports using fixed rules. The broader agent design below includes future work.
 
 ## Who works here?
 

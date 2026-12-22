@@ -293,3 +293,27 @@
   color: light-dark(var(--success-text), var(--dark-success-text));
   background: light-dark(var(--success-bg), var(--dark-surface-raised));
 }
+.orgPanel textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid currentColor;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.orgPanel label.reportCheck {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.orgPanel .reportCheck input {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+}
+.reportBody {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

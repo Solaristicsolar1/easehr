@@ -3,6 +3,7 @@ import { CalendarDays, ShieldCheck, Users } from "lucide-react";
 import { AccessError } from "./account";
 import { companyPost, type Company, type LeaveSummary } from "./company";
 import { Button } from "./ui";
+import { PrivateReports } from "./private-reports";
 
 const leaveTitles = {
   employee: "My time off",
@@ -79,6 +80,12 @@ export function CompanyOverview({
           <code>{company.id}</code>
         </details>
       </div>
+      <PrivateReports
+        key={company.id}
+        company={company}
+        session={session}
+        lock={lock}
+      />
     </div>
   );
 }
