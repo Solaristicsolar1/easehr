@@ -14,6 +14,7 @@ import {
   companyPost,
   type Company,
   type AgreementHistory,
+  type DocumentList,
   type Member,
   type Invitation,
   type Management,
@@ -21,6 +22,7 @@ import {
   type Position,
 } from "../company";
 import { Brand, ThemeButton, Button } from "../ui";
+import { WorkerDocuments } from "../worker-documents";
 import { CompanyOverview } from "../company-dashboard";
 
 type Screen =
@@ -33,6 +35,7 @@ type Screen =
       history: AgreementHistory;
       older: boolean;
     }
+  | { kind: "documents"; company: Company; member: Member; data: DocumentList }
   | { kind: "directory"; company: Company; members: Member[] }
   | {
       kind: "manage";
@@ -50,6 +53,7 @@ const titles = {
   accept: "Review invitation",
   directory: "Overview",
   agreements: "Agreement history",
+  documents: "Private documents",
   manage: "Positions and invitations",
   blocked: "Check your session",
 };
@@ -188,6 +192,7 @@ export default function Companies() {
         (kind === "manage" ||
           kind === "directory" ||
           kind === "agreements" ||
+          kind === "documents" ||
           kind === "accept")
       ) {
         setCompanies([]);
@@ -249,6 +254,13 @@ export default function Companies() {
       history,
       older: before !== undefined,
     });
+  }
+  async function documents(company: Company, member: Member, note = "") {
+    const data = await companyPost(session.current, "document-list", {
+      organisation_id: company.id,
+      member_id: member.id,
+    });
+    open({ kind: "documents", company, member, data }, note);
   }
   async function directory(company: Company) {
     const result = await companyPost(session.current, "directory", {
@@ -533,12 +545,62 @@ export default function Companies() {
                     <p>Showing the first 100 people.</p>
                   )}
                 </div>
-                <CompanyOverview
-                  company={view.company}
-                  session={session.current}
-                  lock={lock}
-                  manage={() => void run(() => manage(view.company))}
-                />
+                <div className="dashboardDetails">
+                  {(view.company.role === "employee" ||
+                    (view.company.role === "hr" &&
+                      view.company.scope === "directory")) && (
+                    <section className="surface orgPanel">
+                      <h2>Private documents</h2>
+                      {view.company.role === "employee" &&
+                      view.members.length === 1 ? (
+                        <Button
+                          onClick={() =>
+                            void run(() =>
+                              documents(view.company, view.members[0]),
+                            )
+                          }
+                        >
+                          View my documents
+                        </Button>
+                      ) : (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const id = new FormData(e.currentTarget).get(
+                              "member",
+                            );
+                            const member = view.members.find(
+                              (m) => m.id === id,
+                            );
+                            if (member)
+                              void run(() => documents(view.company, member));
+                          }}
+                        >
+                          <label>
+                            Worker
+                            <select required name="member" defaultValue="">
+                              <option value="" disabled>
+                                Choose a person
+                              </option>
+                              {view.members.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.name} · {m.id}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <Button type="submit">View worker documents</Button>
+                        </form>
+                      )}
+                    </section>
+                  )}
+                  <CompanyOverview
+                    company={view.company}
+                    session={session.current}
+                    lock={lock}
+                    manage={() => void run(() => manage(view.company))}
+                  />
+                </div>
               </div>
             )}
             {view.kind === "agreements" && (
@@ -550,6 +612,17 @@ export default function Companies() {
                   <ArrowLeft size={16} /> Company overview
                 </button>
                 <h2>{view.member.name} · Agreement history</h2>
+                {(view.company.role === "employee" ||
+                  view.company.role === "hr" ||
+                  view.member.role === view.company.role) && (
+                  <Button
+                    onClick={() =>
+                      void run(() => documents(view.company, view.member))
+                    }
+                  >
+                    Open private documents
+                  </Button>
+                )}
                 {view.history.entries.length === 0 && (
                   <p>
                     {view.older
@@ -611,6 +684,17 @@ export default function Companies() {
                   </Button>
                 )}
               </section>
+            )}
+            {view.kind === "documents" && (
+              <WorkerDocuments
+                company={view.company}
+                member={view.member}
+                data={view.data}
+                session={session.current}
+                run={run}
+                refresh={(note) => documents(view.company, view.member, note)}
+                back={() => void run(() => directory(view.company))}
+              />
             )}
             {view.kind === "manage" && (
               <ManagementPanel

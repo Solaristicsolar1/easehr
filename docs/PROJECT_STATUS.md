@@ -25,8 +25,11 @@ commit and CI before continuing.
 - **Completed** — [6.6 worker and contract history](EASEHR_ENGINEERING_PROGRESS_26.md).
   HR can record dated terms in the practice profile. Workers can read their
   history in the company dashboard. An end date does not change access.
-- **Next** — 6.7 documents and leave. Connect the existing scoped workflows
-  to the company dashboard.
+- **Completed** — [6.7 documents and leave](EASEHR_ENGINEERING_PROGRESS_27.md).
+  The local dashboard supports document sharing and withdrawal, leave requests,
+  manager decisions and owner policy updates.
+- **Next** — 6.8 durable events. Save an HR action and its pending event together
+  so a background worker can recover after an interruption.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
@@ -36,7 +39,6 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.6–6.7 | Worker and contract history, documents and leave |
 | 6.8–6.10 | Durable events, confidential complaints and contract reminders |
 | 6.11 | Resume the attendance sequence above |
 | 6.12–6.13 | Agent activity, morning briefing, safety tests and hackathon demo |

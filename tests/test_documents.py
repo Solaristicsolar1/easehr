@@ -361,3 +361,137 @@ async def test_upload_limits(files, client):
             },
         )
     ).status_code == 403
+
+
+async def test_company_document_flow(files, workforce, companies, mfa):
+    import runpy
+    import shutil
+    from pathlib import Path
+
+    import httpx
+    from playwright.async_api import async_playwright, expect
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    if os.getenv("EASEHR_TEST_WEB") != "1":
+        pytest.skip("requires npm run build")
+    server = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py")
+    )["app"]
+    server.state.document_key = app.state.document_key
+    server.state.service = mfa[0]
+    tokens = workforce[-1]
+    scope = {"organisation_id": str(companies[0]), "member_id": str(companies[3])}
+    actor = "hr"
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=server), base_url=ORIGIN
+        ) as api,
+        async_playwright() as runner,
+    ):
+
+        def headers(role):
+            return {"origin": ORIGIN, "cookie": f"{COOKIE}={tokens[role]}"}
+
+        async def session(role):
+            result = await api.post(
+                "/api/v1/auth/sessions", headers=headers(role), json={}
+            )
+            return next(
+                row["id"] for row in result.json()["sessions"] if row["current"]
+            )
+
+        hr_session = await session("hr")
+        doc_url = "/api/v1/companies/document-"
+        # A second authorised HR browser or worker must not inherit the first tab's context.
+        for action, body in (
+            ("list", scope),
+            ("download", {**scope, "document_id": str(uuid4())}),
+            ("upload", {**scope, **upload()}),
+            ("revoke", {**scope, "document_id": str(uuid4())}),
+        ):
+            assert (
+                await api.post(
+                    doc_url + action,
+                    json=body,
+                    headers={**headers("self"), "x-easehr-session": hr_session},
+                )
+            ).status_code == 401
+        assert (
+            await api.post(
+                doc_url + "list",
+                json=scope,
+                headers={
+                    **headers("manager"),
+                    "x-easehr-session": await session("manager"),
+                },
+            )
+        ).status_code == 403
+
+        async def bridge(route):
+            req = route.request
+            assert req.url.startswith(ORIGIN + "/")
+            reply = await api.request(
+                req.method,
+                req.url,
+                headers={**await req.all_headers(), **headers(actor)},
+                content=req.post_data_buffer,
+            )
+            await route.fulfill(
+                status=reply.status_code,
+                headers=dict(reply.headers),
+                body=reply.content,
+            )
+
+        browser = await runner.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
+        try:
+            page = await browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(8000)
+            await page.route("**/*", bridge)
+            page.on("dialog", lambda dialog: dialog.accept())
+
+            async def open_company():
+                await page.goto(ORIGIN + "/companies")
+                await page.get_by_role("button", name="Green Farm", exact=False).click()
+
+            await open_company()
+            await page.get_by_role("combobox", name="Worker", exact=True).select_option(
+                str(companies[3])
+            )
+            await page.get_by_role("button", name="View worker documents").click()
+            await page.get_by_label("Document type").select_option("letter")
+            await page.get_by_label("Expiry date").fill(upload()["expires_on"])
+            await page.get_by_label("PDF file", exact=False).set_input_files(
+                {
+                    "name": "fictional.pdf",
+                    "mimeType": "application/pdf",
+                    "buffer": sample(),
+                }
+            )
+            await page.get_by_role("button", name="Scan and share").click()
+            await expect(
+                page.get_by_text("Document scanned and shared.")
+            ).to_be_visible()
+            actor = "self"
+            await open_company()
+            await page.get_by_role("button", name="View my documents").click()
+            await expect(page.get_by_role("button", name="Withdraw")).to_have_count(0)
+            async with page.expect_download() as received:
+                await page.get_by_role("button", name="Download").click()
+            download = await received.value
+            assert (await download.path()).read_bytes() == sample()
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth<=innerWidth"
+            )
+            actor = "hr"
+            await open_company()
+            await page.get_by_role("combobox", name="Worker", exact=True).select_option(
+                str(companies[3])
+            )
+            await page.get_by_role("button", name="View worker documents").click()
+            await page.get_by_role("button", name="Withdraw").click()
+            await expect(page.get_by_text("No active documents.")).to_be_visible()
+        finally:
+            await browser.close()

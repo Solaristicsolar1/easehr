@@ -12,7 +12,7 @@ from sqlalchemy import delete, select, text
 
 from easehr.modules.authentication.models import MfaFactor
 from easehr.modules.authentication.passwords import hash_password
-from easehr.modules.authentication.sessions import authenticate, record
+from easehr.modules.authentication.sessions import SessionChanged, authenticate, record
 from easehr.modules.organisations.models import Signup
 from easehr.modules.users.schemas import UserCreate
 
@@ -159,10 +159,6 @@ async def signup(service, action, request, send):
             "user_id": str(pending.id),
             "backups": [c.get_secret_value() for c in activation.recovery_codes],
         }
-
-
-class SessionChanged(Exception):
-    """The company page no longer belongs to this browser session."""
 
 
 async def operate(

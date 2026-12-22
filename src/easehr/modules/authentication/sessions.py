@@ -23,6 +23,10 @@ IDLE = timedelta(minutes=15)
 LIFETIME = timedelta(hours=8)
 
 
+class SessionChanged(Exception):
+    """The browser page belongs to a different or expired session."""
+
+
 class Login(UserCreate):
     password: SecretStr = Field(min_length=1, max_length=512, repr=False)
     code: SecretStr = Field(default=SecretStr(""), max_length=6, repr=False)

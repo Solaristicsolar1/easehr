@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from easehr.modules.authentication.passkey_app import (
     denied,
     dispatch,
+    leave_page,
     lifespan,
     local_only,
 )
@@ -65,6 +66,11 @@ async def account_action(request: Request, operation: str):
 COMPANY_ACTIONS = {
     "list": "/companies",
     "directory": "/directory",
+    "leave": "/leave",
+    "document-list": "/documents/list",
+    "document-download": "/documents/download",
+    "document-upload": "/documents/upload",
+    "document-revoke": "/documents/revoke",
     "leave-summary": "/leave-summary",
     "agreement-history": "/agreement-history",
     "register": "/onboarding/register",
@@ -78,6 +84,9 @@ COMPANY_ACTIONS = {
     "approve": "/onboarding/approve",
     "cancel": "/onboarding/cancel",
 }
+
+
+app.add_api_route("/companies/leave", leave_page, methods=["GET"])
 
 
 @app.get("/companies")

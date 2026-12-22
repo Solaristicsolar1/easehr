@@ -431,8 +431,21 @@ async def test_company_dashboard_respects_leave_permissions(
             assert await page.evaluate(
                 "document.documentElement.scrollWidth<=innerWidth"
             )
+            await page.get_by_role("link", name="Review team requests").click()
+            await expect(page.get_by_label("Calendar year")).to_have_value(str(YEAR))
+            await expect(
+                page.get_by_role("combobox", name="Company", exact=True)
+            ).to_be_disabled()
+            page.on("dialog", lambda dialog: dialog.accept())
+            await page.get_by_role("button", name="Approve", exact=True).click()
+            await expect(page.get_by_text("Decision saved.")).to_be_visible()
+            await page.get_by_role("link", name="Back to companies").click()
+            await page.get_by_role("button", name="Green Farm", exact=False).click()
+            await expect(
+                page.get_by_role("link", name="Review team requests")
+            ).to_be_visible()
             actor = "self"
-            await page.get_by_label("Year").select_option(str(YEAR - 1))
+            await page.get_by_label("Year").select_option(str(YEAR))
             await expect(page.get_by_role("heading", level=1)).to_have_text(
                 "Check your session"
             )

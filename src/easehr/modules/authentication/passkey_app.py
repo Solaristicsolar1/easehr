@@ -32,6 +32,7 @@ from easehr.modules.authentication.sessions import (
     LIFETIME,
     Grant,
     Login,
+    SessionChanged,
     authenticate,
     manage,
 )
@@ -367,6 +368,7 @@ async def dispatch(
                 action,
                 data,
                 getattr(request.app.state, "document_key", None),
+                expected_session=expected_session,
             )
             if isinstance(result, bytes):
                 return Response(
@@ -441,7 +443,7 @@ async def dispatch(
             target = Revoke.model_validate_json(data).id if path == "/revoke" else None
             async with service.sessions.begin() as db:
                 return session_response(await manage(db, previous, path[1:], target))
-    except onboarding.SessionChanged:
+    except SessionChanged:
         return denied(401)
     except (ValidationError, json.JSONDecodeError):
         return denied(400)

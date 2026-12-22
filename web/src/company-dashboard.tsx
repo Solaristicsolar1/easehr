@@ -179,7 +179,25 @@ function LeavePanel({
           </Button>
         </>
       )}
-      {state.status === "ready" && <LeaveRecords summary={state.summary} />}
+      {state.status === "ready" && (
+        <>
+          <LeaveRecords summary={state.summary} />
+          <a
+            href={
+              "/companies/leave#" +
+              new URLSearchParams({ company, session, year: String(year) })
+            }
+          >
+            {
+              {
+                employee: "Request or withdraw leave",
+                manager: "Review team requests",
+                root_owner: "Edit leave policy",
+              }[role]
+            }
+          </a>
+        </>
+      )}
     </div>
   );
 }

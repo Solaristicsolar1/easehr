@@ -50,7 +50,16 @@ export type AgreementHistory = {
     ends_on: string | null;
   }[];
 };
+export type SharedDocument = {
+  id: string;
+  category: "letter" | "certificate" | "contract";
+  expires_on: string;
+};
+export type DocumentList = { manage: boolean; files: SharedDocument[] };
 type Result = {
+  "document-list": DocumentList;
+  "document-upload": { id: string };
+  "document-revoke": { id: string };
   "agreement-history": AgreementHistory;
   "leave-summary": LeaveSummary;
   list: { companies: Company[] };
@@ -95,6 +104,19 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
             (typeof e.ends_on === "string" || e.ends_on === null),
         )
       );
+    case "document-list":
+      return (
+        typeof r.manage === "boolean" &&
+        Array.isArray(r.files) &&
+        r.files.every(
+          (file) =>
+            fields(file, "id", "category", "expires_on") &&
+            ["letter", "certificate", "contract"].includes(file.category),
+        )
+      );
+    case "document-upload":
+    case "document-revoke":
+      return fields(r, "id");
     case "list":
       return (
         Array.isArray(r.companies) &&
@@ -181,6 +203,17 @@ export async function companyPost<K extends keyof Result>(
   data: object = {},
   signal?: AbortSignal,
 ): Promise<Result[K]> {
+  const response = await companyRequest(session, action, data, signal);
+  const result = await response.json();
+  if (!result || !valid(action, result)) throw new AccessError(503);
+  return result;
+}
+async function companyRequest(
+  session: string,
+  action: keyof Result | "document-download",
+  data: object,
+  signal?: AbortSignal,
+) {
   const response = await fetch("/api/v1/companies/" + action, {
     method: "POST",
     mode: "same-origin",
@@ -198,7 +231,11 @@ export async function companyPost<K extends keyof Result>(
     body: JSON.stringify(data),
   });
   if (!response.ok) throw new AccessError(response.status);
-  const result = await response.json();
-  if (!result || !valid(action, result)) throw new AccessError(503);
-  return result;
+  return response;
+}
+export async function downloadDocument(session: string, data: object) {
+  const response = await companyRequest(session, "document-download", data);
+  if (response.headers.get("content-type") !== "application/octet-stream")
+    throw new AccessError(503);
+  return response.blob();
 }

@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 from sqlalchemy import text
 
-from easehr.modules.authentication.sessions import authenticate
+from easehr.modules.authentication.sessions import SessionChanged, authenticate
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_REQUEST = 4 * ((MAX_BYTES + 2) // 3) + 1024
@@ -102,13 +102,19 @@ def context(request, doc, category, expiry):
     )
 
 
-async def operate(service, cookie, action, body, key):
+async def operate(
+    service, cookie, action, body, key, *, expected_session: UUID | None = None
+):
     request = INPUTS[action].validate_json(body)
     doc = getattr(request, "document_id", None)
 
     async def decision(step, category=None, expiry=None, payload=None):
         async with service.sessions.begin() as db:
             identity = await authenticate(db, cookie)
+            if expected_session is not None and (
+                not identity or identity[0].id != expected_session
+            ):
+                raise SessionChanged
             if not identity:
                 return None
             return await db.scalar(

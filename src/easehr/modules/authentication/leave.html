@@ -4,17 +4,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Leave · EaseHR Local</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
+:root{color-scheme:light;--page:#f8fafa;--body:#2f4141;--accent:#0f766e;--surface:#fff;--line:#cbd6d6;--muted:#5f7272;--subtle:#f1f5f5;--on-accent:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b1415;--body:#e6f0ef;--accent:#2dd4bf;--surface:#122020;--line:#24403f;--muted:#8fa9a7;--subtle:#182b2b;--on-accent:#0b1415}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--body);font:16px/1.5 system-ui,sans-serif}
 main{max-width:860px;margin:4vh auto;padding:18px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-a,header strong{color:#00675b}header strong{font-size:23px}h1,h2,h3,p{margin:0 0 12px}h1{margin-top:26px;font-size:30px}h2{font-size:21px}h3{font-size:17px}
-section,article,form{background:white;border:1px solid #d9e5e2;border-radius:16px;padding:20px;min-width:0;overflow-wrap:anywhere;margin-bottom:14px}
+a,header strong{color:var(--accent)}header strong{font-size:23px}h1,h2,h3,p{margin:0 0 12px}h1{margin-top:26px;font-size:30px}h2{font-size:21px}h3{font-size:17px}
+section,article,form{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0;overflow-wrap:anywhere;margin-bottom:14px}
 .counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.counts strong{font-size:30px;color:#00675b}label,small{display:block;color:#486065;font-size:14px}label{font-weight:600;flex:1;min-width:115px;margin-bottom:10px}
-input,textarea,select,button{font:inherit;color:inherit;border:1px solid #a6bcb9;background:white;padding:10px;border-radius:8px;max-width:100%}
+.counts strong{font-size:30px;color:var(--accent)}label,small{display:block;color:var(--muted);font-size:14px}label{font-weight:600;flex:1;min-width:115px;margin-bottom:10px}
+input,textarea,select,button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);padding:10px;border-radius:8px;max-width:100%}
 input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:5px}
-button{cursor:pointer;background:#00675b;color:white;border:0;font-weight:600}button.secondary{background:#edf3f3;color:#194944}button:disabled{opacity:.5}
+button{cursor:pointer;background:var(--accent);color:var(--on-accent);border:0;font-weight:600}button.secondary{background:var(--subtle);color:var(--body)}button:disabled{opacity:.5}
 fieldset{border:0;padding:0;margin:10px 0}fieldset label{min-width:60px}legend{margin-bottom:10px}
-#notice{color:#714917;min-height:24px}#history section{padding:14px}#history small{margin:8px 0}summary{cursor:pointer;color:#00675b}
+#notice{color:var(--body);min-height:24px}#history section{padding:14px}#history small{margin:8px 0}summary{cursor:pointer;color:var(--accent)}
 [hidden]{display:none}@media(max-width:620px){main{margin:0 auto;padding:12px}.counts{grid-template-columns:1fr;gap:0}.counts article{padding:12px}.counts h3{display:inline;margin-right:12px}.counts strong{font-size:22px}.row>label{min-width:135px}}
 </style>
 <main>
@@ -73,8 +77,22 @@ names.forEach((name,i)=>{
  const input=add(label,'input','');input.type='checkbox';input.value=i+1;
 });
 const checks=()=>[...el('week').querySelectorAll('input')];
+const dashboard=location.pathname==='/companies/leave';
+const context=new URLSearchParams(location.hash.slice(1));
+if(dashboard){
+ const back=document.querySelector('header a');
+ back.href='/companies';back.textContent='Back to companies';
+ company.disabled=true;
+ if([...year.options].some(option=>option.value===context.get('year')))year.value=context.get('year');
+}
 async function send(path,data){
- const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error',cache:'no-store'});
+ const headers={'Content-Type':'application/json'};
+ if(dashboard){
+  path=path==='/companies'?'/api/v1/companies/list':'/api/v1/companies/leave';
+  headers['X-EaseHR-Session']=context.get('session')||'';
+ }
+ const r=await fetch(path,{method:'POST',headers,body:JSON.stringify(data),redirect:'error',cache:'no-store'});
+ if(dashboard&&r.status===401){location.replace('/');throw Error()}
  if(!r.ok)throw Error();return r.json();
 }
 const call=(action,extra={})=>send('/leave',{organisation_id:company.value,year:Number(year.value),action,...extra});
@@ -163,7 +181,7 @@ window.addEventListener('pagehide',()=>{el('workspace').replaceChildren()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 run(async()=>{
  const {companies}=await send('/companies',{});
- for(const c of companies)if(['employee','manager','root_owner'].includes(c.role))company.add(new Option(c.name+' · '+c.id,c.id));
+ for(const c of companies)if((!dashboard||c.id===context.get('company'))&&['employee','manager','root_owner'].includes(c.role))company.add(new Option(c.name+' · '+c.id,c.id));
  if(!company.value)return 'No eligible membership.';
  await refresh();
 });
