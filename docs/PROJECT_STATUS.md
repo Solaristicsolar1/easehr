@@ -44,11 +44,13 @@ commit and CI before continuing.
 - **Completed** — [6.11C branch permissions](EASEHR_ENGINEERING_PROGRESS_33.md).
   HR grants individual sites to employees. The owner grants managers
   a read-only view of shared sites for direct reports. Grants expire in UTC.
-- **Next** — 6.11D geofence setup and a test using fictional coordinates.
-  Include accuracy limits, overlapping sites and a fallback for review.
-  Keep live tracking off. Continue the
-  [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with schedules, training, errands, device safety and disputes.
+- **Completed** — [6.11D company geofences](EASEHR_ENGINEERING_PROGRESS_34.md).
+  Each owner can set company defaults and site overrides. Fictional point
+  tests run locally. No GPS tracking, clock-in or review tickets.
+- **Next** — 6.11E schedules and hybrid work. Plan work days by site,
+  remote days, rest days, local time zones and overnight shifts. Continue
+  the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
+  with training, errands, device safety and disputes.
   Branch-specific HR delegation, future start dates and reviewed bulk
   changes remain open.
 

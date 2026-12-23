@@ -16,7 +16,10 @@ adds saved groups and a read-only CSV preview. Groups have no effect on
 worker permission or attendance.
 [Phase 6.11C](EASEHR_ENGINEERING_PROGRESS_33.md) adds separate, expiring
 site permissions. A manager sees only the sites shared with a direct
-report. These records do not establish presence. The rest of this guide describes the design for future phases.
+report. These records do not establish presence.
+[Phase 6.11D](EASEHR_ENGINEERING_PROGRESS_34.md) adds independent
+company defaults, site-specific boundaries and a browser simulator.
+Live location collection remains off. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

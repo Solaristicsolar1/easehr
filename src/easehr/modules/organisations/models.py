@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Double,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -504,6 +505,35 @@ class SiteAccessEvent(Base):
     site_version: Mapped[int]
     epoch: Mapped[UUID]
     until_date: Mapped[date | None]
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class GeofenceEvent(Base):
+    __tablename__ = "geofence_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "code", "site_version"],
+            [
+                "location_events.organisation_id",
+                "location_events.code",
+                "location_events.version",
+            ],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str | None] = mapped_column(String(32, collation="C"))
+    site_version: Mapped[int | None]
+    enabled: Mapped[bool]
+    radius: Mapped[int | None]
+    accuracy: Mapped[int | None]
+    latitude: Mapped[float | None] = mapped_column(Double)
+    longitude: Mapped[float | None] = mapped_column(Double)
     actor: Mapped[UUID]
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()

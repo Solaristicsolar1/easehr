@@ -567,3 +567,79 @@ async def test_site_access(
             {"member": member, "past": today - timedelta(days=1)},
         )
     assert (await post("self")).json() == {"sites": []}
+
+
+async def test_geofences(locations, workforce, companies, client, attendance_api):
+    org, blue, *_ = companies
+    sessions = {}
+
+    async def post(action="view", role="owner", company=org, **fields):
+        cookie = {"cookie": f"{COOKIE}={workforce[-1][role]}"}
+        if role not in sessions:
+            reply = await client.post("/sessions", json={}, headers=cookie)
+            sessions[role] = next(
+                row["id"] for row in reply.json()["sessions"] if row["current"]
+            )
+        return await attendance_api.post(
+            "/api/v1/companies/geofences",
+            headers={**cookie, "x-easehr-session": sessions[role]},
+            json={"organisation_id": str(company), "action": action, **fields},
+        )
+
+    for role in ("self", "hr", "weak", "manager", "security"):
+        assert (await post(role=role)).status_code == 403
+    assert (await post()).json()["defaults"]["enabled"] is False
+    defaults = {"enabled": True, "radius": 200, "accuracy": 20}
+    assert (await post("defaults", version=0, **defaults)).json()[
+        "defaults"
+    ] == defaults
+    assert (await post("defaults", version=0, **defaults)).status_code == 403
+    assert (await post(company=blue)).json()["defaults"]["enabled"] is False
+    assert (
+        await post(
+            "defaults", company=blue, version=0, enabled=True, radius=50, accuracy=5
+        )
+    ).status_code == 200
+    for company in (org, blue):
+        assert (
+            await locations("create", **site("A"), organisation_id=str(company))
+        ).status_code == 200
+    assert (await locations("create", **site("NG", kind="country"))).status_code == 200
+    assert (await post(site="NG")).status_code == 403
+    assert (await post(site="A")).json()["selected"]["version"] == 1
+    fields = {
+        "site": "A",
+        "site_version": 1,
+        "version": 1,
+        "latitude": 0,
+        "longitude": 0,
+    }
+    for change in (
+        {"latitude": 91},
+        {"longitude": -181},
+        {"radius": 0},
+        {"accuracy": -1},
+        {"employee": "Ada"},
+        {"radius": True},
+    ):
+        assert (await post("boundary", **(fields | change))).status_code == 400
+    result = (await post("boundary", **fields)).json()
+    assert result["defaults"] == defaults
+    assert result["sites"][0]["radius"] is None
+    assert (await post(company=blue)).json()["sites"] == []
+    fields.update(version=2, radius=400, accuracy=15)
+    assert (await post("boundary", **fields)).json()["sites"][0]["radius"] == 400
+    assert (
+        await post("defaults", version=3, enabled=False, radius=50, accuracy=5)
+    ).json()["sites"][0]["accuracy"] == 15
+    assert (await post("remove", version=4, site="A", site_version=1)).json()[
+        "sites"
+    ] == []
+    fields.update(version=5)
+    assert (await post("boundary", **fields)).status_code == 200
+    assert (
+        await locations("edit", **site("A", name="Changed"), version=1)
+    ).status_code == 200
+    assert (await post()).json()["sites"] == []
+    fields.update(version=6)
+    assert (await post("boundary", **fields)).status_code == 403

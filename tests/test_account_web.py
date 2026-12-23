@@ -556,3 +556,59 @@ async def test_site_access_dashboard(screen, workforce, locations, companies, ac
     await expect(
         screen.get_by_text("No current shared site permissions.")
     ).to_be_visible()
+
+
+async def test_geofence_dashboard(screen, workforce, locations):
+    assert (
+        await locations(
+            "create",
+            code="IKJ",
+            name="Ikeja",
+            zone="Africa/Lagos",
+            kind="branch",
+            address="",
+            parent_code=None,
+        )
+    ).status_code == 200
+    await screen.context.add_cookies(
+        [
+            {
+                "name": COOKIE,
+                "value": workforce[-1]["owner"],
+                "url": "https://localhost/",
+                "secure": True,
+                "httpOnly": True,
+                "sameSite": "Strict",
+            }
+        ]
+    )
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.goto(ORIGIN + "/companies")
+    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await screen.get_by_role("button", name="Load geofence settings").click()
+    await screen.get_by_label("Company geofencing").select_option("yes")
+    await screen.get_by_label("Radius in metres").fill("200")
+    await screen.get_by_role("button", name="Save company defaults").click()
+    await expect(screen.get_by_text("Geofence settings saved.")).to_be_visible()
+    task = screen.get_by_label("Geofence task")
+    await task.select_option("site")
+    await screen.get_by_label("Boundary site code").fill("ikj")
+    await screen.get_by_role("button", name="Load site boundary").click()
+    await screen.get_by_label("Latitude").fill("0")
+    await screen.get_by_label("Longitude").fill("0")
+    await screen.get_by_label("Radius in metres").fill("50")
+    await screen.get_by_role("button", name="Save site boundary").click()
+    await expect(screen.get_by_text("Geofence settings saved.")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await task.select_option("test")
+    requests = []
+    screen.on("request", lambda req: requests.append(req.method))
+    await screen.get_by_label("Latitude").fill("0")
+    await screen.get_by_label("Longitude").fill("0.001")
+    await screen.get_by_label("Reported GPS error").fill("5")
+    await screen.get_by_role("button", name="Test point").click()
+    await expect(screen.get_by_text("Outside all boundaries.")).to_be_visible()
+    await screen.get_by_label("Longitude").fill("0")
+    await screen.get_by_role("button", name="Test point").click()
+    await expect(screen.get_by_text("Inside · Ikeja (IKJ)")).to_be_visible()
+    assert not requests

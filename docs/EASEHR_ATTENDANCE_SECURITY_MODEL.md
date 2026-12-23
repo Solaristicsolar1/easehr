@@ -70,6 +70,22 @@ A compromised HR session can still assign incorrect sites. Before using
 these records for live clocks, add branch-level HR restrictions, independent
 approval and notification. A cached screen cannot authorize an action.
 
+## Company geofences
+
+Only the selected company's active Root Owner with a fresh, device-bound
+session can load or save settings. The database checks the current site
+version and the company's configuration version. A site code shared by
+two companies cannot link their settings. A disabled switch preserves
+configuration. Site edits invalidate the old circle.
+
+The simulator uses fictional points in browser memory. Its output is
+untrusted. No clock, payroll process or attendance record consumes it.
+A site centre is stored in history, so avoid personal addresses. Require
+independent review of boundary changes before live use. A dishonest owner
+could choose a very wide radius. GPS errors are estimates and locations
+can be falsified. Future clocks must independently check current policy,
+site permissions, evidence and an accessible alternative.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |
