@@ -75,6 +75,7 @@ COMPANY_ACTIONS = {
     "leave-summary": "/leave-summary",
     "agreement-history": "/agreement-history",
     "contract-queue": "/contract-queue",
+    "attendance": "/attendance",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",
     "preview": "/onboarding/preview",

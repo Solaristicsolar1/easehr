@@ -17,6 +17,8 @@ from easehr.modules.authentication.models import (
     VerificationOutbox,
 )
 from easehr.modules.organisations.models import (
+    AttendanceAssignment,
+    AttendancePolicy,
     CompanyEvent,
     CompanyRequest,
     ConfidentialCase,
@@ -41,6 +43,8 @@ from easehr.modules.organisations.models import (
 from easehr.modules.users.models import User
 
 __all__ = [
+    "AttendanceAssignment",
+    "AttendancePolicy",
     "Base",
     "CompanyEvent",
     "CompanyRequest",

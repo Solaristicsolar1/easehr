@@ -595,6 +595,7 @@ export default function Companies() {
                     </section>
                   )}
                   <CompanyOverview
+                    members={view.members}
                     review={(member) =>
                       void run(() => agreements(view.company, member))
                     }

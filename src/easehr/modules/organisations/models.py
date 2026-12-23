@@ -418,3 +418,49 @@ class ContractReminder(UUIDPrimaryKeyMixin, Base):
     version: Mapped[int]
     ends_on: Mapped[date]
     stage: Mapped[str] = mapped_column(Text, server_default="waiting")
+
+
+class AttendancePolicy(Base):
+    __tablename__ = "attendance_policies"
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(primary_key=True)
+    mode: Mapped[str] = mapped_column(Text)
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class AttendanceAssignment(Base):
+    __tablename__ = "attendance_assignments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "policy_version"],
+            ["attendance_policies.organisation_id", "attendance_policies.version"],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "site", "site_version"],
+            [
+                "location_events.organisation_id",
+                "location_events.code",
+                "location_events.version",
+            ],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    policy_version: Mapped[int]
+    arrangement: Mapped[str] = mapped_column(Text)
+    site: Mapped[str | None] = mapped_column(String(32, collation="C"))
+    site_version: Mapped[int | None]
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

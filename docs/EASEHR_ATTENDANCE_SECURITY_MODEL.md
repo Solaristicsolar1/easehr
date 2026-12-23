@@ -19,6 +19,24 @@ could change site details. Before any site change grants attendance access,
 add independent approval, alerts and a protected audit copy. Review data
 retention with HR. Test restore procedures and access revocation.
 
+## Current boundary for attendance setup
+
+[Phase 6.11A](EASEHR_ENGINEERING_PROGRESS_31.md) uses the account cookie
+and matching session ID. A fresh owner session can change the company
+policy. HR can look up a site by code and record an employee arrangement.
+Both privileged roles need a session backed by the pair of registered
+device-bound keys. An employee can see only their own setup.
+
+Company and location edits share a database lock with assignment writes.
+If the site or policy changed after HR loaded it, the save fails. Old
+assignments stay in history. Review flags are calculated when the page
+asks for the record. An already open page may show an older answer.
+
+HR has company-wide scope. An incorrect or dishonest assignment is
+still possible. A record here must never count as proof of attendance.
+Before enabling clocks, add branch scope, effective dates, approval
+rules and a way for employees to challenge mistakes.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

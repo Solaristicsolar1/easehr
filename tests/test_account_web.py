@@ -393,3 +393,39 @@ async def test_contract_reminder_queue(
         assert (await queue("hr")).json()["items"] == []
         assert (await queue("owner")).json()["items"] == []
         assert (await workforce[0]("self")).json()["state"] == "active"
+
+
+async def test_attendance_dashboard(screen, workforce, companies):
+    async def open_setup(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await screen.get_by_role("button", name="View attendance setup").click()
+
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await open_setup("owner")
+    await screen.get_by_label("New policy").select_option("required")
+    await screen.get_by_role("button", name="Set attendance to required").click()
+    await expect(screen.get_by_text("Company policy saved.")).to_be_visible()
+    await open_setup("hr")
+    await screen.get_by_label("Employee record", exact=False).select_option(
+        str(companies[-1])
+    )
+    await screen.get_by_label("Work arrangement").select_option("remote")
+    await screen.get_by_role("button", name="Save arrangement").click()
+    await expect(screen.get_by_text("Work arrangement saved.")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await open_setup("self")
+    await expect(screen.get_by_text("Current arrangement · Remote")).to_be_visible()
+    await expect(screen.get_by_label("Work arrangement")).to_have_count(0)

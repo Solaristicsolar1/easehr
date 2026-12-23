@@ -4,7 +4,7 @@ Read this when resuming work. Update the checkpoint, open work and tests
 with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
 
-- **Last attendance feature** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),
+- **Location foundation** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),
   commit `4ae2542`. A company can organise its sites. Nobody is clocking in yet.
 - **Completed review** — [6.0 backend and frontend API audit](EASEHR_ENGINEERING_PROGRESS_20.md).
   The email verification contract now describes success and error replies.
@@ -36,17 +36,20 @@ commit and CI before continuing.
   Anonymous intake, on-call escalation and investigation follow-up are open.
 - **Completed** — [6.10 contract reminders](EASEHR_ENGINEERING_PROGRESS_30.md).
   HR sees upcoming and overdue agreements. The Root Owner sees overdue items.
-- **Next** — 6.11 resume optional attendance at 5.12B.
-- **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  within 6.11. Keep groups, imports, employee assignments, multiple sites,
-  hybrid work, training, errands, device safety and disputes in scope.
-  Attendance stays optional.
+- **Completed** — [6.11A attendance setup](EASEHR_ENGINEERING_PROGRESS_31.md).
+  A company starts with attendance off. HR can assign one arrangement
+  per employee when enabled. This does not record attendance.
+- **Next** — 6.11B location groups and import preview. Check permissions,
+  duplicates and conflicts before writing any rows. Continue the
+  [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
+  with multiple sites, branch access, geofences, schedules, training,
+  errands, device safety and disputes.
 
 ## Open milestones
 
 | Phase | Goal |
 | --- | --- |
-| 6.11 | Resume the attendance sequence above |
+| 6.11 | Continue the attendance sequence above |
 | 6.12–6.13 | Agent activity, morning briefing, safety tests and hackathon demo |
 
 Keep the [worker and agent requirements](EASEHR_AGENTIC_ARCHITECTURE.md)

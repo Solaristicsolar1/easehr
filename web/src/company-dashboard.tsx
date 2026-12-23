@@ -1,3 +1,4 @@
+import { Attendance } from "./attendance";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ShieldCheck, Users } from "lucide-react";
 import { AccessError } from "./account";
@@ -26,6 +27,7 @@ function leaveRole(company: Company): keyof typeof leaveTitles | null {
 }
 
 export function CompanyOverview({
+  members,
   company,
   session,
   lock,
@@ -36,6 +38,7 @@ export function CompanyOverview({
   session: string;
   lock: () => void;
   manage: () => void;
+  members: Member[];
   review: (member: Member) => void;
 }) {
   const role = leaveRole(company);
@@ -46,6 +49,16 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {(company.role === "employee" ||
+        (canManage && company.role !== "admin")) && (
+        <Attendance
+          key={"attendance-" + company.id}
+          company={company}
+          members={members}
+          session={session}
+          lock={lock}
+        />
+      )}
       {canManage && company.role !== "admin" && (
         <ContractPanel
           key={company.id}

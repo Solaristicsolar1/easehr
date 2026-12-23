@@ -229,7 +229,7 @@ export async function companyPost<K extends keyof Result>(
 }
 export async function companyRequest(
   session: string,
-  action: keyof Result | "document-download" | "cases",
+  action: keyof Result | "document-download" | "cases" | "attendance",
   data: object,
   signal?: AbortSignal,
 ) {

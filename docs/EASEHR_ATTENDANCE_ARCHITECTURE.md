@@ -10,8 +10,9 @@ at the course needs proof and the register is late, her record should say
 [Phase 5.12A](EASEHR_ENGINEERING_PROGRESS_19.md) adds an optional company
 location tree to the local app. A remote company can leave it empty.
 Creating an office does not turn on attendance, collect GPS, change
-[leave](EASEHR_ENGINEERING_PROGRESS_18.md) or affect pay. The rest of
-this guide describes the design for future phases.
+[leave](EASEHR_ENGINEERING_PROGRESS_18.md) or affect pay. [Phase 6.11A](EASEHR_ENGINEERING_PROGRESS_31.md)
+adds the company switch and individual work arrangements. It covers
+part of B and D below. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

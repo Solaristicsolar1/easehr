@@ -31,6 +31,8 @@ async def locations(workforce, companies, account, client):
     finally:
         async with account[1].begin() as db:
             for query in (
+                "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM attendance_policies WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM location_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM locations WHERE organisation_id=ANY(:ids)",
             ):
@@ -294,3 +296,115 @@ async def test_location_owner_cannot_cross_companies(locations, companies, accou
             ),
             {"org": other},
         )
+
+
+@pytest.fixture
+async def attendance_api(mfa):
+    import runpy
+    from pathlib import Path
+
+    import httpx
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    app = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py")
+    )["app"]
+    app.state.service = mfa[0]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=ORIGIN,
+        headers={"origin": ORIGIN},
+    ) as api:
+        yield api
+
+
+async def test_attendance_boundaries(
+    locations, workforce, companies, client, attendance_api
+):
+    org, blue, _, member = companies
+    tokens = workforce[-1]
+    sessions = {}
+
+    async def post(role, action="view", **fields):
+        cookie = {"cookie": f"{COOKIE}={tokens[role]}"}
+        if role not in sessions:
+            reply = await client.post("/sessions", json={}, headers=cookie)
+            sessions[role] = next(
+                row["id"] for row in reply.json()["sessions"] if row["current"]
+            )
+        return await attendance_api.post(
+            "/api/v1/companies/attendance",
+            json={"organisation_id": str(org), "action": action, **fields},
+            headers={**cookie, "x-easehr-session": sessions[role]},
+        )
+
+    sessions["self"] = str(uuid4())
+    assert (await post("self")).status_code == 401
+    sessions.clear()
+    assert (await post("self")).json() == {"version": 0, "mode": "off"}
+    for role in ("manager", "security", "weak"):
+        assert (await post(role)).status_code == 403
+    for role in ("self", "hr", "weak"):
+        assert (
+            await post(role, "policy", version=0, choice="required")
+        ).status_code == 403
+    assert (await post("hr", organisation_id=str(blue))).status_code == 403
+    assert (await post("self", member_id=workforce[1])).status_code == 403
+    assert (
+        await post("owner", "policy", version=True, choice="required")
+    ).status_code == 400
+    assert (await post("self", latitude=0)).status_code == 400
+    assert (
+        await post("owner", "policy", version=0, choice="optional")
+    ).status_code == 200
+    assert (
+        await post("owner", "policy", version=0, choice="required")
+    ).status_code == 403
+    assert (await post("self")).json()["review"]
+    assert (await locations("create", **site("NG", kind="country"))).status_code == 200
+    assert (await locations("create", **site("LAG", "NG"))).status_code == 200
+    assert (await post("hr", "site", site="NG")).status_code == 403
+    assert (await post("hr", "site", site="LAG")).json() == {
+        "code": "LAG",
+        "name": "Ikeja Office",
+        "version": 1,
+    }
+    assert (await post("self", "site", site="LAG")).status_code == 403
+    fields = {"member_id": str(member), "version": 1, "revision": 0, "choice": "hybrid"}
+    assert (await post("hr", "assign", **fields)).status_code == 403
+    fields.update(site="LAG", site_version=1)
+    for role in ("self", "owner", "manager"):
+        assert (await post(role, "assign", **fields)).status_code == 403
+    for change in (
+        {"member_id": workforce[1]},
+        {"choice": "remote"},
+        {"site_version": 2},
+        {"site": "NG"},
+        {"member_id": str(uuid4())},
+    ):
+        assert (await post("hr", "assign", **(fields | change))).status_code == 403
+    assert (await post("hr", "assign", **fields)).status_code == 200
+    assert (await post("hr", "assign", **fields)).status_code == 403
+    assert (await post("self")).json() == {
+        "version": 1,
+        "mode": "optional",
+        "revision": 1,
+        "review": False,
+        "arrangement": "hybrid",
+        "site": "LAG",
+    }
+    assert (await locations("close", code="LAG", version=1)).status_code == 200
+    assert (await post("self")).json()["review"]
+    assert (await post("hr", "assign", **(fields | {"revision": 1}))).status_code == 403
+    remote = {"member_id": str(member), "version": 1, "revision": 1, "choice": "remote"}
+    assert (await post("hr", "assign", **remote)).json()["review"] is False
+    assert (await post("owner", "policy", version=1, choice="off")).status_code == 200
+    assert (await post("self")).json() == {"version": 2, "mode": "off"}
+    remote.update(version=2, revision=2)
+    assert (await post("hr", "assign", **remote)).status_code == 403
+    assert (
+        await post("owner", "policy", version=2, choice="required")
+    ).status_code == 200
+    assert (await post("self")).json()["review"]
+    assert (await post("hr", "assign", **remote)).status_code == 403
