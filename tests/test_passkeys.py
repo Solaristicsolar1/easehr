@@ -202,7 +202,9 @@ async def test_manage_two_keys(mfa, setup_key, browser, account):
     assert await finish(service, await answer(page, flow), login=True)
     async with account[1].begin() as db:
         assert await db.scalar(
-            text("SELECT bound_pair FROM login_sessions WHERE user_id=:uid"),
+            text(
+                "SELECT bound_pair AND signer_id IN (SELECT id FROM passkeys WHERE user_id=:uid AND NOT backup_eligible) FROM login_sessions WHERE user_id=:uid"
+            ),
             {"uid": uid},
         )
         await db.execute(

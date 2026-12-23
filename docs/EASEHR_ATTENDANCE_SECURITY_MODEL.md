@@ -201,3 +201,37 @@ balances, proof and branch details stay out. A manager may still infer
 a reason from timing or information learned elsewhere. Existing leave
 and duty screens have their own permissions. An open page or screenshot
 can outlive a transfer. Reload before acting and keep screens private.
+
+## Attendance keys
+
+[Phase 6.11J](EASEHR_ENGINEERING_PROGRESS_40.md) binds a request to
+the internal passkey ID saved after successful WebAuthn login. Older
+sessions without that ID cannot register a key. The employee needs a
+recent device-bound login and two registered non-syncable credentials.
+These credentials could live on the same authenticator. A roaming
+security key can be used on another computer. No hardware attestation,
+managed-device check, fingerprint template or GPS reading is involved.
+
+The database limits a company membership to one current request or
+approval. HR uses a fresh privileged session and an employee-provided
+reference. The reference expires after 15 minutes. It helps match the
+request but cannot verify someone's identity. HR must use a separate
+trusted channel. Do not log request bodies. Approval, request and
+revocation use a company lock, a version check and an append-only event
+history for application roles. The database operator remains trusted.
+
+An assignment revision, a changed employment epoch, disabled attendance,
+an exemption, a stale site or loss of the approved credential prevents
+active use. If only a spare disappears, the remaining approved credential
+can become eligible again when a second key is added. Explicit revocation
+blocks that credential permanently for that membership. HR and the
+employee can revoke even with attendance off. Account key removal is a
+separate operation. A new credential on the same hardware is a new key.
+
+A stolen fresh session can request a key or disrupt access by revoking
+one. A careless reviewer can be fooled. Before production, require a
+fresh action-specific proof, independent alerts, protected audit storage
+and a tested incident process. Each future clock event must verify its
+own single-use challenge, action, company, actor, current approval and
+work rules in the write transaction. Never accept a status shown by the
+browser as proof. Keep accessible alternatives for people without keys.

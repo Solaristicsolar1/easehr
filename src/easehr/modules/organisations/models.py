@@ -667,3 +667,25 @@ class PartialLeave(Base):
     state: Mapped[str] = mapped_column(Text)
     decided_by: Mapped[UUID | None]
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AttendanceKeyEvent(Base):
+    __tablename__ = "attendance_key_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    epoch: Mapped[UUID]
+    assignment: Mapped[int]
+    key_id: Mapped[UUID]
+    ticket: Mapped[UUID]
+    state: Mapped[str] = mapped_column(Text)
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

@@ -76,6 +76,7 @@ COMPANY_ACTIONS = {
     "agreement-history": "/agreement-history",
     "contract-queue": "/contract-queue",
     "attendance": "/attendance",
+    "attendance-keys": "/attendance-keys",
     "location-groups": "/location-groups",
     "site-access": "/site-access",
     "team-calendar": "/team-calendar",

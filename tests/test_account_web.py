@@ -395,7 +395,7 @@ async def test_contract_reminder_queue(
         assert (await workforce[0]("self")).json()["state"] == "active"
 
 
-async def test_attendance_dashboard(screen, workforce, companies):
+async def test_attendance_dashboard(screen, workforce, companies, attendance_keys):
     async def open_setup(role):
         await screen.context.add_cookies(
             [
@@ -429,6 +429,38 @@ async def test_attendance_dashboard(screen, workforce, companies):
     await open_setup("self")
     await expect(screen.get_by_text("Current arrangement · Remote")).to_be_visible()
     await expect(screen.get_by_label("Work arrangement")).to_have_count(0)
+
+    async def check_key():
+        await screen.get_by_text("Attendance key", exact=True).click()
+        await screen.get_by_role("button", name="Check key status").click()
+
+    await check_key()
+    await screen.get_by_role(
+        "button", name="Request approval for this sign-in key"
+    ).click()
+    reference = (
+        await screen.get_by_text("Show HR this reference")
+        .locator("strong")
+        .inner_text()
+    )
+    await open_setup("hr")
+    await screen.get_by_label("Employee record", exact=False).select_option(
+        str(companies[-1])
+    )
+    await expect(screen.get_by_text("Current arrangement · Remote")).to_be_visible()
+    await check_key()
+    await screen.get_by_label("Employee’s 12-character reference").fill(reference)
+    await screen.get_by_role("button", name="Approve attendance key").click()
+    await expect(screen.get_by_text("Attendance key · Approved")).to_be_visible()
+    await open_setup("spare")
+    await check_key()
+    await expect(
+        screen.get_by_text("You signed in with a different key.")
+    ).to_be_visible()
+    await screen.get_by_role("button", name="Revoke attendance key").click()
+    await screen.get_by_role("button", name="Confirm revocation").click()
+    await expect(screen.get_by_text("Attendance key · Revoked")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
 
 
 async def test_location_group_dashboard(screen, workforce, locations):

@@ -205,6 +205,7 @@ class LoginSession(Base):
     )
     token_hash: Mapped[bytes] = mapped_column(unique=True)
     method: Mapped[str] = mapped_column(String(12))
+    signer_id: Mapped[UUID | None]
     bound_pair: Mapped[bool] = mapped_column(server_default=text("false"))
     browser: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

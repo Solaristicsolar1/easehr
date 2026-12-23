@@ -216,6 +216,12 @@ async def companies(account):
         async with owner.begin() as db:
             ids = {"ids": [green, blue, red]}
             await db.execute(
+                text(
+                    "DELETE FROM attendance_key_events WHERE organisation_id=ANY(:ids)"
+                ),
+                ids,
+            )
+            await db.execute(
                 text("DELETE FROM official_duties WHERE organisation_id=ANY(:ids)"), ids
             )
             await db.execute(
@@ -481,3 +487,33 @@ async def schedule_api(client, attendance_api, workforce, companies):
         )
 
     return post
+
+
+@pytest.fixture
+async def attendance_keys(workforce, account, mfa):
+    from easehr.modules.authentication.sessions import issue
+
+    uid, owner, *_ = account
+    keys = [uuid4() for _ in range(3)]
+    async with owner.begin() as db:
+        await db.execute(
+            text("""INSERT INTO passkeys(id,user_id,credential_id,public_key,counter,backup_eligible,name)
+            VALUES(:id,:uid,:credential,:public,0,:sync,'Private key label')"""),
+            [
+                {
+                    "id": k,
+                    "uid": uid,
+                    "credential": uuid4().bytes,
+                    "public": uuid4().bytes,
+                    "sync": i == 2,
+                }
+                for i, k in enumerate(keys)
+            ],
+        )
+    async with mfa[0].sessions.begin() as db:
+        for name, key in zip(("self", "spare", "synced"), keys, strict=True):
+            grant = await issue(
+                db, uid, "passkey", "", "", bound_pair=name != "synced", signer_id=key
+            )
+            workforce[-1][name] = grant.secret.get_secret_value()
+    return keys

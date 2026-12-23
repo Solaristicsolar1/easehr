@@ -1,3 +1,4 @@
+import { AttendanceKey } from "./attendance-key";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
 import { AccessError } from "./account";
@@ -154,7 +155,7 @@ export function Attendance({
                 )}
               </>
             )}
-            {company.role === "hr" && setup.mode !== "off" && (
+            {company.role === "hr" && (
               <label>
                 Employee record
                 <select
@@ -175,6 +176,16 @@ export function Attendance({
                   ))}
                 </select>
               </label>
+            )}
+            {(company.role === "employee" ||
+              (company.role === "hr" && member)) && (
+              <AttendanceKey
+                key={member + "-" + setup.version + "-" + setup.revision}
+                member={member}
+                session={session}
+                company={company.id}
+                lock={lock}
+              />
             )}
             {setup.revision !== undefined && (
               <>

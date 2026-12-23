@@ -234,6 +234,7 @@ export async function companyRequest(
     | "document-download"
     | "cases"
     | "attendance"
+    | "attendance-keys"
     | "site-access"
     | "geofences"
     | "team-calendar"

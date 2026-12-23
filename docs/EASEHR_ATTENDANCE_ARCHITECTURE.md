@@ -35,6 +35,9 @@ from the original plan.
 [Phase 6.11I](EASEHR_ENGINEERING_PROGRESS_39.md) gives direct managers a
 seven-day UTC calendar of visible plans and approved exceptions. Each
 time block has one main label and a separate review flag.
+[Phase 6.11J](EASEHR_ENGINEERING_PROGRESS_40.md) lets HR approve one
+device-bound account key per employee membership. A replacement needs
+a new decision. Approval alone cannot record work.
 The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate

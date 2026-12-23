@@ -39,6 +39,7 @@ from easehr.modules.authentication.sessions import (
 from easehr.modules.authentication.verification_api import _csp_hash
 from easehr.modules.organisations import (
     attendance,
+    attendance_keys,
     complaints,
     documents,
     duties,
@@ -273,6 +274,7 @@ async def dispatch(
             "/agreement-history",
             "/contract-queue",
             "/attendance",
+            "/attendance-keys",
             "/location-groups",
             "/site-access",
             "/team-calendar",
@@ -326,6 +328,9 @@ async def dispatch(
             elif path == "/location-groups":
                 company, params = location_groups.parameters(data)
                 query = text(location_groups.QUERY)
+            elif path == "/attendance-keys":
+                company, params = attendance_keys.parameters(data)
+                query = text(attendance_keys.QUERY)
             elif path == "/attendance":
                 company, params = attendance.parameters(data)
                 query = text(attendance.QUERY)

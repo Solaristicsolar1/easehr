@@ -64,10 +64,15 @@ commit and CI before continuing.
   Managers can check one week of plans and conflicts for their direct
   reports. Tests cover branch access, transfers, midnight, pagination,
   privacy, approved leave and the mobile manager view.
-- **Next** — 6.11J trusted devices. Define how companies register,
-  revoke and replace a device before accepting clock events. Continue the
-  [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with evidence, clocks and disputes.
+- **Completed** — [6.11J attendance keys](EASEHR_ENGINEERING_PROGRESS_40.md).
+  Employees request approval for their sign-in key. HR checks the person
+  and reference. Either can revoke. Tests cover wrong keys, replay,
+  company boundaries, lost keys, expiry and the mobile approval flow.
+- **Next** — 6.11K clock-in and clock-out. Require a fresh, one-use
+  proof for each action. Recheck approval, work arrangements, exemptions
+  and site policy. Plan a supervised fallback and prevent duplicate events.
+  Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
+  with breaks, visits, evidence, terminals and disputes.
   Group assignments, rest-day exceptions, travel time and notifications
   remain open alongside scoped HR delegation and split shifts.
 

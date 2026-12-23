@@ -84,6 +84,7 @@ async def issue(
     previous: str,
     *,
     bound_pair: bool = False,
+    signer_id: UUID | None = None,
 ) -> Grant:
     now = await db.scalar(text("SELECT clock_timestamp()"))
     old = digest(previous)
@@ -101,6 +102,7 @@ async def issue(
             token_hash=digest(raw),
             method=method,
             bound_pair=bound_pair,
+            signer_id=signer_id,
             browser=browser_name(agent),
             created_at=now,
             last_seen=now,

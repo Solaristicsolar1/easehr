@@ -392,7 +392,13 @@ async def finish(
                     )
                     await db.delete(flow)
                     return await issue(
-                        db, uid, "passkey", agent, previous, bound_pair=bound_pair
+                        db,
+                        uid,
+                        "passkey",
+                        agent,
+                        previous,
+                        bound_pair=bound_pair,
+                        signer_id=signer.id,
                     )
                 result, event = await _advance(db, flow, keys, request.credential)
             except (
