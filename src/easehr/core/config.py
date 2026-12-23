@@ -6,9 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 
-class Settings(BaseSettings):
+class EnvironmentSettings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", ".env.runtime"),
         env_file_encoding="utf-8",
         env_prefix="EASEHR_",
         case_sensitive=False,
@@ -16,10 +15,6 @@ class Settings(BaseSettings):
         frozen=True,
         hide_input_in_errors=True,
     )
-
-    # Application configuration
-    app_name: str = "EaseHR"
-    app_version: str = "0.1.0"
 
     environment: Literal[
         "development",
@@ -29,6 +24,23 @@ class Settings(BaseSettings):
     ] = "development"
 
     debug: bool = False
+
+    @model_validator(mode="after")
+    def validate_environment(self) -> Self:
+        """Validate environment-specific settings."""
+
+        if self.environment in {"staging", "production"} and self.debug:
+            raise ValueError("Debug mode must be disabled in staging and production.")
+
+        return self
+
+
+class Settings(EnvironmentSettings):
+    model_config = SettingsConfigDict(env_file=(".env", ".env.runtime"))
+
+    # Application configuration
+    app_name: str = "EaseHR"
+    app_version: str = "0.1.0"
 
     # PostgreSQL runtime configuration
     db_host: str = Field(default="127.0.0.1", min_length=1)
@@ -64,15 +76,6 @@ class Settings(BaseSettings):
             port=self.db_port,
             database=self.db_name,
         )
-
-    @model_validator(mode="after")
-    def validate_environment(self) -> Self:
-        """Validate environment-specific settings."""
-
-        if self.environment in {"staging", "production"} and self.debug:
-            raise ValueError("Debug mode must be disabled in staging and production.")
-
-        return self
 
 
 @lru_cache(maxsize=1)

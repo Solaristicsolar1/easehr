@@ -1,0 +1,90 @@
+"""Validate one service privately. Network access requires an explicit AI probe."""
+
+import argparse
+import asyncio
+import getpass
+import warnings
+
+from pydantic import ValidationError
+from pydantic_settings import SettingsError
+
+from easehr.core.integration_config import (
+    AISettings,
+    DeliverySettings,
+    StorageSettings,
+    WorkerSettings,
+)
+from easehr.integrations.gemini import check_gemini
+
+SERVICES = {
+    "ai": AISettings,
+    "r2": StorageSettings,
+    "redis": WorkerSettings,
+    "resend": DeliverySettings,
+}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("service", choices=SERVICES)
+    parser.add_argument(
+        "--live", action="store_true", help="Send a fixed fictional job to Gemini once"
+    )
+    parser.add_argument(
+        "--prompt-key",
+        action="store_true",
+        help="Read the Gemini key privately from a terminal",
+    )
+    args = parser.parse_args(argv)
+    if args.service != "ai" and (args.live or args.prompt_key):
+        parser.error("Only ai supports --live and --prompt-key")
+    fields = {}
+    if args.prompt_key:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                fields["gemini_api_key"] = getpass.getpass("Gemini API key (hidden) ")
+        except (EOFError, OSError, getpass.GetPassWarning):
+            print("A private terminal is required.")
+            return 2
+    try:
+        config = SERVICES[args.service](**fields)
+    except ValidationError as exc:
+        invalid = {
+            str(e["loc"][0])
+            for e in exc.errors(include_input=False, include_context=False)
+            if e["loc"]
+        }
+        names = sorted(
+            "EASEHR_" + name.upper()
+            for name in invalid
+            if name in SERVICES[args.service].model_fields
+        )
+        print(
+            "Invalid configuration. Check "
+            + (", ".join(names) or "the service and environment rules")
+            + "."
+        )
+        return 2
+    except SettingsError:
+        print("Unable to load service settings.")
+        return 2
+    if not args.live:
+        print(
+            f"{args.service} settings are valid for {config.environment}. No network request sent."
+        )
+        return 0
+    if config.environment == "testing":
+        print("Live checks are disabled in testing.")
+        return 2
+    if not asyncio.run(check_gemini(config)):
+        print(
+            "Gemini check failed. Verify the key, model, connectivity, quota and output limit."
+        )
+        return 1
+    print("Gemini returned the expected job title and work mode.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

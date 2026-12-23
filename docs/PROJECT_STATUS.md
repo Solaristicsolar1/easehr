@@ -72,7 +72,14 @@ commit and CI before continuing.
   A passkey signs each online action. The server checks plans and
   optional fictional geofence readings, then saves a timestamp.
   Tests cover replay, concurrency, remote work and changed approvals.
-- **Next** — 6.11L breaks, visits and terminal options. Start with
+- **Completed** — [6.12A.1 integration settings and a private Gemini check](EASEHR_ENGINEERING_PROGRESS_42.md).
+  The optional live command uses one fictional vacancy. Tests simulate
+  the model, failures, redirects and secrets echoed by a provider.
+  R2, Redis and Resend have configuration validation only.
+- **Next** — 6.12A.2 Gemini recruitment drafting. Start with a fictional
+  vacancy, validated structured output and a private preview. Keep the
+  model away from credentials, unrestricted tools and publishing authority.
+- **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   with QR, terminal connectors, offline reconciliation, evidence and disputes.
@@ -83,8 +90,20 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.11 | Continue the attendance sequence above |
-| 6.12–6.13 | Agent activity, morning briefing, safety tests and hackathon demo |
+| 6.12A | Model integration, limited tools, LangChain and LangGraph orchestration |
+| 6.12B–D | Private Cloudflare R2 storage, company policy retrieval with pgvector and isolated staging |
+| 6.12E onward | Company-specific hiring workflows, careers portal, Google job markup and assisted MyJobMag submission |
+| 6.13 | HR manager pilot with fictional records, safety tests and competition demo |
+| Later | Finish attendance, LinkedIn, offboarding and remaining specialist workflows |
+
+Prioritise a working recruitment journey. Include application intake,
+candidate evidence, human selection, communication, interview booking
+and the onboarding handoff. Keep hiring and access decisions with
+authorised people. Test that one company cannot access another's
+records, search results, agent state or publishing connections.
+The local account server still requires localhost. Do not expose it
+to pilot users. Track the morning briefing and agent activity view
+alongside the remaining work.
 
 Keep the [worker and agent requirements](EASEHR_AGENTIC_ARCHITECTURE.md)
 when planning these milestones. Build one working flow at a time. For each,

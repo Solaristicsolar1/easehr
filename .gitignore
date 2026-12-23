@@ -28,13 +28,12 @@ htmlcov/
 # OS
 .DS_Store
 
-# Local database credentials
-.env
-.env.runtime
-.env.migrator
+# Local key material
+*.pem
+*.key
+*.p12
+*.pfx
 
-# Allow configuration examples
-!.env.example
 # Local antivirus socket
 .clamav/
 

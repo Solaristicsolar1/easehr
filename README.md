@@ -7,6 +7,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 - [Design guide](DESIGN.md) and [product context](PRODUCT.md)
 - [Development checkpoint and next steps](docs/PROJECT_STATUS.md)
+- [Check integration settings and privately test Gemini](docs/EASEHR_ENGINEERING_PROGRESS_42.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)
