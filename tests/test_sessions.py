@@ -548,7 +548,7 @@ async def test_restore(workforce, account, mfa):
             ) is (factory is mfa[0].sessions)
 
 
-async def test_workforce_browser(client, workforce):
+async def test_workforce_browser(client, workforce, companies):
     import shutil
 
     from playwright.async_api import async_playwright
@@ -580,7 +580,7 @@ async def test_workforce_browser(client, workforce):
 
             await page.route(ORIGIN + "/**", serve)
             await page.goto(ORIGIN + "/workforce")
-            await page.locator("#people button").filter(has_text="Ada").click()
+            await page.locator(f'#people button[data-id="{companies[-1]}"]').click()
             await page.get_by_text("Job assignment").wait_for()
             await page.locator("article select").first.select_option(index=1)
             page.on("dialog", lambda dialog: dialog.accept())

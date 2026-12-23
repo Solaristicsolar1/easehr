@@ -31,7 +31,11 @@ requests and HR decisions. An approved period appears alongside each
 overlapping shift. Evidence verification is still open.
 [Phase 6.11H](EASEHR_ENGINEERING_PROGRESS_38.md) adds partial annual
 leave within one scheduled shift. Approved intervals appear separately
-from the original plan. The rest of this guide describes the design for future phases.
+from the original plan.
+[Phase 6.11I](EASEHR_ENGINEERING_PROGRESS_39.md) gives direct managers a
+seven-day UTC calendar of visible plans and approved exceptions. Each
+time block has one main label and a separate review flag.
+The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

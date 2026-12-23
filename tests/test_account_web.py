@@ -813,6 +813,7 @@ async def test_partial_leave_dashboard(
 
         await screen.set_viewport_size({"width": 390, "height": 844})
         await open_partial("self")
+        assert await screen.get_by_role("region", name="Team calendar").count() == 0
         await screen.get_by_label("Shift start date").fill(first)
         await screen.get_by_role("button", name="Check shift").click()
         await screen.get_by_label("Time off starts").fill("12:00")
@@ -826,6 +827,16 @@ async def test_partial_leave_dashboard(
         await screen.get_by_role("button", name="Approve partial leave").click()
         await screen.get_by_role("button", name="Confirm approval", exact=True).click()
         await expect(screen.get_by_text("120 of 480 min · approved")).to_be_visible()
+        await screen.emulate_media(color_scheme="dark")
+        calendar = screen.get_by_role("region", name="Team calendar")
+        await calendar.get_by_label("Week starting (UTC)").fill(first)
+        await calendar.get_by_role("button", name="View week").click()
+        await expect(calendar.get_by_text("On leave", exact=True)).to_be_visible()
+        await expect(calendar.get_by_text("Remote", exact=True)).to_have_count(2)
+        await calendar.locator(".calendarDays button").nth(1).click()
+        await expect(calendar.get_by_text("No visible plan")).to_be_visible()
+        await calendar.get_by_label("Week starting (UTC)").fill(f"{year}-02-01")
+        await expect(calendar.get_by_text("No visible plan")).to_have_count(0)
         assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     finally:
         async with account[1].begin() as db:

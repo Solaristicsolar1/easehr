@@ -236,6 +236,7 @@ export async function companyRequest(
     | "attendance"
     | "site-access"
     | "geofences"
+    | "team-calendar"
     | "schedules"
     | "partial-leave"
     | "duties"

@@ -650,6 +650,18 @@ async def test_official_duty_leave_review(leave, locations, schedule_api, compan
     ).status_code == 403
     after = (await post("self", first=day(0))).json()["days"][0]
     assert after["duties"][0]["review"]
+    calendar = await post("manager", "view", "team-calendar", first=day(0))
+    assert all(
+        token not in calendar.text
+        for token in ("annual", "training", "register", "errand", request, ticket)
+    )
+    blocks = calendar.json()["people"][0]["items"]
+    assert all(b["kind"] == "leave" for b in blocks)
+    assert [(b["start"], b["end"]) for b in blocks if b["review"]] == [
+        ("08:00", "09:00"),
+        ("09:00", "11:00"),
+        ("11:00", "17:00"),
+    ]
     assert (await leave("self")).json()["balances"]["annual"]["approved"] == 4
     result = (await post("self", "list", "duties")).json()
     assert all(row["review"] for row in result["items"])
@@ -734,6 +746,15 @@ async def test_partial_leave_balance_and_conflicts(
         "approved": 0.25,
     }
     row = (await post("self", first=day(0))).json()["days"][0]
+    calendar = await post("manager", "view", "team-calendar", first=day(0))
+    assert calendar.json()["people"][0]["items"] == [
+        {"day": day(0), "start": start, "end": end, "kind": kind, "review": False}
+        for start, end, kind in [
+            ("08:00", "12:00", "remote"),
+            ("12:00", "14:00", "leave"),
+            ("14:00", "16:00", "remote"),
+        ]
+    ]
     assert row["time_off"] == [
         {"start": day(0) + " 12:00", "end": day(0) + " 14:00", "minutes": 120}
     ]

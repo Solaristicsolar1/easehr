@@ -178,3 +178,26 @@ AI may flag an inconsistency for a person to investigate. It must never
 grant access, approve itself, change wages or decide discipline. Treat
 uploaded instructions as data. Include repeated events, concurrent
 changes, outages, privacy review and realistic load tests in every release.
+
+## Team calendar
+
+[Phase 6.11I](EASEHR_ENGINEERING_PROGRESS_39.md) reads one database
+snapshot per page. The server checks the account cookie and matching
+session ID. PostgreSQL requires a fresh session backed by a registered
+key pair, a verified active manager and an active verified Root Owner.
+The manager cannot supply a list of employees. The database finds active
+verified direct reports in that company again on every page.
+
+Only the newest schedule entry for each local date counts. A cleared
+shift stays cleared. Shifts and duties must match the employee's current
+assignment. Office shifts also require current permissions for both
+people at the same active site through the end of the shift. The worker's
+grant version must still match the plan. Hidden shifts are removed
+before splitting time blocks so their boundaries cannot reveal hours.
+
+The calendar returns names, dates, UTC times, broad labels, review flags
+and a membership cursor when another page exists. Leave and duty types,
+balances, proof and branch details stay out. A manager may still infer
+a reason from timing or information learned elsewhere. Existing leave
+and duty screens have their own permissions. An open page or screenshot
+can outlive a transfer. Reload before acting and keep screens private.

@@ -250,7 +250,7 @@ async def test_document_validation():
         )
 
 
-async def test_document_browser(files, client, workforce, tmp_path):
+async def test_document_browser(files, client, workforce, tmp_path, companies):
     import shutil
 
     from playwright.async_api import async_playwright
@@ -285,7 +285,7 @@ async def test_document_browser(files, client, workforce, tmp_path):
             await page.route(ORIGIN + "/**", serve)
             page.on("dialog", lambda dialog: dialog.accept())
             await page.goto(ORIGIN + "/workforce")
-            await page.locator("#people button").filter(has_text="Ada").click()
+            await page.locator(f'#people button[data-id="{companies[-1]}"]').click()
             await page.get_by_text("View documents").click()
             await page.get_by_label("Document type").select_option("letter")
             await page.locator("input[type=date]").fill(upload()["expires_on"])

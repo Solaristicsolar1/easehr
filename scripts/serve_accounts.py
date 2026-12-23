@@ -78,6 +78,7 @@ COMPANY_ACTIONS = {
     "attendance": "/attendance",
     "location-groups": "/location-groups",
     "site-access": "/site-access",
+    "team-calendar": "/team-calendar",
     "schedules": "/schedules",
     "partial-leave": "/partial-leave",
     "duties": "/duties",

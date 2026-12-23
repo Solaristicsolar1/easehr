@@ -60,11 +60,14 @@ commit and CI before continuing.
 - **Completed** — [6.11H partial annual leave](EASEHR_ENGINEERING_PROGRESS_38.md).
   Employees request time within a scheduled shift. The direct manager
   reviews it. Partial and whole days share the annual allowance.
-- **Next** — 6.11I shared calendar and conflicts. Limit access to the
-  correct team and dates, show availability without private categories
-  and highlight changes that need review. Continue the
+- **Completed** — [6.11I team calendar](EASEHR_ENGINEERING_PROGRESS_39.md).
+  Managers can check one week of plans and conflicts for their direct
+  reports. Tests cover branch access, transfers, midnight, pagination,
+  privacy, approved leave and the mobile manager view.
+- **Next** — 6.11J trusted devices. Define how companies register,
+  revoke and replace a device before accepting clock events. Continue the
   [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with evidence, trusted devices and disputes.
+  with evidence, clocks and disputes.
   Group assignments, rest-day exceptions, travel time and notifications
   remain open alongside scoped HR delegation and split shifts.
 

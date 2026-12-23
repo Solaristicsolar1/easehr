@@ -50,6 +50,7 @@ from easehr.modules.organisations import (
     partial_leave,
     schedules,
     site_access,
+    team_calendar,
     workforce,
 )
 from easehr.modules.organisations.ownership import Decision, decide
@@ -274,6 +275,7 @@ async def dispatch(
             "/attendance",
             "/location-groups",
             "/site-access",
+            "/team-calendar",
             "/schedules",
             "/partial-leave",
             "/duties",
@@ -312,6 +314,9 @@ async def dispatch(
             elif path == "/partial-leave":
                 company, params = partial_leave.parameters(data)
                 query = text(partial_leave.QUERY)
+            elif path == "/team-calendar":
+                company, params = team_calendar.parameters(data)
+                query = text(team_calendar.QUERY)
             elif path == "/schedules":
                 company, params = schedules.parameters(data)
                 query = text(schedules.QUERY)

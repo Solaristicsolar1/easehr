@@ -1,3 +1,4 @@
+import { TeamCalendar } from "./team-calendar";
 import { PartialLeave } from "./partial-leave";
 import { Duties } from "./duties";
 import { Schedule } from "./schedule";
@@ -55,6 +56,14 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {role === "manager" && (
+        <TeamCalendar
+          key={"calendar-" + company.id}
+          company={company.id}
+          session={session}
+          lock={lock}
+        />
+      )}
       {(company.role === "employee" ||
         (company.role === "manager" && company.scope === "team") ||
         (company.role === "hr" && canManage)) && (

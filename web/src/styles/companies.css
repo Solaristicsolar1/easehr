@@ -351,3 +351,39 @@
 .partialLeave fieldset > p:first-child {
   margin: 12px 0 0;
 }
+
+.calendarDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 20px 0 16px;
+  gap: 2px;
+}
+.calendarDays button {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--body);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.calendarDays button:hover {
+  border-color: var(--accent);
+}
+.calendarDays button[aria-pressed="true"] {
+  background: var(--primary-600);
+  color: var(--neutral-0);
+}
+.calendarDays strong {
+  display: block;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.calendarBlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 4px;
+}
