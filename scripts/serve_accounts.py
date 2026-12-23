@@ -77,6 +77,7 @@ COMPANY_ACTIONS = {
     "contract-queue": "/contract-queue",
     "attendance": "/attendance",
     "location-groups": "/location-groups",
+    "site-access": "/site-access",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",
     "preview": "/onboarding/preview",

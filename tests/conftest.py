@@ -422,6 +422,7 @@ async def locations(workforce, companies, account, client):
             for query in (
                 "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM attendance_policies WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM site_access_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM location_group_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM location_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM locations WHERE organisation_id=ANY(:ids)",

@@ -467,3 +467,103 @@ async def test_location_groups(
             )
             == 1
         )
+
+
+async def test_site_access(
+    locations, workforce, companies, account, client, attendance_api
+):
+    from datetime import UTC, datetime, timedelta
+
+    org, blue, _, member = companies
+    manager = workforce[1]
+    employee = str(member)
+    today = datetime.now(UTC).date()
+    last = (today + timedelta(days=10)).isoformat()
+    sessions = {}
+
+    async def post(role, action="list", **fields):
+        cookie = {"cookie": f"{COOKIE}={workforce[-1][role]}"}
+        if role not in sessions:
+            reply = await client.post("/sessions", json={}, headers=cookie)
+            sessions[role] = next(
+                row["id"] for row in reply.json()["sessions"] if row["current"]
+            )
+        return await attendance_api.post(
+            "/api/v1/companies/site-access",
+            headers={**cookie, "x-easehr-session": sessions[role]},
+            json={"organisation_id": str(org), "action": action, **fields},
+        )
+
+    async def check(role, target, code):
+        result = await post(role, "check", member_id=target, site=code)
+        assert result.status_code == 200, result.text
+        return {
+            "member_id": target,
+            **{
+                k: result.json()[k]
+                for k in ("site", "version", "site_version", "epoch")
+            },
+        }
+
+    for code in ("A", "B"):
+        assert (await locations("create", **site(code))).status_code == 200
+    for role in ("manager", "self", "weak", "security", "owner"):
+        assert (
+            await post(role, "check", member_id=employee, site="A")
+        ).status_code == 403
+    assert (await post("hr", "check", member_id=manager, site="A")).status_code == 403
+    assert (
+        await post("hr", "list", organisation_id=str(blue), member_id=employee)
+    ).status_code == 403
+    assert (await post("manager", member_id=employee)).status_code == 403
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE memberships SET manager_id=:manager WHERE id=:member"),
+            {"manager": manager, "member": member},
+        )
+    a = await check("hr", employee, "A")
+    for days in (-1, 365):
+        assert (
+            await post(
+                "hr", "grant", **a, until=(today + timedelta(days=days)).isoformat()
+            )
+        ).status_code == 403
+    assert (await post("self", "grant", **a, until=last)).status_code == 403
+    assert (await post("hr", "grant", **a, until=last)).status_code == 200
+    assert (await post("hr", "grant", **a, until=last)).status_code == 403
+    b = await check("hr", employee, "B")
+    assert (await post("hr", "grant", **b, until=last)).status_code == 200
+    assert [r["site"] for r in (await post("self")).json()["sites"]] == ["A", "B"]
+    assert (await post("manager", member_id=employee)).json() == {"sites": []}
+    scope = await check("owner", manager, "A")
+    assert (
+        await post("owner", "grant", **scope, until=today.isoformat())
+    ).status_code == 200
+    assert (await post("manager", member_id=employee)).json() == {
+        "sites": [{"site": "A", "name": "Ikeja Office", "until": today.isoformat()}]
+    }
+    assert (
+        await post("owner", "revoke", **await check("owner", manager, "A"))
+    ).json() == {"sites": []}
+    assert (await post("manager", member_id=employee)).json() == {"sites": []}
+    assert (
+        await post("owner", "grant", **await check("owner", manager, "A"), until=last)
+    ).status_code == 200
+    async with account[1].begin() as db:
+        for role in ("employee", "manager"):
+            await db.execute(
+                text("UPDATE memberships SET role=:role WHERE id=:manager"),
+                {"manager": manager, "role": role},
+            )
+    assert (await post("manager")).json() == {"sites": []}
+    assert (await locations("close", code="B", version=1)).status_code == 200
+    assert (await locations("reopen", code="B", version=2)).status_code == 200
+    assert len((await post("self")).json()["sites"]) == 1
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE site_access_events SET until_date=:past WHERE member_id=:member AND code='A'"
+            ),
+            {"member": member, "past": today - timedelta(days=1)},
+        )
+    assert (await post("self")).json() == {"sites": []}

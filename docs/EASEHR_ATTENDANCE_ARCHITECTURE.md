@@ -13,7 +13,10 @@ Creating an office does not turn on attendance, collect GPS, change
 [leave](EASEHR_ENGINEERING_PROGRESS_18.md) or affect pay. [Phase 6.11A](EASEHR_ENGINEERING_PROGRESS_31.md)
 adds the company switch and individual work arrangements. [Phase 6.11B](EASEHR_ENGINEERING_PROGRESS_32.md)
 adds saved groups and a read-only CSV preview. Groups have no effect on
-worker permission or attendance. The rest of this guide describes the design for future phases.
+worker permission or attendance.
+[Phase 6.11C](EASEHR_ENGINEERING_PROGRESS_33.md) adds separate, expiring
+site permissions. A manager sees only the sites shared with a direct
+report. These records do not establish presence. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

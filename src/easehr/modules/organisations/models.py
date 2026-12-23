@@ -43,6 +43,7 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class Membership(UUIDPrimaryKeyMixin, Base):
+    site_epoch: Mapped[UUID] = mapped_column(server_default=text("gen_random_uuid()"))
     employment_version: Mapped[int] = mapped_column(server_default=text("1"))
     paused_by: Mapped[UUID | None]
     terminated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -474,6 +475,35 @@ class LocationGroupEvent(Base):
     code: Mapped[str] = mapped_column(String(32, collation="C"), primary_key=True)
     version: Mapped[int] = mapped_column(primary_key=True)
     sites: Mapped[list] = mapped_column(JSONB)
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class SiteAccessEvent(Base):
+    __tablename__ = "site_access_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "code", "site_version"],
+            [
+                "location_events.organisation_id",
+                "location_events.code",
+                "location_events.version",
+            ],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32, collation="C"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    site_version: Mapped[int]
+    epoch: Mapped[UUID]
+    until_date: Mapped[date | None]
     actor: Mapped[UUID]
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()

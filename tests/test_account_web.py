@@ -485,3 +485,74 @@ async def test_location_group_dashboard(screen, workforce, locations):
         screen.get_by_text("2 checked · 1 with issues · No locations saved")
     ).to_be_visible()
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+async def test_site_access_dashboard(screen, workforce, locations, companies, account):
+    from datetime import UTC, datetime, timedelta
+
+    assert (
+        await locations(
+            "create",
+            code="IKJ",
+            name="Ikeja",
+            zone="Africa/Lagos",
+            kind="branch",
+            address="",
+            parent_code=None,
+        )
+    ).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE memberships SET manager_id=:manager WHERE id=:member"),
+            {"manager": workforce[1], "member": companies[-1]},
+        )
+    await screen.set_viewport_size({"width": 390, "height": 844})
+
+    async def open_sites(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        if role != "self":
+            label = {
+                "owner": "Branch manager",
+                "hr": "Employee for site access",
+                "manager": "Review site access for",
+            }[role]
+            await screen.get_by_label(label).select_option(
+                workforce[1] if role == "owner" else str(companies[-1])
+            )
+        await screen.get_by_role("button", name="View site permissions").click()
+
+    for role in ("owner", "hr"):
+        await open_sites(role)
+        await screen.get_by_label("Permission site code").fill("ikj")
+        await screen.get_by_role("button", name="Verify site").click()
+        await screen.get_by_label("Last day of access").fill(
+            (datetime.now(UTC).date() + timedelta(days=4)).isoformat()
+        )
+        await screen.get_by_role("button", name="Save permission for IKJ").click()
+        await expect(screen.get_by_text("Site permission saved.")).to_be_visible()
+        assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    for role in ("self", "manager"):
+        await open_sites(role)
+        await expect(screen.get_by_text("Ikeja · IKJ", exact=True)).to_be_visible()
+        await expect(screen.get_by_role("button", name="Remove IKJ")).to_have_count(0)
+    await open_sites("owner")
+    await screen.get_by_role("button", name="Remove IKJ").click()
+    await screen.get_by_role("button", name="Confirm removal of IKJ").click()
+    await expect(screen.get_by_text("Site permission removed.")).to_be_visible()
+    await open_sites("manager")
+    await expect(
+        screen.get_by_text("No current shared site permissions.")
+    ).to_be_visible()

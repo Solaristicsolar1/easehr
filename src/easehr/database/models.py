@@ -39,6 +39,7 @@ from easehr.modules.organisations.models import (
     OwnershipPlan,
     Position,
     Signup,
+    SiteAccessEvent,
     WorkerAgreement,
 )
 from easehr.modules.users.models import User
@@ -78,6 +79,7 @@ __all__ = [
     "SecurityLog",
     "SecurityNotice",
     "Signup",
+    "SiteAccessEvent",
     "User",
     "VerificationLimit",
     "VerificationOutbox",

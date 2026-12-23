@@ -41,12 +41,16 @@ commit and CI before continuing.
   per employee when enabled. This does not record attendance.
 - **Completed** — [6.11B location groups and import preview](EASEHR_ENGINEERING_PROGRESS_32.md).
   Owners can group existing sites by code. CSV checks never create sites.
-- **Next** — 6.11C branch permissions and multi-site assignments.
-  Keep group edits separate from grants. Check what happens when a site
-  closes, an assignment expires or someone loses a role. Continue the
+- **Completed** — [6.11C branch permissions](EASEHR_ENGINEERING_PROGRESS_33.md).
+  HR grants individual sites to employees. The owner grants managers
+  a read-only view of shared sites for direct reports. Grants expire in UTC.
+- **Next** — 6.11D geofence setup and a test using fictional coordinates.
+  Include accuracy limits, overlapping sites and a fallback for review.
+  Keep live tracking off. Continue the
   [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with geofences, schedules, training, errands, device safety and disputes.
-  Bulk creation still needs a separate reviewed workflow.
+  with schedules, training, errands, device safety and disputes.
+  Branch-specific HR delegation, future start dates and reviewed bulk
+  changes remain open.
 
 ## Open milestones
 

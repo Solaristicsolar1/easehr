@@ -45,6 +45,7 @@ from easehr.modules.organisations import (
     location_groups,
     locations,
     onboarding,
+    site_access,
     workforce,
 )
 from easehr.modules.organisations.ownership import Decision, decide
@@ -268,6 +269,7 @@ async def dispatch(
             "/contract-queue",
             "/attendance",
             "/location-groups",
+            "/site-access",
             "/companies",
             "/directory",
         }:
@@ -293,6 +295,9 @@ async def dispatch(
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/site-access":
+                company, params = site_access.parameters(data)
+                query = text(site_access.QUERY)
             elif path == "/location-groups":
                 company, params = location_groups.parameters(data)
                 query = text(location_groups.QUERY)

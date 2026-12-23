@@ -52,6 +52,24 @@ decision on which sites and workers it affects. Recheck live site status
 and permissions on use. An owner account could still save the wrong group.
 Keep bulk creation separate and require review before enabling it.
 
+## Site permissions
+
+The Root Owner assigns manager scope. HR assigns employee sites.
+An active manager can read only the intersection of their own sites
+and a direct report's sites, ending at the earlier expiry. Self-service
+and manager reads omit internal versions. Existing directory, leave
+and HR permissions are unchanged.
+
+The database serializes writes with site edits, checks the membership
+and site versions and uses the latest event before evaluating expiry.
+This prevents an older permission resurfacing after removal. A membership
+change rotates the identifier used for grants. Closed or edited sites
+need fresh grants. Check again at the time of any future action.
+
+A compromised HR session can still assign incorrect sites. Before using
+these records for live clocks, add branch-level HR restrictions, independent
+approval and notification. A cached screen cannot authorize an action.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

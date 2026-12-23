@@ -234,6 +234,7 @@ export async function companyRequest(
     | "document-download"
     | "cases"
     | "attendance"
+    | "site-access"
     | "location-groups",
   data: object,
   signal?: AbortSignal,

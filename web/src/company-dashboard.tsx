@@ -1,3 +1,4 @@
+import { SiteAccess } from "./site-access";
 import { LocationGroups } from "./location-groups";
 import { Attendance } from "./attendance";
 import { useEffect, useRef, useState } from "react";
@@ -50,6 +51,17 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {(company.role === "employee" ||
+        (company.role === "manager" && company.scope === "team") ||
+        (canManage && company.role !== "admin")) && (
+        <SiteAccess
+          key={"sites-" + company.id}
+          company={company}
+          members={members}
+          session={session}
+          lock={lock}
+        />
+      )}
       {canManage && company.role === "root_owner" && (
         <LocationGroups
           key={"groups-" + company.id}
