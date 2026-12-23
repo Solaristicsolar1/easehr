@@ -86,6 +86,23 @@ could choose a very wide radius. GPS errors are estimates and locations
 can be falsified. Future clocks must independently check current policy,
 site permissions, evidence and an accessible alternative.
 
+## Dated schedules
+
+The database checks a fresh session and the active company membership
+on every request. Only HR with a device-bound pair can edit a future
+plan. Employees can read their own schedule. A direct manager's existing
+site permissions do not grant access to a worker's full schedule.
+
+Changes share the company lock with site and leave edits. Each local
+date has a version, including cleared dates. A stale employment identifier
+blocks a save. Review flags are calculated on load. The warning never
+includes leave categories. HR can still see a conflict and infer that
+someone is unavailable. Avoid including the reason in a team calendar.
+
+Time-zone rules can change. Recheck future UTC instants after time-zone
+database updates. Future attendance decisions must recheck site access,
+employment, current leave and exceptions at the time of work.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

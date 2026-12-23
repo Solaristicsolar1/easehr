@@ -538,3 +538,37 @@ class GeofenceEvent(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class ScheduleEvent(Base):
+    __tablename__ = "schedule_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id", "site", "grant_version"],
+            [
+                "site_access_events.organisation_id",
+                "site_access_events.member_id",
+                "site_access_events.code",
+                "site_access_events.version",
+            ],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    epoch: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(Text)
+    zone: Mapped[str | None] = mapped_column(Text)
+    begins: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finishes: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    site: Mapped[str | None] = mapped_column(String(32, collation="C"))
+    grant_version: Mapped[int | None]
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

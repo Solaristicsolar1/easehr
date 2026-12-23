@@ -423,9 +423,53 @@ async def locations(workforce, companies, account, client):
                 "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM attendance_policies WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM geofence_events WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM schedule_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM site_access_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM location_group_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM location_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM locations WHERE organisation_id=ANY(:ids)",
             ):
                 await db.execute(text(query), {"ids": [org, blue]})
+
+
+@pytest.fixture
+async def attendance_api(mfa):
+    import runpy
+    from pathlib import Path
+
+    import httpx
+
+    from easehr.modules.authentication.passkeys import ORIGIN
+
+    app = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py")
+    )["app"]
+    app.state.service = mfa[0]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=ORIGIN,
+        headers={"origin": ORIGIN},
+    ) as api:
+        yield api
+
+
+@pytest.fixture
+async def schedule_api(client, attendance_api, workforce, companies):
+    from easehr.modules.authentication.sessions import COOKIE
+
+    sessions = {}
+
+    async def post(role, action="view", endpoint="schedules", **fields):
+        cookie = {"cookie": f"{COOKIE}={workforce[-1][role]}"}
+        if role not in sessions:
+            reply = await client.post("/sessions", json={}, headers=cookie)
+            sessions[role] = next(
+                row["id"] for row in reply.json()["sessions"] if row["current"]
+            )
+        return await attendance_api.post(
+            "/api/v1/companies/" + endpoint,
+            headers={**cookie, "x-easehr-session": sessions[role]},
+            json={"organisation_id": str(companies[0]), "action": action, **fields},
+        )
+
+    return post

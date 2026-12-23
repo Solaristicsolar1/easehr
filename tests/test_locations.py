@@ -273,27 +273,6 @@ async def test_location_owner_cannot_cross_companies(locations, companies, accou
         )
 
 
-@pytest.fixture
-async def attendance_api(mfa):
-    import runpy
-    from pathlib import Path
-
-    import httpx
-
-    from easehr.modules.authentication.passkeys import ORIGIN
-
-    app = runpy.run_path(
-        str(Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py")
-    )["app"]
-    app.state.service = mfa[0]
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url=ORIGIN,
-        headers={"origin": ORIGIN},
-    ) as api:
-        yield api
-
-
 async def test_attendance_boundaries(
     locations, workforce, companies, client, attendance_api
 ):

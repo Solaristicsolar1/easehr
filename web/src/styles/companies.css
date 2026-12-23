@@ -328,3 +328,13 @@
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--line);
 }
+
+.scheduleDay {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  line-height: 1.55;
+}
+.scheduleDay .split .link {
+  margin: 0;
+  padding: 6px 0 6px 12px;
+}

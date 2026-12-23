@@ -1,3 +1,4 @@
+import { Schedule } from "./schedule";
 import { Geofences } from "./geofences";
 import { SiteAccess } from "./site-access";
 import { LocationGroups } from "./location-groups";
@@ -52,6 +53,16 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {(company.role === "employee" ||
+        (company.role === "hr" && canManage)) && (
+        <Schedule
+          key={"schedule-" + company.id}
+          company={company}
+          members={members}
+          session={session}
+          lock={lock}
+        />
+      )}
       {canManage && company.role === "root_owner" && (
         <Geofences
           key={"fences-" + company.id}

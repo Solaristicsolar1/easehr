@@ -612,3 +612,44 @@ async def test_geofence_dashboard(screen, workforce, locations):
     await screen.get_by_role("button", name="Test point").click()
     await expect(screen.get_by_text("Inside · Ikeja (IKJ)")).to_be_visible()
     assert not requests
+
+
+async def test_schedule_dashboard(screen, workforce, companies, locations):
+    from datetime import UTC, datetime, timedelta
+
+    first = (datetime.now(UTC).date() + timedelta(days=2)).isoformat()
+
+    async def open_week(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        if role == "hr":
+            await screen.get_by_label("Employee schedule").select_option(
+                str(companies[-1])
+            )
+        await screen.get_by_label("Seven days starting").fill(first)
+        await screen.get_by_role("button", name="View schedule").click()
+
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await open_week("hr")
+    await screen.get_by_role("button", name="Plan " + first).click()
+    await screen.get_by_label("Shift time zone").fill("Africa/Lagos")
+    await screen.get_by_label("Start time", exact=True).fill("22:00")
+    await screen.get_by_label("End time", exact=True).fill("06:00")
+    await screen.get_by_role("button", name="Save shift plan").click()
+    await expect(screen.get_by_text("Shift plan saved.")).to_be_visible()
+    await open_week("self")
+    await expect(screen.get_by_text("22:00–06:00 (+1 day) · 480 min")).to_be_visible()
+    await expect(screen.get_by_role("button", name="Plan " + first)).to_have_count(0)
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

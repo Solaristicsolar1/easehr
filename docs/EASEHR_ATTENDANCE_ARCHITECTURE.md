@@ -19,7 +19,10 @@ site permissions. A manager sees only the sites shared with a direct
 report. These records do not establish presence.
 [Phase 6.11D](EASEHR_ENGINEERING_PROGRESS_34.md) adds independent
 company defaults, site-specific boundaries and a browser simulator.
-Live location collection remains off. The rest of this guide describes the design for future phases.
+Live location collection remains off.
+[Phase 6.11E](EASEHR_ENGINEERING_PROGRESS_35.md) adds individual dated
+work plans, overnight shifts and rest days. Schedules remain separate
+from attendance enforcement. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

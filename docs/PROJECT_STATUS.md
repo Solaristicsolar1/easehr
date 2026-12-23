@@ -47,12 +47,16 @@ commit and CI before continuing.
 - **Completed** — [6.11D company geofences](EASEHR_ENGINEERING_PROGRESS_34.md).
   Each owner can set company defaults and site overrides. Fictional point
   tests run locally. No GPS tracking, clock-in or review tickets.
-- **Next** — 6.11E schedules and hybrid work. Plan work days by site,
-  remote days, rest days, local time zones and overnight shifts. Continue
-  the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with training, errands, device safety and disputes.
-  Branch-specific HR delegation, future start dates and reviewed bulk
-  changes remain open.
+- **Completed** — [6.11E dated hybrid schedules](EASEHR_ENGINEERING_PROGRESS_35.md).
+  HR can plan future office, remote, overnight and rest days. Employees
+  can read their own seven-day plans. No clock-ins or automatic absences.
+- **Next** — 6.11F calendar rules and recurring schedules. Preview
+  conflicts with existing shifts, site permissions, holidays and approved
+  leave before saving. Continue the
+  [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
+  with partial leave, training, errands, device safety and disputes.
+  Branch-specific HR delegation, future grant start dates and reviewed
+  bulk changes remain open.
 
 ## Open milestones
 

@@ -547,3 +547,28 @@ async def test_deadline_rollback_restart_and_competing_workers(leave, account):
         ).one()
         assert row.state == row.outcome == "expired"
         assert row.decided_by is None and row.closed_at and row.completed_at
+
+
+async def test_schedule_leave_conflict(leave, locations, schedule_api, companies):
+    await configure(leave)
+    base = {"member_id": str(companies[-1]), "first": day(0)}
+    epoch = (await schedule_api("hr", **base)).json()["epoch"]
+    shift = {
+        **base,
+        "epoch": epoch,
+        "version": 0,
+        "day": day(0),
+        "start": "09:00",
+        "end": "17:00",
+        "kind": "remote",
+        "zone": "UTC",
+    }
+    assert (await schedule_api("hr", "plan", **shift)).status_code == 200
+    ticket = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    assert (await leave("manager", "approve", request_id=ticket)).status_code == 200
+    view = (await schedule_api("self", first=day(0))).json()
+    assert view["days"][0]["review"]
+    assert "annual" not in str(view)
+    shift.update(day=day(2))
+    assert (await schedule_api("hr", "plan", **shift)).status_code == 403
+    assert (await leave("self")).json()["balances"]["annual"]["approved"] == 4

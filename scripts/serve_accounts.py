@@ -78,6 +78,7 @@ COMPANY_ACTIONS = {
     "attendance": "/attendance",
     "location-groups": "/location-groups",
     "site-access": "/site-access",
+    "schedules": "/schedules",
     "geofences": "/geofences",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",
