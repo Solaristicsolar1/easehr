@@ -700,3 +700,47 @@ async def test_recurring_dashboard(screen, workforce, companies, locations):
     await publish.click()
     await expect(screen.get_by_text("Published 2 dates.", exact=False)).to_be_visible()
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+async def test_official_duty_dashboard(screen, workforce, companies):
+    from datetime import UTC, datetime, timedelta
+
+    day = (datetime.now(UTC).date() + timedelta(days=2)).isoformat()
+
+    async def open_duties(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        if role == "hr":
+            await screen.get_by_label("Duty employee").select_option(str(companies[-1]))
+        await screen.get_by_role("button", name="View duties").click()
+
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await open_duties("self")
+    await screen.get_by_role("button", name="New duty request").click()
+    await screen.get_by_label("Duty start date").fill(day)
+    await screen.get_by_label("Duty end date").fill(day)
+    await screen.get_by_label("Duty start time").fill("09:00")
+    await screen.get_by_label("Duty end time").fill("11:00")
+    await screen.get_by_label("Duty time zone").fill("Africa/Lagos")
+    await screen.get_by_role("button", name="Send for HR review").click()
+    await expect(screen.get_by_text("Training · Awaiting HR")).to_be_visible()
+    await expect(screen.get_by_role("button", name="Approve duty")).to_have_count(0)
+    await open_duties("hr")
+    await screen.get_by_role("button", name="Approve duty").click()
+    await screen.get_by_role("button", name="Confirm approve").click()
+    await expect(screen.get_by_text("Training · Approved")).to_be_visible()
+    await open_duties("self")
+    await expect(screen.get_by_text("Attendance remains unverified.")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

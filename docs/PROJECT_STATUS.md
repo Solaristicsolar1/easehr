@@ -53,13 +53,17 @@ commit and CI before continuing.
 - **Completed** — [6.11F recurring shifts and company holidays](EASEHR_ENGINEERING_PROGRESS_36.md).
   HR can preview a weekly pattern for 2–12 weeks and publish eligible
   dates together. Scheduling holidays leave balances unchanged.
-- **Next** — 6.11G official duties. Start with approved training,
-  errands and temporary assignments. Preserve leave and separate what
-  was planned from proof of attendance. Continue the
+- **Completed** — [6.11G official duties](EASEHR_ENGINEERING_PROGRESS_37.md).
+  Employees and direct managers can propose duties for one person.
+  HR reviews each request. Schedules show approved overlaps separately.
+  Attendance remains unverified.
+- **Next** — 6.11H partial-day leave and conflict handling. Preserve
+  existing full-day balances and check the exact time against shifts,
+  duties and other leave. Continue the
   [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with partial leave, shared calendars, device safety and disputes.
-  Branch-specific HR delegation, future grant start dates, split shifts
-  and multi-worker publishing remain open.
+  with shared calendars, evidence, trusted devices and disputes.
+  Group assignments, rest-day exceptions, travel time and notifications
+  remain open alongside scoped HR delegation and split shifts.
 
 ## Open milestones
 

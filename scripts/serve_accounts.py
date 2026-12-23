@@ -79,6 +79,7 @@ COMPANY_ACTIONS = {
     "location-groups": "/location-groups",
     "site-access": "/site-access",
     "schedules": "/schedules",
+    "duties": "/duties",
     "geofences": "/geofences",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",

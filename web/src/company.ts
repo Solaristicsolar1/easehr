@@ -237,6 +237,7 @@ export async function companyRequest(
     | "site-access"
     | "geofences"
     | "schedules"
+    | "duties"
     | "location-groups",
   data: object,
   signal?: AbortSignal,

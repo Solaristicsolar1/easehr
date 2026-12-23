@@ -579,3 +579,74 @@ async def test_schedule_leave_conflict(leave, locations, schedule_api, companies
     preview = (await schedule_api("hr", "preview", weeks=2, **shift)).json()
     assert preview["rows"][0]["status"] == "Skip holiday"
     assert view["holidays"] == [day(1)]
+
+
+async def test_official_duty_leave_review(leave, locations, schedule_api, companies):
+    await configure(leave)
+    post = schedule_api
+    member = str(companies[-1])
+    base = {"member_id": member, "first": day(0)}
+    epoch = (await post("hr", **base)).json()["epoch"]
+    shift = {
+        **base,
+        "epoch": epoch,
+        "version": 0,
+        "day": day(0),
+        "start": "09:00",
+        "end": "17:00",
+        "kind": "remote",
+        "zone": "UTC",
+    }
+    assert (await post("hr", "plan", **shift)).status_code == 200
+    proposal = {
+        "first": day(0),
+        "last": day(0),
+        "start": "08:00",
+        "end": "11:00",
+        "kind": "training",
+        "zone": "UTC",
+        "arrangement": "offsite",
+        "evidence": "register",
+    }
+    pending = await post("manager", "propose", "duties", member_id=member, **proposal)
+    assert pending.status_code == 200, pending.text
+    item = pending.json()["items"][0]
+    assert item["source"] == "Manager"
+    assert "duties" not in (await post("self", first=day(0))).json()["days"][0]
+    assert (
+        await post(
+            "manager", "approve", "duties", member_id=member, ticket=item["ticket"]
+        )
+    ).status_code == 403
+    assert (
+        await post("hr", "approve", "duties", member_id=member, ticket=item["ticket"])
+    ).status_code == 200
+    before = (await post("self", first=day(0))).json()["days"][0]
+    assert before["minutes"] == 480
+    assert before["duties"] == [
+        {
+            "kind": "training",
+            "arrangement": "offsite",
+            "start": day(0) + " 09:00",
+            "end": day(0) + " 11:00",
+            "review": False,
+        }
+    ]
+    other = await post(
+        "self",
+        "propose",
+        "duties",
+        **(proposal | {"start": "11:00", "end": "12:00", "kind": "errand"}),
+    )
+    ticket = other.json()["items"][0]["ticket"]
+    request = (await leave("self", "submit", **APPLICATION)).json()["id"]
+    assert (await leave("manager", "approve", request_id=request)).status_code == 200
+    assert (
+        await post("hr", "approve", "duties", member_id=member, ticket=ticket)
+    ).status_code == 403
+    after = (await post("self", first=day(0))).json()["days"][0]
+    assert after["duties"][0]["review"]
+    assert (await leave("self")).json()["balances"]["annual"]["approved"] == 4
+    result = (await post("self", "list", "duties")).json()
+    assert all(row["review"] for row in result["items"])
+    assert "annual" not in str(result)

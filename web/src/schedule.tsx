@@ -1,3 +1,4 @@
+import { dutyNames, type DutyBlock } from "./duties";
 import { useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { AccessError } from "./account";
@@ -11,6 +12,7 @@ const labels = {
   clear: "Unplanned",
 };
 type Day = {
+  duties?: DutyBlock[];
   day: string;
   version: number;
   kind: keyof typeof labels;
@@ -329,6 +331,20 @@ export function Schedule({
                       <div>{row.zone}</div>
                     </>
                   )}
+                  {row?.duties?.map((block) => (
+                    <p
+                      key={block.start + block.end + block.kind}
+                      className="orgNote"
+                    >
+                      <strong>
+                        {block.review ? "Review duty" : "Approved duty"} ·{" "}
+                        {dutyNames[block.kind]}
+                      </strong>
+                      <br />
+                      {block.start} to {block.end} ·{" "}
+                      {block.arrangement === "remote" ? "Remote" : "Off site"}
+                    </p>
+                  ))}
                   {row?.review && (
                     <p className="orgNote">
                       HR review needed. Check holidays, leave and permissions

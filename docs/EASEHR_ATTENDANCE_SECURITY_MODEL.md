@@ -122,6 +122,25 @@ Require independent review and alerts before production rollout. Adding
 a holiday flags existing shifts for review on reload. It does not cancel
 them or notify workers automatically.
 
+## Official duties
+
+Employees can propose their own duty. Managers can propose for direct
+reports. Only separate HR accounts can decide. The database checks the
+employee, reporting line, requester and company again on approval. A
+change in the employee's membership identifier for site permissions
+removes earlier duties from the active view. Keep the history for review.
+
+A company lock serializes proposals and decisions with calendar changes.
+The request, decision and any cancellation retain actor IDs and times.
+The current schedule shows approved intersections only. A later conflict
+flags the duty for review. The employee's leave category stays private.
+
+A manager and reviewer could still collude. A retrospective request
+needs independent verification. This demo records expected evidence
+only. Before production, add a protected evidence workflow, review
+of unusual patterns and a route for challenging incorrect assignments.
+Do not treat a duty as proof of attendance, overtime or site access.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

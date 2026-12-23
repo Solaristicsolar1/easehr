@@ -25,7 +25,10 @@ work plans, overnight shifts and rest days. Schedules remain separate
 from attendance enforcement.
 [Phase 6.11F](EASEHR_ENGINEERING_PROGRESS_36.md) adds weekly patterns,
 company scheduling holidays and conflict previews. Published dates
-remain individual plans. The rest of this guide describes the design for future phases.
+remain individual plans.
+[Phase 6.11G](EASEHR_ENGINEERING_PROGRESS_37.md) adds individual duty
+requests and HR decisions. An approved period appears alongside each
+overlapping shift. Evidence verification is still open. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

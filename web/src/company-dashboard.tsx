@@ -1,3 +1,4 @@
+import { Duties } from "./duties";
 import { Schedule } from "./schedule";
 import { Geofences } from "./geofences";
 import { SiteAccess } from "./site-access";
@@ -53,6 +54,17 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {(company.role === "employee" ||
+        (company.role === "manager" && company.scope === "team") ||
+        (company.role === "hr" && canManage)) && (
+        <Duties
+          key={"duties-" + company.id}
+          company={company}
+          members={members}
+          session={session}
+          lock={lock}
+        />
+      )}
       {(company.role === "employee" ||
         (company.role === "hr" && canManage)) && (
         <Schedule

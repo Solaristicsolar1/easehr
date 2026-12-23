@@ -41,6 +41,7 @@ from easehr.modules.organisations import (
     attendance,
     complaints,
     documents,
+    duties,
     geofences,
     leave,
     location_groups,
@@ -273,6 +274,7 @@ async def dispatch(
             "/location-groups",
             "/site-access",
             "/schedules",
+            "/duties",
             "/geofences",
             "/companies",
             "/directory",
@@ -302,6 +304,9 @@ async def dispatch(
             elif path == "/geofences":
                 company, params = geofences.parameters(data)
                 query = text(geofences.QUERY)
+            elif path == "/duties":
+                company, params = duties.parameters(data)
+                query = text(duties.QUERY)
             elif path == "/schedules":
                 company, params = schedules.parameters(data)
                 query = text(schedules.QUERY)

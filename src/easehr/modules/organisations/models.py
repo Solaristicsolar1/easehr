@@ -586,3 +586,35 @@ class ScheduleHoliday(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class OfficialDuty(Base):
+    __tablename__ = "official_duties"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        Index("duty_employee", "organisation_id", "member_id", "begins"),
+    )
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    epoch: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(Text)
+    arrangement: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[str] = mapped_column(Text)
+    zone: Mapped[str] = mapped_column(Text)
+    begins: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finishes: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    requester: Mapped[UUID]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    state: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[UUID | None]
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[UUID | None]
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
