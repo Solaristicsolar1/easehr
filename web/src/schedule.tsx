@@ -12,6 +12,7 @@ const labels = {
   clear: "Unplanned",
 };
 type Day = {
+  time_off?: { start: string; end: string; minutes: number }[];
   duties?: DutyBlock[];
   day: string;
   version: number;
@@ -331,6 +332,12 @@ export function Schedule({
                       <div>{row.zone}</div>
                     </>
                   )}
+                  {row?.time_off?.map((block) => (
+                    <p key={block.start} className="orgNote">
+                      Approved time off · {block.start} to {block.end} ·{" "}
+                      {block.minutes} min
+                    </p>
+                  ))}
                   {row?.duties?.map((block) => (
                     <p
                       key={block.start + block.end + block.kind}

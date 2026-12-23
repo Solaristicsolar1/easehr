@@ -618,3 +618,52 @@ class OfficialDuty(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by: Mapped[UUID | None]
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PartialLeave(Base):
+    __tablename__ = "partial_leave_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id", "day", "shift_version"],
+            [
+                "schedule_events.organisation_id",
+                "schedule_events.member_id",
+                "schedule_events.day",
+                "schedule_events.version",
+            ],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "manager_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "year", "policy_version"],
+            [
+                "leave_policies.organisation_id",
+                "leave_policies.year",
+                "leave_policies.version",
+            ],
+        ),
+        Index("partial_employee", "organisation_id", "year", "member_id"),
+    )
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    manager_id: Mapped[UUID]
+    day: Mapped[date]
+    year: Mapped[int]
+    shift_version: Mapped[int]
+    policy_version: Mapped[int]
+    begins: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finishes: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    minutes: Mapped[int]
+    shift_minutes: Mapped[int]
+    requester: Mapped[UUID]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    state: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[UUID | None]
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

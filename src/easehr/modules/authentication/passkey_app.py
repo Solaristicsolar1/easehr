@@ -47,6 +47,7 @@ from easehr.modules.organisations import (
     location_groups,
     locations,
     onboarding,
+    partial_leave,
     schedules,
     site_access,
     workforce,
@@ -274,6 +275,7 @@ async def dispatch(
             "/location-groups",
             "/site-access",
             "/schedules",
+            "/partial-leave",
             "/duties",
             "/geofences",
             "/companies",
@@ -307,6 +309,9 @@ async def dispatch(
             elif path == "/duties":
                 company, params = duties.parameters(data)
                 query = text(duties.QUERY)
+            elif path == "/partial-leave":
+                company, params = partial_leave.parameters(data)
+                query = text(partial_leave.QUERY)
             elif path == "/schedules":
                 company, params = schedules.parameters(data)
                 query = text(schedules.QUERY)

@@ -338,3 +338,16 @@
   margin: 0;
   padding: 6px 0 6px 12px;
 }
+
+.partialLeave {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.partialLeave > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.partialLeave fieldset > p:first-child {
+  margin: 12px 0 0;
+}

@@ -52,6 +52,10 @@ async def leave(client, workforce, companies, account):
     finally:
         async with account[1].begin() as db:
             await db.execute(
+                text("DELETE FROM partial_leave_requests WHERE organisation_id=:org"),
+                {"org": org},
+            )
+            await db.execute(
                 text("DELETE FROM leave_requests WHERE organisation_id=:org"),
                 {"org": org},
             )
@@ -650,3 +654,149 @@ async def test_official_duty_leave_review(leave, locations, schedule_api, compan
     result = (await post("self", "list", "duties")).json()
     assert all(row["review"] for row in result["items"])
     assert "annual" not in str(result)
+
+
+async def test_partial_leave_balance_and_conflicts(
+    leave, locations, schedule_api, companies
+):
+    await configure(leave)
+    post = schedule_api
+    base = {"member_id": str(companies[-1]), "first": day(0)}
+    epoch = (await post("hr", **base)).json()["epoch"]
+    shift = {
+        **base,
+        "epoch": epoch,
+        "version": 0,
+        "day": day(0),
+        "start": "08:00",
+        "end": "16:00",
+        "kind": "remote",
+        "zone": "UTC",
+    }
+    assert (await post("hr", "plan", **shift)).status_code == 200
+
+    def request(role, action, **fields):
+        return post(role, action, "partial-leave", year=YEAR, **fields)
+
+    part = {
+        "day": day(0),
+        "first": day(0),
+        "last": day(0),
+        "start": "12:00",
+        "end": "14:00",
+        "zone": "UTC",
+        "shift_version": 1,
+        "policy_version": 1,
+    }
+    for role in ("manager", "owner", "hr", "weak"):
+        assert (await request(role, "submit", **part)).status_code == 403
+    for change in (
+        {"start": "07:00"},
+        {"start": "08:00", "end": "16:00"},
+        {"shift_version": 2},
+        {"policy_version": 2},
+        {"organisation_id": str(companies[1])},
+    ):
+        assert (await request("self", "submit", **(part | change))).status_code == 403
+    assert (await request("self", "submit", **part, minutes=1)).status_code == 400
+    results = await asyncio.gather(
+        *(request("self", "submit", **part) for _ in range(2))
+    )
+    assert sorted(r.status_code for r in results) == [200, 403]
+    item = (await request("manager", "list")).json()["items"][0]
+    ticket = item["ticket"]
+    assert item["minutes"] == 120 and item["shift_minutes"] == 480
+    assert (await leave("self")).json()["balances"]["annual"] == {
+        "allowance": 4,
+        "pending": 0.25,
+        "available": 3.75,
+        "approved": 0,
+    }
+    assert (await request("self", "approve", ticket=ticket)).status_code == 403
+    assert (await leave("self", "submit", **APPLICATION)).status_code == 403
+    assert (
+        await leave(
+            "self", "submit", **(APPLICATION | {"starts": day(7), "ends": day(10)})
+        )
+    ).status_code == 403
+    assert (
+        await leave("owner", "configure", **(POLICY | {"annual": 0, "version": 1}))
+    ).status_code == 403
+    assert (await post("hr", "plan", **(shift | {"version": 1}))).status_code == 403
+    assert (await request("manager", "approve", ticket=ticket)).json()["items"][0][
+        "state"
+    ] == "approved"
+    assert (await request("manager", "approve", ticket=ticket)).status_code == 403
+    assert (await leave("self")).json()["balances"]["annual"] == {
+        "allowance": 4,
+        "pending": 0,
+        "available": 3.75,
+        "approved": 0.25,
+    }
+    row = (await post("self", first=day(0))).json()["days"][0]
+    assert row["time_off"] == [
+        {"start": day(0) + " 12:00", "end": day(0) + " 14:00", "minutes": 120}
+    ]
+    assert not row["review"]
+    duty = {
+        "kind": "errand",
+        "arrangement": "offsite",
+        "evidence": "manager",
+        "first": day(0),
+        "last": day(0),
+        "start": "13:00",
+        "end": "15:00",
+        "zone": "UTC",
+    }
+    assert (await post("self", "propose", "duties", **duty)).status_code == 403
+    duty.update(start="14:00")
+    assert (await post("self", "propose", "duties", **duty)).status_code == 200
+    assert (
+        await request("self", "submit", **(part | {"start": "14:00", "end": "15:00"}))
+    ).status_code == 403
+    for actor, decision in (("self", "withdraw"), ("manager", "reject")):
+        result = await request(
+            "self", "submit", **(part | {"start": "11:00", "end": "12:00"})
+        )
+        ticket = result.json()["items"][0]["ticket"]
+        assert (await request(actor, decision, ticket=ticket)).status_code == 200
+        assert (await leave("self")).json()["balances"]["annual"]["available"] == 3.75
+
+
+async def test_partial_overnight(leave, locations, schedule_api, companies):
+    await configure(leave)
+    post = schedule_api
+    base = {"member_id": str(companies[-1]), "first": day(2)}
+    epoch = (await post("hr", **base)).json()["epoch"]
+    shift = {
+        **base,
+        "epoch": epoch,
+        "version": 0,
+        "day": day(2),
+        "start": "22:00",
+        "end": "02:00",
+        "kind": "remote",
+        "zone": "UTC",
+    }
+    assert (await post("hr", "plan", **shift)).status_code == 200
+    part = {
+        "year": YEAR,
+        "day": day(2),
+        "first": day(2),
+        "last": day(3),
+        "start": "23:00",
+        "end": "01:00",
+        "zone": "UTC",
+        "shift_version": 1,
+        "policy_version": 1,
+    }
+    item = (await post("self", "submit", "partial-leave", **part)).json()["items"][0]
+    assert (await leave("self")).json()["balances"]["annual"]["pending"] == 0.5
+    assert (
+        await post("hr", "holiday", day=day(3), version=0, closed=True)
+    ).status_code == 200
+    assert (
+        await post(
+            "manager", "approve", "partial-leave", year=YEAR, ticket=item["ticket"]
+        )
+    ).status_code == 403

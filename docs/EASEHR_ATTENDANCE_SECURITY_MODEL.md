@@ -141,6 +141,24 @@ only. Before production, add a protected evidence workflow, review
 of unusual patterns and a route for challenging incorrect assignments.
 Do not treat a duty as proof of attendance, overtime or site access.
 
+## Partial annual leave
+
+The server uses a saved shift version and the current policy. It derives
+elapsed minutes in UTC and reserves the fraction against the employee's
+annual balance. Company-level locking protects both whole and partial
+requests from concurrent spending. Only the employee can withdraw.
+Approval checks the current direct manager, registered key pair, site
+permission, employment, policy, holiday and competing time blocks again.
+
+Expired requests are identified when reading records and checking
+balances. No separate worker updates their stored pending state.
+Approved and pending blocks protect the shift against replacement.
+Schedules expose approved times without a reason. Restrict these times
+to authorised planners. The manager can infer annual leave because
+this is the only supported partial category. Avoid collecting medical
+details. Before production, add correction and escalation paths for
+disputed approvals and changes to the underlying work calendar.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

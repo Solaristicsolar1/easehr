@@ -146,7 +146,7 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
         typeof r.role === "string" &&
         ["employee", "manager", "root_owner"].includes(r.role) &&
         (r.policy_version === null || Number.isInteger(r.policy_version)) &&
-        (r.annual_available === null || Number.isInteger(r.annual_available)) &&
+        (r.annual_available === null || Number.isFinite(r.annual_available)) &&
         typeof r.limited === "boolean" &&
         Array.isArray(r.requests) &&
         r.requests.every(
@@ -237,6 +237,7 @@ export async function companyRequest(
     | "site-access"
     | "geofences"
     | "schedules"
+    | "partial-leave"
     | "duties"
     | "location-groups",
   data: object,

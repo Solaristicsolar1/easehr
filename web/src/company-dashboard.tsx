@@ -1,3 +1,4 @@
+import { PartialLeave } from "./partial-leave";
 import { Duties } from "./duties";
 import { Schedule } from "./schedule";
 import { Geofences } from "./geofences";
@@ -272,6 +273,18 @@ function LeavePanel({
       {state.status === "ready" && (
         <>
           <LeaveRecords summary={state.summary} />
+          {role !== "root_owner" && state.summary.policy_version !== null && (
+            <PartialLeave
+              key={company + year}
+              company={company}
+              session={session}
+              year={year}
+              manager={role === "manager"}
+              version={state.summary.policy_version}
+              lock={lock}
+              refresh={() => setReload((v) => v + 1)}
+            />
+          )}
           <a
             href={
               "/companies/leave#" +
@@ -318,8 +331,8 @@ function LeaveRecords({ summary }: { summary: LeaveSummary }) {
       {requests.length === 0 && (
         <p>
           {summary.role === "manager"
-            ? "No direct-report requests this year."
-            : "You have no requests this year."}
+            ? "No full-day team requests this year."
+            : "You have no full-day requests this year."}
         </p>
       )}
       {requests.length > 0 && (

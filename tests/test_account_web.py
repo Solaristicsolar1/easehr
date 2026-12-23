@@ -744,3 +744,96 @@ async def test_official_duty_dashboard(screen, workforce, companies):
     await open_duties("self")
     await expect(screen.get_by_text("Attendance remains unverified.")).to_be_visible()
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+async def test_partial_leave_dashboard(
+    screen, workforce, companies, client, locations, schedule_api, account
+):
+    from datetime import UTC, datetime, timedelta
+
+    year = datetime.now(UTC).year + 1
+    first = (datetime(year, 1, 12, tzinfo=UTC) + timedelta(days=1)).date().isoformat()
+    org = companies[0]
+    change, manager, job, _, tokens = workforce
+    assert (
+        await change("hr", "assign", position_id=job, manager_id=manager, version=1)
+    ).status_code == 200
+    policy = {
+        "organisation_id": str(org),
+        "action": "configure",
+        "year": year,
+        "annual": 4,
+        "parental": 0,
+        "sick": 0,
+        "weekdays": [1, 2, 3, 4, 5, 6, 7],
+        "holidays": [],
+        "version": 0,
+    }
+    assert (
+        await client.post(
+            "/leave", json=policy, headers={"cookie": f"{COOKIE}={tokens['owner']}"}
+        )
+    ).status_code == 200
+    try:
+        base = {"member_id": str(companies[-1]), "first": first}
+        epoch = (await schedule_api("hr", **base)).json()["epoch"]
+        assert (
+            await schedule_api(
+                "hr",
+                "plan",
+                **base,
+                day=first,
+                version=0,
+                epoch=epoch,
+                start="08:00",
+                end="16:00",
+                zone="UTC",
+                kind="remote",
+            )
+        ).status_code == 200
+
+        async def open_partial(role):
+            await screen.context.add_cookies(
+                [
+                    {
+                        "name": COOKIE,
+                        "value": tokens[role],
+                        "url": "https://localhost/",
+                        "secure": True,
+                        "httpOnly": True,
+                        "sameSite": "Strict",
+                    }
+                ]
+            )
+            await screen.goto(ORIGIN + "/companies")
+            await screen.get_by_role("button", name="Green Farm", exact=False).click()
+            await screen.get_by_label("Year").select_option(str(year))
+            await screen.get_by_text("Partial-day leave", exact=True).click()
+            await screen.get_by_role("button", name="View partial leave").click()
+
+        await screen.set_viewport_size({"width": 390, "height": 844})
+        await open_partial("self")
+        await screen.get_by_label("Shift start date").fill(first)
+        await screen.get_by_role("button", name="Check shift").click()
+        await screen.get_by_label("Time off starts").fill("12:00")
+        await screen.get_by_label("Time off ends").fill("14:00")
+        await screen.get_by_role("button", name="Request partial leave").click()
+        await expect(screen.get_by_text("120 of 480 min · pending")).to_be_visible()
+        await expect(
+            screen.get_by_text("3.75 annual leave days available")
+        ).to_be_visible()
+        await open_partial("manager")
+        await screen.get_by_role("button", name="Approve partial leave").click()
+        await screen.get_by_role("button", name="Confirm approval", exact=True).click()
+        await expect(screen.get_by_text("120 of 480 min · approved")).to_be_visible()
+        assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM partial_leave_requests WHERE organisation_id=:org"),
+                {"org": org},
+            )
+            await db.execute(
+                text("DELETE FROM leave_policies WHERE organisation_id=:org"),
+                {"org": org},
+            )

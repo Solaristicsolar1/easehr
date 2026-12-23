@@ -430,6 +430,7 @@ async def locations(workforce, companies, account, client):
                 "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM attendance_policies WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM geofence_events WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM partial_leave_requests WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM schedule_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM site_access_events WHERE organisation_id=ANY(:ids)",
                 "DELETE FROM location_group_events WHERE organisation_id=ANY(:ids)",

@@ -57,11 +57,14 @@ commit and CI before continuing.
   Employees and direct managers can propose duties for one person.
   HR reviews each request. Schedules show approved overlaps separately.
   Attendance remains unverified.
-- **Next** — 6.11H partial-day leave and conflict handling. Preserve
-  existing full-day balances and check the exact time against shifts,
-  duties and other leave. Continue the
+- **Completed** — [6.11H partial annual leave](EASEHR_ENGINEERING_PROGRESS_38.md).
+  Employees request time within a scheduled shift. The direct manager
+  reviews it. Partial and whole days share the annual allowance.
+- **Next** — 6.11I shared calendar and conflicts. Limit access to the
+  correct team and dates, show availability without private categories
+  and highlight changes that need review. Continue the
   [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with shared calendars, evidence, trusted devices and disputes.
+  with evidence, trusted devices and disputes.
   Group assignments, rest-day exceptions, travel time and notifications
   remain open alongside scoped HR delegation and split shifts.
 
