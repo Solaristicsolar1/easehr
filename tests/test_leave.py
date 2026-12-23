@@ -572,3 +572,10 @@ async def test_schedule_leave_conflict(leave, locations, schedule_api, companies
     shift.update(day=day(2))
     assert (await schedule_api("hr", "plan", **shift)).status_code == 403
     assert (await leave("self")).json()["balances"]["annual"]["approved"] == 4
+    preview = (await schedule_api("hr", "preview", weeks=2, **shift)).json()
+    assert preview["snapshot"] is None
+    assert preview["rows"][0]["status"] == "Approved leave"
+    shift.update(day=day(1))
+    preview = (await schedule_api("hr", "preview", weeks=2, **shift)).json()
+    assert preview["rows"][0]["status"] == "Skip holiday"
+    assert view["holidays"] == [day(1)]

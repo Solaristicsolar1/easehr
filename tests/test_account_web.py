@@ -653,3 +653,50 @@ async def test_schedule_dashboard(screen, workforce, companies, locations):
     await expect(screen.get_by_text("22:00–06:00 (+1 day) · 480 min")).to_be_visible()
     await expect(screen.get_by_role("button", name="Plan " + first)).to_have_count(0)
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+async def test_recurring_dashboard(screen, workforce, companies, locations):
+    from datetime import UTC, datetime, timedelta
+
+    def day(offset):
+        return (datetime.now(UTC).date() + timedelta(days=offset)).isoformat()
+
+    await screen.context.add_cookies(
+        [
+            {
+                "name": COOKIE,
+                "value": workforce[-1]["hr"],
+                "url": "https://localhost/",
+                "secure": True,
+                "httpOnly": True,
+                "sameSite": "Strict",
+            }
+        ]
+    )
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.goto(ORIGIN + "/companies")
+    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await screen.get_by_text("Company holidays", exact=True).click()
+    await screen.get_by_label("Holiday date").fill(day(9))
+    await screen.get_by_role("button", name="Check holiday").click()
+    await screen.get_by_role("button", name="Set company holiday").click()
+    await expect(
+        screen.get_by_text("Company calendar updated.", exact=False)
+    ).to_be_visible()
+    await screen.get_by_label("Employee schedule").select_option(str(companies[-1]))
+    await screen.get_by_label("Seven days starting").fill(day(2))
+    await screen.get_by_role("button", name="View schedule").click()
+    await screen.get_by_role("button", name="Plan " + day(2)).click()
+    await screen.get_by_label("Shift time zone").fill("UTC")
+    await screen.get_by_label("Repeat weekly").select_option("3")
+    preview = screen.get_by_role("button", name="Preview schedule")
+    await preview.click()
+    await expect(screen.get_by_text(day(9) + " · Skip holiday")).to_be_visible()
+    publish = screen.get_by_role("button", name="Publish 2 dates")
+    await expect(publish).to_be_visible()
+    await screen.get_by_label("End time", exact=True).fill("16:00")
+    await expect(publish).to_have_count(0)
+    await preview.click()
+    await publish.click()
+    await expect(screen.get_by_text("Published 2 dates.", exact=False)).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

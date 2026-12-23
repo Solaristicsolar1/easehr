@@ -21,7 +21,18 @@ type Day = {
   minutes: number | null;
   review: boolean;
 };
-type Week = { epoch?: string; days: Day[] };
+type Week = { epoch?: string; days: Day[]; holidays?: string[] };
+type Preview = {
+  rows: { day: string; status: string }[];
+  snapshot: string | null;
+  fields: object;
+};
+type Holiday = {
+  day: string;
+  version: number;
+  closed: boolean;
+  policy: boolean;
+};
 const format = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
   day: "numeric",
@@ -50,30 +61,76 @@ export function Schedule({
   const [kind, setKind] = useState("remote");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [preview, setPreview] = useState<Preview>();
+  const [weeks, setWeeks] = useState(1);
+  const [holiday, setHoliday] = useState<Holiday>();
+  const [dateToCheck, setDateToCheck] = useState("");
   const current = week?.days.find((row) => row.day === day);
   function reset() {
+    setPreview(undefined);
+    setWeeks(1);
     setWeek(undefined);
     setDay("");
     setNotice("");
   }
   async function request(
-    action: "view" | "plan" | "clear",
+    action:
+      | "view"
+      | "plan"
+      | "clear"
+      | "preview"
+      | "publish"
+      | "calendar"
+      | "holiday",
     fields: object = {},
   ) {
+    setPreview(undefined);
     setBusy(true);
     setNotice("");
     try {
       const response = await companyRequest(session, "schedules", {
         organisation_id: company.id,
-        member_id: member || undefined,
+        ...(action === "calendar" || action === "holiday"
+          ? {}
+          : { member_id: member || undefined, first }),
         action,
-        first,
-        ...(action === "view"
+        ...(["view", "calendar", "holiday"].includes(action)
           ? {}
           : { day, version: current?.version ?? 0, epoch: week?.epoch }),
         ...fields,
       });
       const data = await response.json();
+      if (action === "calendar" || action === "holiday") {
+        if (
+          data.day !== dateToCheck ||
+          typeof data.closed !== "boolean" ||
+          typeof data.policy !== "boolean" ||
+          !Number.isInteger(data.version)
+        )
+          throw new Error();
+        setHoliday(data);
+        if (action === "holiday") {
+          reset();
+          setNotice(
+            "Company calendar updated. Reload the schedule to see changes.",
+          );
+        }
+        return;
+      }
+      if (action === "preview") {
+        if (
+          !Array.isArray(data.rows) ||
+          data.rows.length !== weeks ||
+          !data.rows.every(
+            (r: Preview["rows"][number]) =>
+              typeof r.day === "string" && typeof r.status === "string",
+          ) ||
+          (data.snapshot !== null && typeof data.snapshot !== "string")
+        )
+          throw new Error();
+        setPreview({ ...data, fields });
+        return;
+      }
       if (
         !Array.isArray(data.days) ||
         (hr && typeof data.epoch !== "string") ||
@@ -88,11 +145,22 @@ export function Schedule({
         throw new Error();
       setWeek(data);
       setDay("");
-      if (action !== "view")
+      if (action === "publish")
+        setNotice(
+          `Published ${data.published} dates. Open a later week to see the other entries.`,
+        );
+      else if (action !== "view")
         setNotice(action === "clear" ? "Plan cleared." : "Shift plan saved.");
     } catch (e) {
       if (e instanceof AccessError && e.status === 401) {
         lock();
+        return;
+      }
+      if (action === "calendar" || action === "holiday") {
+        setHoliday(undefined);
+        setNotice(
+          "Check HR access and choose a future date. Reload the calendar before trying again.",
+        );
         return;
       }
       if (e instanceof AccessError && e.status === 400)
@@ -116,6 +184,60 @@ export function Schedule({
         <CalendarDays size={20} />
       </div>
       <fieldset disabled={busy} aria-busy={busy}>
+        {hr && (
+          <details>
+            <summary>Company holidays</summary>
+            <p>
+              Changes affect everyone in this company. Leave balances stay
+              unchanged.
+            </p>
+            <label>
+              Holiday date
+              <input
+                type="date"
+                value={dateToCheck}
+                onChange={(e) => {
+                  setHoliday(undefined);
+                  setDateToCheck(e.target.value);
+                  setNotice("");
+                }}
+              />
+            </label>
+            <Button
+              disabled={!dateToCheck}
+              onClick={() => request("calendar", { day: dateToCheck })}
+            >
+              Check holiday
+            </Button>
+            {holiday && (
+              <>
+                <p>
+                  {holiday.policy
+                    ? "Holiday from the leave policy."
+                    : holiday.closed
+                      ? "Company holiday."
+                      : "No holiday set."}
+                </p>
+                {(!holiday.policy || holiday.closed) && (
+                  <Button
+                    onClick={() =>
+                      request("holiday", {
+                        day: holiday.day,
+                        version: holiday.version,
+                        closed: !holiday.closed,
+                      })
+                    }
+                  >
+                    {holiday.closed
+                      ? "Remove scheduling holiday"
+                      : "Set company holiday"}{" "}
+                    · {holiday.day}
+                  </Button>
+                )}
+              </>
+            )}
+          </details>
+        )}
         {hr && (
           <label>
             Employee schedule
@@ -180,6 +302,8 @@ export function Schedule({
                         aria-label={"Plan " + key}
                         onClick={() => {
                           setNotice("");
+                          setPreview(undefined);
+                          setWeeks(1);
                           setDay(day === key ? "" : key);
                           setKind(active ? row.kind : "remote");
                         }}
@@ -188,6 +312,9 @@ export function Schedule({
                       </button>
                     )}
                   </div>
+                  {week.holidays?.includes(key) && (
+                    <strong>Company holiday · </strong>
+                  )}
                   {labels[row?.kind ?? "clear"]}
                   {row?.site && " · " + row.site}
                   {active && (
@@ -204,16 +331,21 @@ export function Schedule({
                   )}
                   {row?.review && (
                     <p className="orgNote">
-                      HR review needed. Check leave and permissions before
-                      relying on this plan.
+                      HR review needed. Check holidays, leave and permissions
+                      before relying on this plan.
                     </p>
                   )}
                   {day === key && hr && (
                     <form
+                      onChange={() => {
+                        setPreview(undefined);
+                        setNotice("");
+                      }}
                       onSubmit={(e) => {
                         e.preventDefault();
                         const form = new FormData(e.currentTarget);
-                        void request("plan", {
+                        void request(weeks > 1 ? "preview" : "plan", {
+                          ...(weeks > 1 ? { weeks } : {}),
                           kind,
                           zone: form.get("zone"),
                           site: form.get("site") ?? undefined,
@@ -299,8 +431,67 @@ export function Schedule({
                           <p>An earlier end time means the following day.</p>
                         </>
                       )}
-                      <Button type="submit" className="solid">
-                        Save shift plan
+                      {!active && (
+                        <label>
+                          Repeat weekly
+                          <select
+                            value={weeks}
+                            onChange={(e) => setWeeks(Number(e.target.value))}
+                          >
+                            <option value="1">Once</option>
+                            {Array.from({ length: 11 }, (_, i) => (
+                              <option key={i} value={i + 2}>
+                                {i + 2} weeks including this date
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {weeks > 1 && (
+                        <p>
+                          Work skips holidays. Existing plans are protected.
+                          Check every date before publishing.
+                        </p>
+                      )}
+                      {preview && (
+                        <>
+                          <ol
+                            className="siteResults"
+                            aria-label="Schedule preview"
+                          >
+                            {preview.rows.map((row) => (
+                              <li key={row.day}>
+                                {row.day} · {row.status}
+                              </li>
+                            ))}
+                          </ol>
+                          {preview.snapshot ? (
+                            <Button
+                              className="solid"
+                              onClick={() =>
+                                request("publish", {
+                                  ...preview.fields,
+                                  snapshot: preview.snapshot,
+                                })
+                              }
+                            >
+                              Publish{" "}
+                              {
+                                preview.rows.filter((r) => r.status === "Ready")
+                                  .length
+                              }{" "}
+                              dates
+                            </Button>
+                          ) : (
+                            <p role="status">
+                              Nothing saved. Resolve conflicts or choose
+                              different dates.
+                            </p>
+                          )}
+                        </>
+                      )}
+                      <Button type="submit" className={preview ? "" : "solid"}>
+                        {weeks > 1 ? "Preview schedule" : "Save shift plan"}
                       </Button>
                       {active && (
                         <Button onClick={() => request("clear")}>

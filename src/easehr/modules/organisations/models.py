@@ -572,3 +572,17 @@ class ScheduleEvent(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class ScheduleHoliday(Base):
+    __tablename__ = "schedule_holidays"
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    closed: Mapped[bool]
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

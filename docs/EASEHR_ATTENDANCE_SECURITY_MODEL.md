@@ -103,6 +103,25 @@ Time-zone rules can change. Recheck future UTC instants after time-zone
 database updates. Future attendance decisions must recheck site access,
 employment, current leave and exceptions at the time of work.
 
+## Calendar and recurring schedules
+
+HR can change scheduling holidays for the whole selected company.
+Keep holiday authority separate from changes to leave allowances.
+Scheduling also observes the latest leave-policy holidays. Each date
+has its own version to prevent stale calendar changes.
+
+The browser sends the preview back with the plan. This comparison
+detects stale input. It cannot prove that someone reviewed the dates.
+The database checks fresh HR access, employer, employee, permissions,
+overlaps, leave and holidays again under the company lock. An error
+during publishing rolls the batch back. The database keeps the author
+and time of each saved date. No employee location evidence is collected.
+
+One HR account can still affect many people by changing a holiday.
+Require independent review and alerts before production rollout. Adding
+a holiday flags existing shifts for review on reload. It does not cancel
+them or notify workers automatically.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

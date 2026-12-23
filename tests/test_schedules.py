@@ -136,3 +136,86 @@ async def test_hybrid_schedule(schedule_api, locations, companies, workforce):
     assert (await locations("close", code="IKJ", version=1)).status_code == 200
     own = (await post("self", first=date(2))).json()
     assert own["days"][-1]["review"] and "epoch" not in own
+
+
+@pytest.mark.anyio
+async def test_recurring_calendar(schedule_api, locations, companies):
+    post = schedule_api
+
+    def day(offset):
+        return (datetime.now(UTC).date() + timedelta(days=offset)).isoformat()
+
+    base = {"first": day(2), "member_id": str(companies[-1])}
+    epoch = (await post("hr", **base)).json()["epoch"]
+    pattern = {
+        **base,
+        "day": day(2),
+        "start": "22:00",
+        "end": "06:00",
+        "zone": "UTC",
+        "kind": "remote",
+        "epoch": epoch,
+        "version": 0,
+        "weeks": 3,
+    }
+    for role in ("manager", "self", "weak", "owner"):
+        assert (await post(role, "preview", **pattern)).status_code == 403
+        assert (
+            await post(role, "holiday", day=day(10), version=0, closed=True)
+        ).status_code == 403
+    assert (await post("hr", "preview", **(pattern | {"weeks": 13}))).status_code == 400
+    assert (
+        await post(
+            "hr", "preview", **(pattern | {"organisation_id": str(companies[1])})
+        )
+    ).status_code == 403
+    preview = (await post("hr", "preview", **pattern)).json()
+    assert [r["status"] for r in preview["rows"]] == ["Ready"] * 3
+    assert (await post("self", first=day(2))).json()["days"] == []
+    assert (await post("hr", "calendar", day=day(10))).json()["version"] == 0
+    assert (await post("hr", "holiday", day=day(10), version=0, closed=True)).json()[
+        "closed"
+    ]
+    assert (
+        await post("hr", "holiday", day=day(10), version=0, closed=False)
+    ).status_code == 403
+    assert (
+        await post("hr", "publish", **pattern, snapshot=preview["snapshot"])
+    ).status_code == 403
+    assert (await post("self", first=day(2))).json()["days"] == []
+    preview = (await post("hr", "preview", **pattern)).json()
+    assert [r["status"] for r in preview["rows"]] == ["Ready", "Skip holiday", "Ready"]
+    assert (
+        await post(
+            "hr",
+            "publish",
+            **(pattern | {"start": "23:00"}),
+            snapshot=preview["snapshot"],
+        )
+    ).status_code == 403
+    published = await post("hr", "publish", **pattern, snapshot=preview["snapshot"])
+    assert published.json()["published"] == 2
+    assert (await post("self", first=day(9))).json() == {
+        "days": [],
+        "holidays": [day(10)],
+    }
+    assert (await post("self", first=day(16))).json()["days"][0]["minutes"] == 480
+    assert (
+        await post("hr", "publish", **pattern, snapshot=preview["snapshot"])
+    ).status_code == 403
+    conflict = (await post("hr", "preview", **pattern)).json()
+    assert (
+        conflict["snapshot"] is None
+        and conflict["rows"][0]["status"] == "Existing plan"
+    )
+    one = {k: v for k, v in pattern.items() if k != "weeks"}
+    one.update(day=day(9), first=day(9))
+    assert (await post("hr", "plan", **one)).status_code == 403
+    assert (
+        await post("hr", "holiday", day=day(10), version=1, closed=False)
+    ).status_code == 200
+    assert (await post("hr", "plan", **one)).status_code == 200
+    assert (
+        await post("hr", "holiday", day=day(10), version=2, closed=True)
+    ).status_code == 200
+    assert (await post("self", first=day(9))).json()["days"][0]["review"]

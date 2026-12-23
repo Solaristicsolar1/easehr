@@ -22,7 +22,10 @@ company defaults, site-specific boundaries and a browser simulator.
 Live location collection remains off.
 [Phase 6.11E](EASEHR_ENGINEERING_PROGRESS_35.md) adds individual dated
 work plans, overnight shifts and rest days. Schedules remain separate
-from attendance enforcement. The rest of this guide describes the design for future phases.
+from attendance enforcement.
+[Phase 6.11F](EASEHR_ENGINEERING_PROGRESS_36.md) adds weekly patterns,
+company scheduling holidays and conflict previews. Published dates
+remain individual plans. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

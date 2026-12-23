@@ -216,6 +216,10 @@ async def companies(account):
         async with owner.begin() as db:
             ids = {"ids": [green, blue, red]}
             await db.execute(
+                text("DELETE FROM schedule_holidays WHERE organisation_id=ANY(:ids)"),
+                ids,
+            )
+            await db.execute(
                 text(
                     "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)"
                 ),

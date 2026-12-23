@@ -50,13 +50,16 @@ commit and CI before continuing.
 - **Completed** — [6.11E dated hybrid schedules](EASEHR_ENGINEERING_PROGRESS_35.md).
   HR can plan future office, remote, overnight and rest days. Employees
   can read their own seven-day plans. No clock-ins or automatic absences.
-- **Next** — 6.11F calendar rules and recurring schedules. Preview
-  conflicts with existing shifts, site permissions, holidays and approved
-  leave before saving. Continue the
+- **Completed** — [6.11F recurring shifts and company holidays](EASEHR_ENGINEERING_PROGRESS_36.md).
+  HR can preview a weekly pattern for 2–12 weeks and publish eligible
+  dates together. Scheduling holidays leave balances unchanged.
+- **Next** — 6.11G official duties. Start with approved training,
+  errands and temporary assignments. Preserve leave and separate what
+  was planned from proof of attendance. Continue the
   [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with partial leave, training, errands, device safety and disputes.
-  Branch-specific HR delegation, future grant start dates and reviewed
-  bulk changes remain open.
+  with partial leave, shared calendars, device safety and disputes.
+  Branch-specific HR delegation, future grant start dates, split shifts
+  and multi-worker publishing remain open.
 
 ## Open milestones
 
