@@ -39,11 +39,14 @@ commit and CI before continuing.
 - **Completed** — [6.11A attendance setup](EASEHR_ENGINEERING_PROGRESS_31.md).
   A company starts with attendance off. HR can assign one arrangement
   per employee when enabled. This does not record attendance.
-- **Next** — 6.11B location groups and import preview. Check permissions,
-  duplicates and conflicts before writing any rows. Continue the
+- **Completed** — [6.11B location groups and import preview](EASEHR_ENGINEERING_PROGRESS_32.md).
+  Owners can group existing sites by code. CSV checks never create sites.
+- **Next** — 6.11C branch permissions and multi-site assignments.
+  Keep group edits separate from grants. Check what happens when a site
+  closes, an assignment expires or someone loses a role. Continue the
   [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with multiple sites, branch access, geofences, schedules, training,
-  errands, device safety and disputes.
+  with geofences, schedules, training, errands, device safety and disputes.
+  Bulk creation still needs a separate reviewed workflow.
 
 ## Open milestones
 

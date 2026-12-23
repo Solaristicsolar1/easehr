@@ -14,31 +14,6 @@ def anyio_backend():
     return "asyncio"
 
 
-@pytest.fixture
-async def locations(workforce, companies, account, client):
-    tokens = workforce[-1]
-    org, blue, *_ = companies
-
-    async def post(action="list", actor="owner", **fields):
-        return await client.post(
-            "/locations",
-            json={"organisation_id": str(org), "action": action, **fields},
-            headers={"cookie": f"{COOKIE}={tokens[actor]}"},
-        )
-
-    try:
-        yield post
-    finally:
-        async with account[1].begin() as db:
-            for query in (
-                "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)",
-                "DELETE FROM attendance_policies WHERE organisation_id=ANY(:ids)",
-                "DELETE FROM location_events WHERE organisation_id=ANY(:ids)",
-                "DELETE FROM locations WHERE organisation_id=ANY(:ids)",
-            ):
-                await db.execute(text(query), {"ids": [org, blue]})
-
-
 def site(code, parent=None, **changes):
     return {
         "code": code,
@@ -408,3 +383,87 @@ async def test_attendance_boundaries(
     ).status_code == 200
     assert (await post("self")).json()["review"]
     assert (await post("hr", "assign", **remote)).status_code == 403
+
+
+async def test_location_groups(
+    locations, workforce, companies, account, client, attendance_api
+):
+    org, blue, *_ = companies
+
+    async def post(action, actor="owner", **fields):
+        cookie = {"cookie": f"{COOKIE}={workforce[-1][actor]}"}
+        sessions = (await client.post("/sessions", headers=cookie, json={})).json()[
+            "sessions"
+        ]
+        sid = next(row["id"] for row in sessions if row["current"])
+        return await attendance_api.post(
+            "/api/v1/companies/location-groups",
+            headers={**cookie, "x-easehr-session": sid},
+            json={"organisation_id": str(org), "action": action, **fields},
+        )
+
+    assert (await locations("create", **site("A"))).status_code == 200
+    assert (await locations("create", **site("B", kind="region"))).status_code == 200
+    for role in ("hr", "self", "weak", "manager"):
+        assert (await post("open", actor=role, group="WEST")).status_code == 403
+    group = {"group": "WEST", "version": 0, "codes": ["A"]}
+    bad = await post("preview", **(group | {"codes": ["A", "B", "X", "A"]}))
+    assert [r["issue"] for r in bad.json()["rows"]] == [
+        "Duplicate code",
+        "Choose a physical site",
+        "Unknown code",
+        "Duplicate code",
+    ]
+    assert (
+        await post("save", **(group | {"codes": ["A", "A"]}), versions=[1, 1])
+    ).status_code == 403
+    assert (await post("preview", **group, organisation_id=str(blue))).json()["rows"][
+        0
+    ]["issue"] == "Unknown code"
+    assert (await post("preview", **group)).json()["rows"][0]["version"] == 1
+    assert (await post("open", group="WEST")).json() == {"version": 0, "rows": []}
+    assert (
+        await locations("edit", **site("A", name="Renamed"), version=1)
+    ).status_code == 200
+    assert (await post("save", **group, versions=[1])).status_code == 403
+    assert (await post("save", **group, versions=[2])).json()["version"] == 1
+    assert (await post("save", **group, versions=[2])).status_code == 403
+    assert (await post("open", group="WEST")).json()["rows"][0]["name"] == "Renamed"
+    assert (await locations("close", code="A", version=2)).status_code == 200
+    group["version"] = 1
+    assert (await post("save", **group, versions=[3])).status_code == 403
+    csv_text = 'code,name,kind,zone,parent_code\nC,"Lagos, West",branch,Africa/Lagos,B\nA,Used,branch,UTC,\nD,Dup,branch,UTC,\nD,Dup,branch,UTC,\nE,New,branch,UTC,A\nF,=SUM(),branch,UTC,\nG,New,branch,Bad,\nH,New,branch,UTC,H'
+    assert (await post("import", actor="hr", csv_text=csv_text)).status_code == 403
+    rows = (await post("import", csv_text=csv_text)).json()["rows"]
+    assert rows[0] == {"code": "C", "name": "Lagos, West", "issue": None}
+    assert [r["issue"] for r in rows[1:5]] == [
+        "Code already in use",
+        "Duplicate code",
+        "Duplicate code",
+        "Choose an existing active parent",
+    ]
+    assert all(row["issue"] for row in rows[5:])
+    assert (await post("import", csv_text="bad")).status_code == 400
+    assert (
+        await post(
+            "import",
+            csv_text="code,name,kind,zone,parent_code\n" + "A,B,branch,UTC,\n" * 501,
+        )
+    ).status_code == 400
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM locations WHERE organisation_id=:org"),
+                {"org": org},
+            )
+            == 2
+        )
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM location_group_events WHERE organisation_id=:org"
+                ),
+                {"org": org},
+            )
+            == 1
+        )

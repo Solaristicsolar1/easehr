@@ -11,8 +11,9 @@ at the course needs proof and the register is late, her record should say
 location tree to the local app. A remote company can leave it empty.
 Creating an office does not turn on attendance, collect GPS, change
 [leave](EASEHR_ENGINEERING_PROGRESS_18.md) or affect pay. [Phase 6.11A](EASEHR_ENGINEERING_PROGRESS_31.md)
-adds the company switch and individual work arrangements. It covers
-part of B and D below. The rest of this guide describes the design for future phases.
+adds the company switch and individual work arrangements. [Phase 6.11B](EASEHR_ENGINEERING_PROGRESS_32.md)
+adds saved groups and a read-only CSV preview. Groups have no effect on
+worker permission or attendance. The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate
 

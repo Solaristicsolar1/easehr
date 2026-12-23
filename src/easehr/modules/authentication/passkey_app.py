@@ -42,6 +42,7 @@ from easehr.modules.organisations import (
     complaints,
     documents,
     leave,
+    location_groups,
     locations,
     onboarding,
     workforce,
@@ -266,6 +267,7 @@ async def dispatch(
             "/agreement-history",
             "/contract-queue",
             "/attendance",
+            "/location-groups",
             "/companies",
             "/directory",
         }:
@@ -291,6 +293,9 @@ async def dispatch(
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/location-groups":
+                company, params = location_groups.parameters(data)
+                query = text(location_groups.QUERY)
             elif path == "/attendance":
                 company, params = attendance.parameters(data)
                 query = text(attendance.QUERY)

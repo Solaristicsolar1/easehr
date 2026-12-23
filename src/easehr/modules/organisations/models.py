@@ -464,3 +464,17 @@ class AttendanceAssignment(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class LocationGroupEvent(Base):
+    __tablename__ = "location_group_events"
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    code: Mapped[str] = mapped_column(String(32, collation="C"), primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    sites: Mapped[list] = mapped_column(JSONB)
+    actor: Mapped[UUID]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

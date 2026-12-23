@@ -399,3 +399,31 @@ async def workforce(client, account, mfa, recovery_team, companies):
             await db.execute(
                 text("DELETE FROM positions WHERE id=ANY(:ids)"), {"ids": positions}
             )
+
+
+@pytest.fixture
+async def locations(workforce, companies, account, client):
+    from easehr.modules.authentication.sessions import COOKIE
+
+    tokens = workforce[-1]
+    org, blue, *_ = companies
+
+    async def post(action="list", actor="owner", **fields):
+        return await client.post(
+            "/locations",
+            json={"organisation_id": str(org), "action": action, **fields},
+            headers={"cookie": f"{COOKIE}={tokens[actor]}"},
+        )
+
+    try:
+        yield post
+    finally:
+        async with account[1].begin() as db:
+            for query in (
+                "DELETE FROM attendance_assignments WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM attendance_policies WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM location_group_events WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM location_events WHERE organisation_id=ANY(:ids)",
+                "DELETE FROM locations WHERE organisation_id=ANY(:ids)",
+            ):
+                await db.execute(text(query), {"ids": [org, blue]})

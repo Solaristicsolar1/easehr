@@ -317,3 +317,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.siteResults {
+  max-height: 18rem;
+  overflow: auto;
+  padding-left: 2.75rem;
+  margin: 1rem 0;
+}
+.siteResults li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}

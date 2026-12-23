@@ -1,3 +1,4 @@
+import { LocationGroups } from "./location-groups";
 import { Attendance } from "./attendance";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ShieldCheck, Users } from "lucide-react";
@@ -49,6 +50,14 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {canManage && company.role === "root_owner" && (
+        <LocationGroups
+          key={"groups-" + company.id}
+          company={company.id}
+          session={session}
+          lock={lock}
+        />
+      )}
       {(company.role === "employee" ||
         (canManage && company.role !== "admin")) && (
         <Attendance

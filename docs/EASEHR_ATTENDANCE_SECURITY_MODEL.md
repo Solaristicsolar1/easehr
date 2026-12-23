@@ -37,6 +37,21 @@ still possible. A record here must never count as proof of attendance.
 Before enabling clocks, add branch scope, effective dates, approval
 rules and a way for employees to challenge mistakes.
 
+## Location groups and import preview
+
+Only a recent, verified Root Owner session with the registered key pair
+can use the dashboard's location group API. Each query uses the selected
+company. A code used only in another company looks like an unknown code.
+CSV checks accept a bounded list and never create location records.
+Each group save checks all codes under the same company lock used for
+site edits. The app stores a versioned snapshot of the list.
+
+A snapshot can go stale after saving. It is never evidence of permission
+to work at a site. Before any future group-based grant, require a separate
+decision on which sites and workers it affects. Recheck live site status
+and permissions on use. An owner account could still save the wrong group.
+Keep bulk creation separate and require review before enabling it.
+
 ## Rules for future attendance work
 
 | Risk | Control and release test |

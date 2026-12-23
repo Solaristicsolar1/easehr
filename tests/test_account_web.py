@@ -429,3 +429,59 @@ async def test_attendance_dashboard(screen, workforce, companies):
     await open_setup("self")
     await expect(screen.get_by_text("Current arrangement · Remote")).to_be_visible()
     await expect(screen.get_by_label("Work arrangement")).to_have_count(0)
+
+
+async def test_location_group_dashboard(screen, workforce, locations):
+    assert (
+        await locations(
+            "create",
+            code="IKJ",
+            name="Ikeja",
+            zone="Africa/Lagos",
+            kind="branch",
+            address="",
+            parent_code=None,
+        )
+    ).status_code == 200
+    await screen.context.add_cookies(
+        [
+            {
+                "name": COOKIE,
+                "value": workforce[-1]["owner"],
+                "url": "https://localhost/",
+                "secure": True,
+                "httpOnly": True,
+                "sameSite": "Strict",
+            }
+        ]
+    )
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.goto(ORIGIN + "/companies")
+    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await screen.get_by_label("Group code").fill("west")
+    await screen.get_by_role("button", name="Open or start group").click()
+    codes = screen.get_by_label("Site codes")
+    await codes.fill("IKJ,IKJ")
+    preview = screen.get_by_role("button", name="Preview group")
+    save = screen.get_by_role("button", name="Save group WEST")
+    await preview.click()
+    await expect(screen.get_by_text("2 checked · 2 with issues")).to_be_visible()
+    await expect(save).to_have_count(0)
+    await codes.fill("IKJ")
+    await preview.click()
+    await expect(save).to_be_visible()
+    await codes.fill("ABC")
+    await expect(save).to_have_count(0)
+    await codes.fill("IKJ")
+    await preview.click()
+    await save.click()
+    await expect(screen.get_by_text("Group saved.")).to_be_visible()
+    await screen.get_by_label("Location task").select_option("import")
+    await screen.get_by_label("Location CSV", exact=True).fill(
+        "code,name,kind,zone,parent_code\nIKJ,Ikeja,branch,UTC,\nAPA,Apapa,warehouse,UTC,"
+    )
+    await screen.get_by_role("button", name="Check CSV").click()
+    await expect(
+        screen.get_by_text("2 checked · 1 with issues · No locations saved")
+    ).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
