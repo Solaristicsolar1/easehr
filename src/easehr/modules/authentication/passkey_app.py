@@ -263,6 +263,7 @@ async def dispatch(
             "/workforce",
             "/agreements",
             "/agreement-history",
+            "/contract-queue",
             "/companies",
             "/directory",
         }:
@@ -288,6 +289,16 @@ async def dispatch(
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/contract-queue":
+                queue = workforce.ContractQueue.model_validate_json(data)
+                company = queue.organisation_id
+                params = {
+                    "after_date": queue.after_date,
+                    "after_member": queue.after_member,
+                }
+                query = text(
+                    "SELECT public.contract_queue(:sid,:company,:after_date,:after_member)"
+                )
             elif path == "/locations":
                 company, params = locations.parameters(data)
                 query = text(locations.QUERY)

@@ -286,3 +286,110 @@ async def test_dispute_before_handoff(screen, mfa, recovery_team):
     await screen.click("form .primary")
     await expect(screen.get_by_role("status")).to_have_text("Recovery cancelled.")
     assert not await screen.context.cookies()
+
+
+async def test_contract_reminder_queue(
+    screen, server, client, workforce, companies, account
+):
+    import asyncio
+    from datetime import UTC, datetime, timedelta
+
+    from easehr.modules.organisations.supervisor import route_contract, supervisor
+
+    org, blue, _, member = companies
+    tokens = workforce[-1]
+    today = datetime.now(UTC).date()
+    runtime = account[2]
+
+    async def headers(role):
+        cookie = {"cookie": f"{COOKIE}={tokens[role]}"}
+        reply = await client.post("/sessions", json={}, headers=cookie)
+        sid = next(row["id"] for row in reply.json()["sessions"] if row["current"])
+        return {**cookie, "origin": ORIGIN, "x-easehr-session": sid}
+
+    async def record(version, days):
+        end = (today + timedelta(days=days)).isoformat() if days is not None else None
+        response = await client.post(
+            "/agreements",
+            headers=await headers("hr"),
+            json={
+                "operation": {
+                    "action": "record",
+                    "version": version,
+                    "organisation_id": str(org),
+                    "member_id": str(member),
+                    "starts_on": (today - timedelta(days=60)).isoformat(),
+                    "ends_on": end,
+                    "relationship": "contractor",
+                    "term": "fixed" if end else "open",
+                }
+            },
+        )
+        assert response.status_code == 200
+
+    for days, stage in [
+        (31, "waiting"),
+        (30, "upcoming"),
+        (0, "upcoming"),
+        (-1, "overdue"),
+    ]:
+        assert await supervisor.ainvoke({"days_left": days}) == {"destination": stage}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=server), base_url=ORIGIN
+    ) as api:
+
+        async def queue(role, company=org):
+            return await api.post(
+                "/api/v1/companies/contract-queue",
+                headers=await headers(role),
+                json={"organisation_id": str(company)},
+            )
+
+        await record(0, 31)
+        assert not await route_contract(runtime)
+        await record(1, 30)
+        assert sorted(
+            await asyncio.gather(route_contract(runtime), route_contract(runtime))
+        ) == [False, True]
+        assert (await queue("owner")).json()["items"] == []
+        assert (await queue("hr")).json()["items"][0]["stage"] == "upcoming"
+        for role in ("self", "manager", "weak", "security"):
+            assert (await queue(role)).status_code == 403
+        assert (await queue("hr", blue)).status_code == 403
+        await record(2, -1)
+        async with runtime() as interrupted:
+            assert await interrupted.scalar(
+                text("SELECT ticket FROM public.next_contract()")
+            )
+            assert not await route_contract(runtime)
+            await interrupted.rollback()
+        assert await route_contract(runtime)
+        assert not await route_contract(runtime)
+        assert (await queue("owner")).json()["items"][0]["stage"] == "overdue"
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": tokens["hr"],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.set_viewport_size({"width": 390, "height": 844})
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        reminder = screen.get_by_role("button", name="View agreement", exact=False)
+        await expect(reminder).to_contain_text("Overdue")
+        assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        await reminder.click()
+        await expect(
+            screen.get_by_role("heading", name="Ada · Agreement history")
+        ).to_be_visible()
+        await record(3, None)
+        assert (await queue("hr")).json()["items"] == []
+        assert (await queue("owner")).json()["items"] == []
+        assert (await workforce[0]("self")).json()["state"] == "active"

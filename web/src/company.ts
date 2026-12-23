@@ -56,7 +56,15 @@ export type SharedDocument = {
   expires_on: string;
 };
 export type DocumentList = { manage: boolean; files: SharedDocument[] };
+export type ContractNotice = {
+  name: string;
+  member_id: string;
+  version: number;
+  ends_on: string;
+  stage: "upcoming" | "overdue";
+};
 type Result = {
+  "contract-queue": { items: ContractNotice[] };
   "document-list": DocumentList;
   "document-upload": { id: string };
   "document-revoke": { id: string };
@@ -93,6 +101,17 @@ function fields(value: unknown, ...keys: string[]) {
 }
 function valid(action: keyof Result, r: Record<string, unknown>) {
   switch (action) {
+    case "contract-queue":
+      return (
+        Array.isArray(r.items) &&
+        r.items.length <= 50 &&
+        r.items.every(
+          (item) =>
+            fields(item, "name", "member_id", "ends_on") &&
+            Number.isInteger(item.version) &&
+            ["upcoming", "overdue"].includes(item.stage),
+        )
+      );
     case "agreement-history":
       return (
         Array.isArray(r.entries) &&

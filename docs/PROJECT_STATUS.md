@@ -34,8 +34,9 @@ commit and CI before continuing.
 - **Completed** — [6.9 confidential reports](EASEHR_ENGINEERING_PROGRESS_29.md).
   A local LangGraph supervisor routes named reports to one chosen reviewer.
   Anonymous intake, on-call escalation and investigation follow-up are open.
-- **Next** — 6.10 contract expiry reminders. Check the latest agreement
-  before preparing a reminder and leave employment decisions to people.
+- **Completed** — [6.10 contract reminders](EASEHR_ENGINEERING_PROGRESS_30.md).
+  HR sees upcoming and overdue agreements. The Root Owner sees overdue items.
+- **Next** — 6.11 resume optional attendance at 5.12B.
 - **Paused** — Resume [attendance at 5.12B](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
   within 6.11. Keep groups, imports, employee assignments, multiple sites,
   hybrid work, training, errands, device safety and disputes in scope.
@@ -45,7 +46,6 @@ commit and CI before continuing.
 
 | Phase | Goal |
 | --- | --- |
-| 6.10 | Contract reminders |
 | 6.11 | Resume the attendance sequence above |
 | 6.12–6.13 | Agent activity, morning briefing, safety tests and hackathon demo |
 

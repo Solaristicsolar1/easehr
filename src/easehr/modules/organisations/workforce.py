@@ -60,3 +60,8 @@ class AgreementRecord(Company):
 class AgreementRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     operation: AgreementHistory | AgreementRecord = Field(discriminator="action")
+
+
+class ContractQueue(Company):
+    after_date: date | None = None
+    after_member: UUID | None = None

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from easehr.core.config import Settings
 from easehr.database.session import create_database_engine, create_session_factory
-from easehr.modules.organisations.supervisor import route_one
+from easehr.modules.organisations.supervisor import route_contract, route_one
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,7 @@ async def main() -> None:
         while True:
             try:
                 routed = await route_one(sessions)
+                contract = await route_contract(sessions)
                 processed = await process_one(sessions)
             except (SQLAlchemyError, OSError):
                 failures += 1
@@ -42,7 +43,7 @@ async def main() -> None:
                 await asyncio.sleep(2**failures)
                 continue
             failures = 0
-            if not processed and not routed:
+            if not processed and not routed and not contract:
                 await asyncio.sleep(30)
     finally:
         await engine.dispose()

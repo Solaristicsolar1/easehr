@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ShieldCheck, Users } from "lucide-react";
 import { AccessError } from "./account";
-import { companyPost, type Company, type LeaveSummary } from "./company";
+import {
+  companyPost,
+  type Company,
+  type ContractNotice,
+  type Member,
+  type LeaveSummary,
+} from "./company";
 import { Button } from "./ui";
 import { PrivateReports } from "./private-reports";
 
@@ -24,11 +30,13 @@ export function CompanyOverview({
   session,
   lock,
   manage,
+  review,
 }: {
   company: Company;
   session: string;
   lock: () => void;
   manage: () => void;
+  review: (member: Member) => void;
 }) {
   const role = leaveRole(company);
   const privileged = company.role !== "employee";
@@ -38,6 +46,15 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {canManage && company.role !== "admin" && (
+        <ContractPanel
+          key={company.id}
+          company={company}
+          session={session}
+          lock={lock}
+          review={review}
+        />
+      )}
       {role && (
         <LeavePanel
           key={company.id}
@@ -259,5 +276,107 @@ function LeaveRecords({ summary }: { summary: LeaveSummary }) {
       )}
       {summary.limited && <small>Showing up to 100 requests.</small>}
     </>
+  );
+}
+
+function ContractPanel({
+  company,
+  session,
+  lock,
+  review,
+}: {
+  company: Company;
+  session: string;
+  lock: () => void;
+  review: (member: Member) => void;
+}) {
+  const [cursor, setCursor] = useState<ContractNotice>();
+  const [refresh, setRefresh] = useState(0);
+  const [items, setItems] = useState<ContractNotice[]>();
+  const [error, setError] = useState("");
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
+  useEffect(() => {
+    const controller = new AbortController();
+    setError("");
+    setItems(undefined);
+    void companyPost(
+      session,
+      "contract-queue",
+      {
+        organisation_id: company.id,
+        after_date: cursor?.ends_on,
+        after_member: cursor?.member_id,
+      },
+      controller.signal,
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) setItems(result.items);
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof AccessError && reason.status === 401)
+          lockRef.current();
+        else
+          setError(
+            reason instanceof AccessError && reason.status === 403
+              ? "Sign in again with a registered security key to review contracts."
+              : "Couldn’t load reminders. Try refreshing.",
+          );
+      });
+    return () => controller.abort();
+  }, [company.id, session, cursor, refresh]);
+  return (
+    <section className="surface orgPanel">
+      <div className="split">
+        <h2>Contract review</h2>
+        <button
+          className="link"
+          onClick={() => {
+            setCursor(undefined);
+            setRefresh((n) => n + 1);
+          }}
+        >
+          Refresh reminders
+        </button>
+      </div>
+      <p>
+        {company.role === "hr"
+          ? "Review overdue contracts and those ending within 30 days."
+          : "Review overdue contracts with HR."}
+      </p>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !items ? (
+        <p role="status">Checking reminders…</p>
+      ) : items.length === 0 ? (
+        <p>{cursor ? "End of reminders." : "No reminders in the queue."}</p>
+      ) : (
+        items.map((item) => (
+          <button
+            key={item.member_id}
+            className="orgEntry"
+            onClick={() =>
+              review({ id: item.member_id, name: item.name, role: "employee" })
+            }
+          >
+            <span>
+              <b>{item.name}</b>
+              <small>
+                {item.stage === "overdue" ? "Overdue" : "Upcoming"} ·{" "}
+                {item.ends_on} · Version {item.version}
+              </small>
+            </span>
+            <span>View agreement</span>
+          </button>
+        ))
+      )}
+      {items?.length === 50 && (
+        <Button onClick={() => setCursor(items.at(-1))}>Next 50</Button>
+      )}
+      {cursor && (
+        <Button onClick={() => setCursor(undefined)}>First page</Button>
+      )}
+    </section>
   );
 }

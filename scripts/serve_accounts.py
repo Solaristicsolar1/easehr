@@ -74,6 +74,7 @@ COMPANY_ACTIONS = {
     "document-revoke": "/documents/revoke",
     "leave-summary": "/leave-summary",
     "agreement-history": "/agreement-history",
+    "contract-queue": "/contract-queue",
     "register": "/onboarding/register",
     "verify": "/onboarding/verify",
     "preview": "/onboarding/preview",

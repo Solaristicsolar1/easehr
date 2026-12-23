@@ -396,3 +396,25 @@ Index(
     ConfidentialCase.created_at,
     postgresql_where=text("state='queued'"),
 )
+
+
+class ContractReminder(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "contract_reminders"
+    __table_args__ = (
+        UniqueConstraint("organisation_id", "member_id"),
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id", "version"],
+            [
+                "worker_agreements.organisation_id",
+                "worker_agreements.member_id",
+                "worker_agreements.version",
+            ],
+            ondelete="CASCADE",
+        ),
+        Index("contract_due", "stage", "ends_on"),
+    )
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    version: Mapped[int]
+    ends_on: Mapped[date]
+    stage: Mapped[str] = mapped_column(Text, server_default="waiting")
