@@ -1,3 +1,4 @@
+import { WorkClock } from "./work-clock";
 import { AttendanceKey } from "./attendance-key";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
@@ -108,7 +109,7 @@ export function Attendance({
         <MapPin size={20} />
       </div>
       <fieldset disabled={busy} aria-busy={busy}>
-        <p>Setup only. Clock-ins and GPS tracking are off.</p>
+        <p>Practice records only. Live GPS tracking is off.</p>
         {!setup ? (
           <Button onClick={() => request("view")}>View attendance setup</Button>
         ) : (
@@ -116,6 +117,13 @@ export function Attendance({
             <p>
               Company policy · <strong>{modes[setup.mode]}</strong>
             </p>
+            {company.role === "employee" &&
+              setup.mode !== "off" &&
+              setup.arrangement &&
+              setup.arrangement !== "exempt" &&
+              !setup.review && (
+                <WorkClock company={company.id} session={session} lock={lock} />
+              )}
             {company.role === "root_owner" && (
               <>
                 <label>

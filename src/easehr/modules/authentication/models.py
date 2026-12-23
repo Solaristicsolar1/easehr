@@ -14,7 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from easehr.database.base import Base
@@ -206,6 +206,7 @@ class LoginSession(Base):
     token_hash: Mapped[bytes] = mapped_column(unique=True)
     method: Mapped[str] = mapped_column(String(12))
     signer_id: Mapped[UUID | None]
+    clock_proof: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     bound_pair: Mapped[bool] = mapped_column(server_default=text("false"))
     browser: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

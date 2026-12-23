@@ -689,3 +689,19 @@ class AttendanceKeyEvent(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class ClockEvent(Base):
+    __tablename__ = "clock_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    direction: Mapped[str] = mapped_column(Text)
+    context: Mapped[dict] = mapped_column(JSONB)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

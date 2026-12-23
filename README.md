@@ -20,6 +20,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Take part of a shift as annual leave](docs/EASEHR_ENGINEERING_PROGRESS_38.md)
 - [Read the team calendar and check conflicts](docs/EASEHR_ENGINEERING_PROGRESS_39.md)
 - [Approve, replace or revoke an attendance key](docs/EASEHR_ENGINEERING_PROGRESS_40.md)
+- [Clock in and out in the local demo](docs/EASEHR_ENGINEERING_PROGRESS_41.md)
 - [Review contract reminders](docs/EASEHR_ENGINEERING_PROGRESS_30.md)
 - [Try confidential reports and the LangGraph supervisor](docs/EASEHR_ENGINEERING_PROGRESS_29.md)
 - [Run the local leave deadline worker](docs/EASEHR_ENGINEERING_PROGRESS_28.md)

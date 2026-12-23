@@ -17,7 +17,7 @@ from easehr.core.config import MfaSettings
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
-from easehr.modules.authentication import recovery
+from easehr.modules.authentication import clock, recovery
 from easehr.modules.authentication.mfa import MfaService
 from easehr.modules.authentication.passkeys import (
     ORIGIN,
@@ -275,6 +275,7 @@ async def dispatch(
             "/contract-queue",
             "/attendance",
             "/attendance-keys",
+            "/clock",
             "/location-groups",
             "/site-access",
             "/team-calendar",
@@ -328,6 +329,8 @@ async def dispatch(
             elif path == "/location-groups":
                 company, params = location_groups.parameters(data)
                 query = text(location_groups.QUERY)
+            elif path == "/clock":
+                operation = clock.INPUT.validate_json(data)
             elif path == "/attendance-keys":
                 company, params = attendance_keys.parameters(data)
                 query = text(attendance_keys.QUERY)
@@ -406,10 +409,13 @@ async def dispatch(
                 current, _, now = identity
                 if expected_session is not None and current.id != expected_session:
                     return denied(401)
-                result = await db.scalar(
-                    query,
-                    {"sid": current.id, "company": company, **params},
-                )
+                if path == "/clock":
+                    result = await clock.operate(db, current, now, operation)
+                else:
+                    result = await db.scalar(
+                        query,
+                        {"sid": current.id, "company": company, **params},
+                    )
                 if result is None:
                     return denied()
                 current.last_seen = max(now, current.last_seen)

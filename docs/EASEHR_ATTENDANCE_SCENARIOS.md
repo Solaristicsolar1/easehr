@@ -52,3 +52,14 @@ whenever a new situation is discovered. Keep real employee data out of tests.
 | C14 Device at a closed site submits a late event | Check eligibility at event time and receipt. Quarantine uncertainty |
 | C15 Employee works for two subsidiaries | Keep schedules, authorisations and evidence separate |
 | C16 On-call employee responds to a weekend emergency | Record standby and call-out time separately and review applicable rules |
+
+## Online practice checks in 6.11K
+
+| Case | Expected result |
+| --- | --- |
+| K01 Two copies of the same signed clock arrive together | Save one event. Refresh recent records before retrying |
+| K02 HR approves a duty while the employee signs a remote start | Reject the old plan. Check the new duty and sign again |
+| K03 The passkey is revoked while the prompt is open | Refuse the write. Use supervised review |
+| K04 A shift ends before clock-out | Allow a verified finish with a current key and assignment |
+| K05 A response is lost after clock-out | The employee can see their recent records even after the shift ends |
+| K06 A location reading touches the edge of a branch | Refuse the simulated start. Do not infer misconduct |

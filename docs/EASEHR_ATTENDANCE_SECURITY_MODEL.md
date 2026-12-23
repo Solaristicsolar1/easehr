@@ -235,3 +235,47 @@ and a tested incident process. Each future clock event must verify its
 own single-use challenge, action, company, actor, current approval and
 work rules in the write transaction. Never accept a status shown by the
 browser as proof. Keep accessible alternatives for people without keys.
+
+## Online practice clock
+
+[Phase 6.11K](EASEHR_ENGINEERING_PROGRESS_41.md) uses the local account
+service. All requests require a same-origin session, matching session ID,
+recent login and current employee membership. Company, employee and
+signer are checked on the server. Each worker can read up to ten of
+their own recent times and directions. Reading history does not require
+the approved key. The clock write does.
+
+A start creates a random 32-byte WebAuthn challenge valid for 60 seconds.
+The authenticated session stores one pending challenge with the company,
+direction, event sequence and plan. A new start replaces it. Finishing
+consumes the pending challenge under the user lock. The service checks
+the approved login credential, relying party, origin, signature, user
+verification and counter. PostgreSQL checks the expected plan again
+under the company lock. The clock table accepts alternating directions
+with unique sequence numbers. A delayed response cannot silently turn
+a start into a finish. The event uses database time.
+
+The MFA service is trusted to check signatures. Web, mail and MFA database
+roles have no direct clock table access. A compromised MFA service could
+invoke its database functions. A database operator could alter history.
+Protect service credentials and export independent audit copies before
+production. No credentials, client timestamps or raw employee coordinates
+are stored in clock events. Do not log HTTP bodies or database parameters.
+
+The latest assignment, key approval and active account are required on
+both actions. Starts check current shifts or approved duties, rest, leave
+and holidays. A recorded agreement constrains the local start date.
+Missing agreements are allowed in this demo. Overnight shifts use their
+original start date. A clock-out can close an open start outside the
+shift without collecting another position. If the assignment or key
+becomes invalid, arrange supervised review. An open start never implies
+unlimited paid hours.
+
+When geofencing is enabled, the server checks a manually entered test
+point against current boundaries and the scheduled site grant. It refuses
+ambiguous or uncertain readings. The passkey authenticates the action.
+It cannot establish the truth of a typed point. An authorised person
+could try invented readings repeatedly. The shared local rate limit
+does not solve that risk. Live location, terminal attestation, offline
+receipts, corrections, exceptional hours and payroll remain outside
+this demo. Do not use these records for discipline or pay.

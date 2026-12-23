@@ -880,3 +880,301 @@ async def test_partial_leave_dashboard(
                 text("DELETE FROM leave_policies WHERE organisation_id=:org"),
                 {"org": org},
             )
+
+
+@pytest.fixture
+async def clock_user(
+    screen, attendance_keys, companies, account, schedule_api, locations, request
+):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from webauthn import (
+        generate_registration_options,
+        options_to_json,
+        verify_registration_response,
+    )
+
+    post = schedule_api
+    uid, owner, *_ = account
+    member = companies[-1]
+    dev = await screen.context.new_cdp_session(screen)
+    await dev.send("WebAuthn.enable")
+    await add_key(dev)
+    opts = generate_registration_options(
+        rp_id="localhost", rp_name="EaseHR", user_name="Ada", user_id=uid.bytes
+    )
+    credential = await screen.evaluate(
+        """async options=>(await navigator.credentials.create({
+        publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(options)})).toJSON()""",
+        json.loads(options_to_json(opts)),
+    )
+    verified = verify_registration_response(
+        credential=credential,
+        expected_challenge=opts.challenge,
+        expected_rp_id="localhost",
+        expected_origin=ORIGIN,
+    )
+    async with owner.begin() as db:
+        await db.execute(
+            text("UPDATE passkeys SET credential_id=:id,public_key=:pk WHERE id=:k"),
+            {
+                "id": verified.credential_id,
+                "pk": verified.credential_public_key,
+                "k": attendance_keys[0],
+            },
+        )
+    assert (
+        await post("owner", "policy", "attendance", version=0, choice="required")
+    ).status_code == 200
+    onsite = getattr(request, "param", "remote") == "onsite"
+    site = {}
+    if onsite:
+        assert (
+            await locations(
+                "create",
+                code="HQ",
+                name="Office",
+                kind="branch",
+                zone="UTC",
+                address="",
+                parent_code=None,
+            )
+        ).status_code == 200
+        site = {"site": "HQ", "site_version": 1}
+        check = (
+            await post("hr", "check", "site-access", member_id=str(member), site="HQ")
+        ).json()
+        assert (
+            await post(
+                "hr",
+                "grant",
+                "site-access",
+                member_id=str(member),
+                version=0,
+                epoch=check["epoch"],
+                until=(datetime.now(UTC).date() + timedelta(days=2)).isoformat(),
+                **site,
+            )
+        ).status_code == 200
+        assert (
+            await post(
+                "owner",
+                "defaults",
+                "geofences",
+                version=0,
+                enabled=True,
+                radius=100,
+                accuracy=20,
+            )
+        ).status_code == 200
+        assert (
+            await post(
+                "owner",
+                "boundary",
+                "geofences",
+                version=1,
+                latitude=6.5,
+                longitude=3.5,
+                **site,
+            )
+        ).status_code == 200
+    assert (
+        await post(
+            "hr",
+            "assign",
+            "attendance",
+            member_id=str(member),
+            version=1,
+            revision=0,
+            choice="onsite" if onsite else "remote",
+            **site,
+        )
+    ).status_code == 200
+    pending = (await post("self", "request", "attendance-keys", version=0)).json()
+    assert (
+        await post(
+            "hr",
+            "approve",
+            "attendance-keys",
+            member_id=str(member),
+            version=1,
+            reference=pending["reference"],
+        )
+    ).status_code == 200
+    assert (await post("self", "view", "clock")).status_code == 403
+    async with owner.begin() as db:
+        await db.execute(
+            text("""INSERT INTO schedule_events(organisation_id,member_id,day,version,epoch,kind,zone,begins,finishes,actor,site,grant_version)
+        SELECT organisation_id,id,(now() AT TIME ZONE 'UTC')::date,1,site_epoch,:kind,'UTC',now()-interval '1 minute',now()+interval '1 hour',user_id,:site,:grant
+        FROM memberships WHERE id=:member"""),
+            {
+                "member": member,
+                "kind": "onsite" if onsite else "remote",
+                "site": site.get("site"),
+                "grant": 1 if onsite else None,
+            },
+        )
+    return post
+
+
+@pytest.mark.parametrize("clock_user", ["onsite"], indirect=True)
+async def test_clock_proof(screen, clock_user, account, companies):
+    import asyncio
+
+    async def call(action="view", **fields):
+        return await clock_user("self", action, "clock", **fields)
+
+    async def signed(direction="in"):
+        response = await call("start", direction=direction)
+        assert response.status_code == 200, response.text
+        credential = await screen.evaluate(
+            """async options=>(await navigator.credentials.get({
+            publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)})).toJSON()""",
+            response.json()["options"],
+        )
+        return {"direction": direction, "credential": credential}
+
+    assert (await clock_user("spare", "view", "clock")).status_code == 403
+    assert (await call(organisation_id=str(companies[1]))).status_code == 403
+    assert (await call(member_id=str(companies[-1]))).status_code == 400
+    assert (await call()).json() == {
+        "direction": "in",
+        "kind": "onsite",
+        "fence": True,
+        "last": None,
+    }
+    inside = {"latitude": 6.5, "longitude": 3.5, "error": 5}
+    proof = await signed()
+    assert (await call("finish", **(proof | {"direction": "out"}))).status_code == 403
+    assert (await call("finish", **proof, simulation=inside)).status_code == 403
+    for point in [
+        None,
+        inside | {"error": 40},
+        inside | {"latitude": 6.6},
+        inside | {"latitude": 6.50088},
+    ]:
+        assert (
+            await call("finish", **await signed(), simulation=point)
+        ).status_code == 403
+    proof = await signed()
+    a, b = await asyncio.gather(
+        *(call("finish", **proof, simulation=inside) for _ in range(2))
+    )
+    assert sorted([a.status_code, b.status_code]) == [200, 403]
+    assert (await call("start", direction="in")).status_code == 403
+    assert (await call("finish", **proof, simulation=inside)).status_code == 403
+    assert (await call()).json()["direction"] == "out"
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE schedule_events SET finishes=now() WHERE member_id=:id"),
+            {"id": companies[-1]},
+        )
+        context = await db.scalar(
+            text("SELECT context FROM clock_events WHERE member_id=:id"),
+            {"id": companies[-1]},
+        )
+        assert context["fence"] and "latitude" not in str(context)
+    assert (await call("finish", **await signed("out"))).json()["recorded"] == "out"
+    events = (await call("history")).json()["events"]
+    assert [e["direction"] for e in events] == ["out", "in"]
+    assert all(set(e) == {"direction", "at"} for e in events)
+    assert (await clock_user("hr", "history", "clock")).status_code == 403
+    assert (await call("history", organisation_id=str(companies[1]))).status_code == 403
+
+
+async def test_remote_clock_dashboard(screen, clock_user, workforce):
+    await screen.context.add_cookies(
+        [
+            {
+                "name": COOKIE,
+                "value": workforce[-1]["self"],
+                "url": "https://localhost/",
+                "secure": True,
+                "httpOnly": True,
+                "sameSite": "Strict",
+            }
+        ]
+    )
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.emulate_media(color_scheme="dark")
+    await screen.goto(ORIGIN + "/companies")
+    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await screen.get_by_role("button", name="View attendance setup").click()
+    for action in ["in", "out"]:
+        await screen.get_by_role("button", name="Check work clock").click()
+        await screen.get_by_role("button", name=f"Clock {action} with passkey").click()
+        await expect(
+            screen.get_by_text(f"Clocked {action} at ", exact=False)
+        ).to_be_visible()
+        assert await screen.get_by_label("Test latitude").count() == 0
+        assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+    await screen.get_by_role("button", name="My recent clock records").click()
+    records = screen.get_by_role("list", name="Last ten clock records").locator("li")
+    await expect(records).to_have_count(2)
+    await expect(records.first).to_contain_text("Clock out")
+
+
+async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
+    org, _, _, member = companies
+
+    async def start():
+        data = (await clock_user("self", "start", "clock", direction="in")).json()
+        return await screen.evaluate(
+            """async options=>(await navigator.credentials.get({
+            publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)})).toJSON()""",
+            data["options"],
+        )
+
+    async def submit(proof):
+        return await clock_user(
+            "self", "finish", "clock", direction="in", credential=proof
+        )
+
+    proof = await start()
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                """UPDATE login_sessions SET clock_proof=jsonb_set(clock_proof,'{expires}',to_jsonb(now()-interval '1 minute')) WHERE user_id=:uid"""
+            ),
+            {"uid": account[0]},
+        )
+    assert (await submit(proof)).status_code == 403
+    proof = await start()
+    assert (await submit({})).status_code == 403
+    assert (await submit(proof)).status_code == 403
+    proof = await start()
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""INSERT INTO official_duties(organisation_id,member_id,epoch,kind,arrangement,evidence,begins,finishes,zone,requester,state,decided_by,decided_at)
+            SELECT organisation_id,id,site_epoch,'training','offsite','register',now()-interval '1 minute',now()+interval '1 hour','UTC',user_id,'approved',gen_random_uuid(),now()
+            FROM memberships WHERE id=:id"""),
+            {"id": member},
+        )
+    assert (await submit(proof)).status_code == 403
+    assert (await clock_user("self", "view", "clock")).json() == {
+        "kind": "duty",
+        "fence": False,
+        "direction": "in",
+        "last": None,
+    }
+    proof = await start()
+    assert (
+        await clock_user(
+            "hr", "revoke", "attendance-keys", member_id=str(member), version=2
+        )
+    ).status_code == 200
+    assert (await submit(proof)).status_code == 403
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT count(*) FROM clock_events WHERE organisation_id=:org"),
+            {"org": org},
+        )
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'clock_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                )
+            )

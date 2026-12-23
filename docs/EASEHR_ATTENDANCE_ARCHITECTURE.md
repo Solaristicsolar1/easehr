@@ -38,6 +38,10 @@ time block has one main label and a separate review flag.
 [Phase 6.11J](EASEHR_ENGINEERING_PROGRESS_40.md) lets HR approve one
 device-bound account key per employee membership. A replacement needs
 a new decision. Approval alone cannot record work.
+[Phase 6.11K](EASEHR_ENGINEERING_PROGRESS_41.md) records online practice
+clock-ins and clock-outs. Each action requires an approved passkey and
+a fresh challenge. The server can check fictional points at a scheduled
+office. There is no live GPS capture or automated payroll decision.
 The rest of this guide describes the design for future phases.
 
 ## Keep six questions separate

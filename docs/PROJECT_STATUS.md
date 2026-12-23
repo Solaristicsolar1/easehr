@@ -5,7 +5,7 @@ with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
 
 - **Location foundation** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),
-  commit `4ae2542`. A company can organise its sites. Nobody is clocking in yet.
+  commit `4ae2542`. A company can organise its sites.
 - **Completed review** — [6.0 backend and frontend API audit](EASEHR_ENGINEERING_PROGRESS_20.md).
   The email verification contract now describes success and error replies.
   Most features still run only in the local practice app.
@@ -46,10 +46,10 @@ commit and CI before continuing.
   a read-only view of shared sites for direct reports. Grants expire in UTC.
 - **Completed** — [6.11D company geofences](EASEHR_ENGINEERING_PROGRESS_34.md).
   Each owner can set company defaults and site overrides. Fictional point
-  tests run locally. No GPS tracking, clock-in or review tickets.
+  tests run locally. Live GPS collection stays off.
 - **Completed** — [6.11E dated hybrid schedules](EASEHR_ENGINEERING_PROGRESS_35.md).
   HR can plan future office, remote, overnight and rest days. Employees
-  can read their own seven-day plans. No clock-ins or automatic absences.
+  can read their own seven-day plans. No automatic absences.
 - **Completed** — [6.11F recurring shifts and company holidays](EASEHR_ENGINEERING_PROGRESS_36.md).
   HR can preview a weekly pattern for 2–12 weeks and publish eligible
   dates together. Scheduling holidays leave balances unchanged.
@@ -68,11 +68,14 @@ commit and CI before continuing.
   Employees request approval for their sign-in key. HR checks the person
   and reference. Either can revoke. Tests cover wrong keys, replay,
   company boundaries, lost keys, expiry and the mobile approval flow.
-- **Next** — 6.11K clock-in and clock-out. Require a fresh, one-use
-  proof for each action. Recheck approval, work arrangements, exemptions
-  and site policy. Plan a supervised fallback and prevent duplicate events.
+- **Completed** — [6.11K practice clock](EASEHR_ENGINEERING_PROGRESS_41.md).
+  A passkey signs each online action. The server checks plans and
+  optional fictional geofence readings, then saves a timestamp.
+  Tests cover replay, concurrency, remote work and changed approvals.
+- **Next** — 6.11L breaks, visits and terminal options. Start with
+  break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
-  with breaks, visits, evidence, terminals and disputes.
+  with QR, terminal connectors, offline reconciliation, evidence and disputes.
   Group assignments, rest-day exceptions, travel time and notifications
   remain open alongside scoped HR delegation and split shifts.
 
