@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Start and test EaseHR on WSL 2 with uv](docs/WSL_LOCAL_TESTING.md)
+
 - [Design guide](DESIGN.md) and [product context](PRODUCT.md)
 - [Development checkpoint and next steps](docs/PROJECT_STATUS.md)
 - [Check integration settings and privately test Gemini](docs/EASEHR_ENGINEERING_PROGRESS_42.md)
