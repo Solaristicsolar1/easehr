@@ -103,3 +103,76 @@ async def test_untrusted_response(settings, case):
     store = DocumentStore(settings, transport=httpx.MockTransport(handle))
     assert await store.get(next(iter(store.companies)), uuid4()) is None
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("case", "outcome"),
+    [
+        ("different", "held"),
+        ("no_tag", "held"),
+        ("unexpected_tag", "held"),
+        ("changed_after_read", "held"),
+        ("unsupported", "held"),
+        ("ambiguous_missing", "held"),
+        ("missing", "missing"),
+        ("ok", "removed"),
+    ],
+)
+async def test_cleanup_checks_content_and_version(settings, case, outcome):
+    from hashlib import sha256
+
+    calls = []
+    tag = '"' + "b" * 32 + '"'
+    body = secrets.token_bytes(100)
+
+    def handle(request):
+        calls.append(request.method)
+        if request.method == "GET":
+            if case == "missing":
+                return httpx.Response(404, headers={"x-amz-error-code": "NoSuchKey"})
+            if case == "ambiguous_missing":
+                return httpx.Response(404)
+            headers = {"etag": tag}
+            if case == "no_tag":
+                headers = {}
+            if case == "unexpected_tag":
+                headers = {"etag": "*"}
+            return httpx.Response(
+                200,
+                content=bytes(100) if case == "different" else body,
+                headers=headers,
+            )
+        assert request.method == "DELETE"
+        assert (
+            request.headers["if-match"] == tag
+            and "if-match" in request.headers["authorization"]
+        )
+        return httpx.Response(
+            {"changed_after_read": 412, "unsupported": 501, "ok": 204}[case]
+        )
+
+    store = DocumentStore(settings, transport=httpx.MockTransport(handle))
+    result = await store.remove_orphan(
+        next(iter(store.companies)), uuid4(), sha256(body).digest()
+    )
+    assert result == outcome
+    assert calls == (
+        ["GET", "DELETE"]
+        if case in ("ok", "changed_after_read", "unsupported")
+        else ["GET"]
+    )
+
+
+async def test_retention_requires_explicit_company_days(clean_env, monkeypatch):
+    from pydantic import ValidationError
+
+    from easehr.document_cleanup import Retention
+
+    company = uuid4()
+    assert Retention().r2_orphan_days == {}
+    for invalid in [6, 3651, True, 7.5, "7"]:
+        monkeypatch.setenv("EASEHR_R2_ORPHAN_DAYS", json.dumps({str(company): invalid}))
+        with pytest.raises(ValidationError):
+            Retention()
+    monkeypatch.setenv("EASEHR_R2_ORPHAN_DAYS", json.dumps({str(company): 30}))
+    assert Retention().r2_orphan_days == {company: 30}

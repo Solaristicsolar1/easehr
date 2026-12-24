@@ -34,6 +34,7 @@ class DocumentStore:
         self.companies = settings.r2_document_companies
         self._transport = transport
         self._root = f"https://{settings.r2_account_id}.r2.cloudflarestorage.com/{settings.r2_bucket_name}"
+        self.storage_id = sha256(self._root.encode()).digest()
         access = settings.r2_access_key_id.get_secret_value()
         if not re.fullmatch("[a-zA-Z0-9_-]{1,128}", access):
             raise ValueError("Invalid R2 access key ID")
@@ -49,18 +50,39 @@ class DocumentStore:
     async def get(self, company: UUID, document: UUID) -> bytes | None:
         return await self._send("GET", company, document)
 
-    async def discard(self, company: UUID, document: UUID):
-        # Only after a confirmed write and a definitive database rejection.
-        await self._send("DELETE", company, document)
+    async def remove_orphan(self, company: UUID, document: UUID, digest: bytes) -> str:
+        """Require a definitive rejection or committed cleanup claim before calling."""
+        tag = await self._send("GET", company, document, expected=digest)
+        if tag is None:
+            return "held"
+        if tag == b"":
+            return "missing"
+        if (
+            await self._send("DELETE", company, document, match=tag.decode("ascii"))
+            == b""
+        ):
+            return "removed"
+        return "held"
 
     async def _send(
-        self, method: str, company: UUID, document: UUID, body: bytes = b""
+        self,
+        method: str,
+        company: UUID,
+        document: UUID,
+        body: bytes = b"",
+        *,
+        expected: bytes | None = None,
+        match: str | None = None,
     ) -> bytes | None:
+        if method == "DELETE" and not match:
+            return None
         if company not in self.companies or not isinstance(document, UUID):
             return None
         prefix = sha256(b"employee-pdf:" + company.bytes).hexdigest()
         url = f"{self._root}/employee-pdf/v1/{prefix}/{document.hex}"
         headers = {"Accept-Encoding": "identity"}
+        if match is not None:
+            headers["If-Match"] = match
         if method == "PUT":
             headers.update(
                 {"If-None-Match": "*", "Content-Type": "application/octet-stream"}
@@ -77,6 +99,12 @@ class DocumentStore:
                     method, url, headers=dict(request.headers), content=body
                 ) as response,
             ):
+                if (
+                    expected is not None
+                    and response.status_code == 404
+                    and response.headers.get("x-amz-error-code") == "NoSuchKey"
+                ):
+                    return b""
                 if response.status_code != (204 if method == "DELETE" else 200):
                     return None
                 if method != "GET":
@@ -93,6 +121,15 @@ class DocumentStore:
                     if len(data) + len(chunk) > size:
                         return None
                     data.extend(chunk)
-                return bytes(data) if len(data) == size else None
+                if len(data) != size:
+                    return None
+                if expected is None:
+                    return bytes(data)
+                tag = response.headers.get("etag", "")
+                if sha256(data).digest() != expected or not re.fullmatch(
+                    r'"[a-fA-F0-9]{32}"', tag
+                ):
+                    return None
+                return tag.encode("ascii")
         except (httpx.HTTPError, TimeoutError, ValueError):
             return None

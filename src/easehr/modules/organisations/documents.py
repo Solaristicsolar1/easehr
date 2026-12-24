@@ -129,7 +129,7 @@ async def operate(
             if not identity:
                 return None
             query = (
-                "SELECT public.reserve_document_put(:sid,:org,:member,:doc,:kind,:expiry)"
+                "SELECT public.track_document_put(:sid,:org,:member,:doc,:kind,:expiry,:payload)"
                 if step == "reserve"
                 else "SELECT public.documents(:sid,:org,:member,:step,:doc,:kind,:expiry,:payload)"
             )
@@ -169,19 +169,20 @@ async def operate(
         )
         if store is None or org not in store.companies:
             return await decision("upload", category, expiry, sealed)
-        if not await decision("reserve", category, expiry):
+        digest = sha256(sealed).digest()
+        if not await decision("reserve", category, expiry, store.storage_id + digest):
             return await decision("blocked")
         if not await store.put(org, doc, sealed):
             return await decision("blocked")
-        reference = REFERENCE + sha256(sealed).digest()
+        reference = REFERENCE + digest
         try:
             result = await decision("upload", category, expiry, reference)
         except SessionChanged:
-            await store.discard(org, doc)
+            await store.remove_orphan(org, doc, digest)
             raise
         # An uncertain commit must never delete a possibly referenced object.
         if not result:
-            await store.discard(org, doc)
+            await store.remove_orphan(org, doc, digest)
         return result
 
     stored = await decision("read")

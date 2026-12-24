@@ -222,6 +222,22 @@ class EmployeeDocument(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class DocumentReceipt(Base):
+    __tablename__ = "document_receipts"
+    __table_args__ = (
+        Index("receipt_scope", "organisation_id", "storage_id", "state", "started_at"),
+    )
+    document_id: Mapped[UUID] = mapped_column(primary_key=True)
+    organisation_id: Mapped[UUID]
+    storage_id: Mapped[bytes]
+    digest: Mapped[bytes]
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    state: Mapped[str] = mapped_column(String(12), server_default="pending")
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class DocumentEvent(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "document_events"
     actor: Mapped[UUID]

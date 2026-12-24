@@ -100,5 +100,5 @@ uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 
 - If access changes during upload, EaseHR attempts to remove the newly
   written object after a definite rejection. A lost response, crash or
   failed cleanup can leave an unreferenced object. Reconcile storage
-  against database records before deleting anything. Automated cleanup
-  and retention rules remain open before real employee use.
+  against database records before deleting anything. See the [orphan review guide](EASEHR_ENGINEERING_PROGRESS_47.md). Record retention
+  rules remain open before real employee use.

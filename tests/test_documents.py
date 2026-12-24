@@ -533,7 +533,9 @@ def bucket(companies, monkeypatch):
         if request.method == "DELETE":
             del objects[path]
             return httpx.Response(204)
-        return httpx.Response(200, content=objects[path])
+        return httpx.Response(
+            200, content=objects[path], headers={"ETag": '"' + "a" * 32 + '"'}
+        )
 
     store = DocumentStore(settings, transport=httpx.MockTransport(handle))
     monkeypatch.setattr(app.state, "document_store", store, raising=False)
@@ -587,7 +589,7 @@ async def test_r2_suspended_during_put(files, bucket, workforce, monkeypatch):
 
     monkeypatch.setattr(store, "put", suspend)
     assert (await files("hr", "upload", **upload())).status_code == 403
-    assert not objects and calls == ["PUT", "DELETE"]
+    assert not objects and calls == ["PUT", "GET", "DELETE"]
 
 
 async def test_r2_revoked_during_get(files, bucket, monkeypatch):
@@ -627,3 +629,105 @@ async def test_r2_failure_no_fallback_and_quota(
         )
     assert (await files("hr", "upload", **upload())).status_code == 403
     assert calls == ["failed"]
+
+
+async def test_cleanup_only_unlinked(
+    files, bucket, companies, account, mfa, monkeypatch
+):
+    import httpx
+    from sqlalchemy.exc import DBAPIError
+
+    from easehr.document_cleanup import Retention, reconcile
+
+    store, objects, calls = bucket
+    org, other, _, member = companies
+    sessions = mfa[0].sessions
+    policy = Retention(r2_orphan_days={org: 7, other: 7})
+    active = await files("hr", "upload", **upload())
+    assert active.status_code == 200
+    withdrawn = await files("hr", "upload", **upload())
+    assert (
+        await files("hr", "revoke", document_id=withdrawn.json()["id"])
+    ).status_code == 200
+    # A lost PUT response leaves encrypted bytes but no document.
+    original = store.put
+
+    async def lost(*args):
+        assert await original(*args)
+        return False
+
+    monkeypatch.setattr(store, "put", lost)
+    assert (await files("hr", "upload", **upload())).status_code == 403
+    assert len(objects) == 3
+    assert await reconcile(sessions, store, policy, org) == ("preview", [])
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE document_receipts SET started_at=now()-interval '8 days' WHERE organisation_id=:org"
+            ),
+            {"org": org},
+        )
+        orphan = await db.scalar(
+            text(
+                "SELECT document_id FROM document_receipts WHERE organisation_id=:org AND state='pending'"
+            ),
+            {"org": org},
+        )
+        await db.execute(
+            text(
+                "UPDATE employee_documents SET expires_on=current_date-1 WHERE id=:doc"
+            ),
+            {"doc": withdrawn.json()["id"]},
+        )
+    assert await reconcile(sessions, store, Retention(), org, orphan) == (
+        "disabled",
+        [],
+    )
+    assert await reconcile(sessions, store, policy, other, orphan) == ("disabled", [])
+    assert await reconcile(
+        sessions, store, Retention(r2_orphan_days={org: 30}), org
+    ) == ("preview", [])
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "storage_id", secrets.token_bytes(32))
+        assert await reconcile(sessions, store, policy, org, orphan) == ("held", [])
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "companies", frozenset({org, other}))
+        assert await reconcile(sessions, store, policy, other, orphan) == ("held", [])
+    status, rows = await reconcile(sessions, store, policy, org)
+    assert status == "preview" and [row[0] for row in rows] == [orphan]
+    assert calls == ["PUT"] * 3
+    tag = '"' + "a" * 32 + '"'
+
+    async def transfer(request):
+        assert request.url.path.endswith(orphan.hex)
+        calls.append(request.method)
+        if request.method == "GET":
+            # Claim committed before I/O. Even a late, matching insert must fail.
+            async with account[1].begin() as db:
+                with pytest.raises(DBAPIError, match="Missing live upload receipt"):
+                    await db.execute(
+                        text("""INSERT INTO employee_documents(id,organisation_id,member_id,category,expires_on,sealed)
+                        SELECT document_id,organisation_id,:member,'letter',current_date+1,'R2v1'::bytea || digest
+                        FROM document_receipts WHERE document_id=:doc"""),
+                        {"doc": orphan, "member": member},
+                    )
+            assert await reconcile(sessions, store, policy, org, orphan) == ("held", [])
+            return httpx.Response(
+                200, content=objects[request.url.path], headers={"etag": tag}
+            )
+        assert request.method == "DELETE" and request.headers["if-match"] == tag
+        del objects[request.url.path]
+        return httpx.Response(204)
+
+    monkeypatch.setattr(store, "_transport", httpx.MockTransport(transfer))
+    assert await reconcile(sessions, store, policy, org, orphan) == ("removed", [])
+    assert await reconcile(sessions, store, policy, org, orphan) == ("held", [])
+    assert calls == ["PUT"] * 3 + ["GET", "DELETE"] and len(objects) == 2
+    assert await reconcile(sessions, store, policy, org) == ("preview", [])
+    for factory in (*account[2:], sessions):
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'document_receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                )
+            )

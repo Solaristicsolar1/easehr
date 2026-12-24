@@ -87,9 +87,12 @@ commit and CI before continuing.
   and deadline. Only progress labels enter graph state.
 - **Completed** — [6.12B.1 optional R2 storage for encrypted employee PDFs](EASEHR_ENGINEERING_PROGRESS_46.md).
   Local tests simulate the bucket. Existing PostgreSQL files stay in place.
-- **Next** — 6.12B.2 reconcile unreferenced objects and plan safe retention.
-  Verify a private test bucket locally before any pilot. Define separate access
-  rules for policy documents, candidate CVs and profile images.
+- **Completed** — [6.12B.2 abandoned R2 upload review](EASEHR_ENGINEERING_PROGRESS_47.md).
+  New PDF uploads have receipts. Opt-in cleanup protects linked documents,
+  including expired and withdrawn records. Live conditional deletion needs verification.
+- **Next** — 6.12B.3 define separate company permissions for policy files, CVs
+  and profile images. Keep employee record retention and legal holds separate
+  from abandoned upload cleanup.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
