@@ -51,6 +51,7 @@ from easehr.modules.organisations import (
     locations,
     onboarding,
     partial_leave,
+    policies,
     schedules,
     site_access,
     team_calendar,
@@ -442,6 +443,15 @@ async def dispatch(
                 if path == "/leave-summary":
                     result = leave.summary(result)
                 return JSONResponse(result, headers=HEADERS)
+        if path == "/policies":
+            result = await policies.operate(
+                service,
+                previous,
+                data,
+                getattr(request.app.state, "document_key", None),
+                expected_session,
+            )
+            return JSONResponse(result, headers=HEADERS) if result else denied()
         if path == "/cases":
             result = await complaints.operate(
                 service,
@@ -540,7 +550,7 @@ async def dispatch(
         return denied(401)
     except (ValidationError, json.JSONDecodeError):
         return denied(400)
-    except (OSError, SQLAlchemyError, PostgresError):
+    except (OSError, SQLAlchemyError, PostgresError, policies.PolicyIntegrityError):
         return denied(503)
     if isinstance(result, Grant):
         response = JSONResponse({"signed_in": True}, headers=HEADERS)

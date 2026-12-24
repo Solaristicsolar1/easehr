@@ -1267,3 +1267,48 @@ async def test_file_access_dashboard(screen, workforce, account, companies):
                 text("DELETE FROM file_rules WHERE organisation_id=:org"),
                 {"org": companies[0]},
             )
+
+
+async def test_policy_library_mobile(
+    screen, server, policy_library, workforce, monkeypatch
+):
+    _, enable, key = policy_library
+    await enable()
+    monkeypatch.setattr(server.state, "document_key", key, raising=False)
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.emulate_media(color_scheme="dark")
+    panel = screen.get_by_role("region", name="Policy library")
+
+    async def open_as(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await panel.get_by_role("button", name="Open policy library").click()
+
+    await open_as("hr")
+    await panel.get_by_text("New policy").click()
+    await panel.get_by_label("Policy title").fill("Garden gates")
+    await panel.get_by_label("Policy text").fill("Close the gate before leaving.")
+    await panel.get_by_text("Submit for review").click()
+    await expect(panel.get_by_text("Awaiting review")).to_be_visible()
+    await open_as("self")
+    await expect(panel.get_by_text("No current policies.")).to_be_visible()
+    await open_as("owner")
+    await panel.get_by_text("View versions").click()
+    await panel.get_by_text("Approve for everyone", exact=True).click()
+    await panel.get_by_text("Confirm approve for everyone", exact=True).click()
+    await expect(panel.get_by_text("Current", exact=True)).to_be_visible()
+    await open_as("self")
+    await expect(panel.get_by_text("Close the gate before leaving.")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

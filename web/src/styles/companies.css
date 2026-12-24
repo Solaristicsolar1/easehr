@@ -438,3 +438,33 @@
   margin-inline-start: 1.75rem;
   font-weight: 400;
 }
+
+.policyLibrary .split .link {
+  margin: 0;
+  min-height: 44px;
+}
+.policyLibrary textarea {
+  margin-top: 6px;
+  display: block;
+}
+.policyItem {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.policyItem .policyMeta {
+  font-size: 0.875rem;
+  margin-top: 6px;
+}
+.policyItem .reportBody {
+  line-height: 1.65;
+}
+.policyConfirm {
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 14px;
+  margin-top: 16px;
+}
+.policyLibrary [role="status"] {
+  margin-top: 16px;
+}

@@ -1,3 +1,4 @@
+import { Policies } from "./policies";
 import { FileAccess } from "./file-access";
 import { VacancyDraft } from "./vacancy-draft";
 import { TeamCalendar } from "./team-calendar";
@@ -58,6 +59,12 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      <Policies
+        key={"policies-" + company.id + session}
+        company={company}
+        session={session}
+        lock={lock}
+      />
       {canManage && company.role === "root_owner" && (
         <FileAccess
           key={"files-" + company.id + session}

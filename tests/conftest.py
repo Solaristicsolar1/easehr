@@ -553,3 +553,39 @@ def draft_provider(monkeypatch, companies):
 
     monkeypatch.setattr(vacancy_drafts, "generate_json", fake)
     return calls
+
+
+@pytest.fixture
+async def policy_library(schedule_api, attendance_api, companies, account, monkeypatch):
+    key = SecretStr(secrets.token_hex(32))
+    monkeypatch.setattr(
+        attendance_api._transport.app.state, "document_key", key, raising=False
+    )
+
+    async def call(role, action="list", **fields):
+        return await schedule_api(role, action, "policies", **fields)
+
+    async def enable(enabled=True, version=0, org=companies[0]):
+        response = await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            organisation_id=str(org),
+            version=version,
+            policies=enabled,
+            policy_search=enabled,
+            cvs=False,
+            photos=False,
+            directory_photos=False,
+        )
+        assert response.status_code == 200
+
+    try:
+        yield call, enable, key
+    finally:
+        async with account[1].begin() as db:
+            for table in ("policy_versions", "file_scopes", "file_rules"):
+                await db.execute(
+                    text(f"DELETE FROM {table} WHERE organisation_id=ANY(:ids)"),
+                    {"ids": list(companies[:3])},
+                )

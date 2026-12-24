@@ -92,10 +92,13 @@ commit and CI before continuing.
   including expired and withdrawn records. Live conditional deletion needs verification.
 - **Completed** — [6.12B.3 company file permissions](EASEHR_ENGINEERING_PROGRESS_48.md).
   Owners can save separate rules. Access checks use trusted metadata. Upload,
-  reviewer assignment, photo consent and approval workflows remain open.
-- **Next** — 6.12C.1 introduce versioned company policies and approval before
-  adding search with pgvector. Keep CVs and photos outside policy retrieval.
-  Employee record retention and legal holds remain separate from orphan cleanup.
+  reviewer assignment and photo consent workflows remain open.
+- **Completed** — [6.12C.1 company policy library](EASEHR_ENGINEERING_PROGRESS_49.md).
+  HR submits encrypted company-wide text. A separate Root Owner reviews each
+  version. Employees read only the current approval. Text does not change balances.
+- **Next** — 6.12C.2 permission-filtered policy passages and exact version
+  references before vector retrieval and generated answers. Keep employee
+  records, CVs and photos outside the policy index.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

@@ -15,6 +15,16 @@ The [recruitment graph](EASEHR_ENGINEERING_PROGRESS_45.md) routes a valid reply
 to HR review. Each run has private temporary data, a shared deadline across
 nodes and no saved checkpoint. Access checks stay outside the graph.
 
+## Company policy sources
+
+The [policy library](EASEHR_ENGINEERING_PROGRESS_49.md) records human approvals.
+Only the current approved version may be a search source. Require both
+company search permission and the signed-in reader’s access before ranking.
+Recheck before sending any text to a model and again before displaying an
+answer. Cite the policy ID and version. Withdrawn or replaced sources must
+stop qualifying even if an index has not yet caught up. Search and answer
+generation remain future work.
+
 ## Who works here?
 
 A person can be an employee today and work on a separate contract later.

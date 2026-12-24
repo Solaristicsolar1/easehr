@@ -77,8 +77,8 @@ export function FileAccess({
         <FolderLock size={20} aria-hidden />
       </div>
       <p>
-        Choose who can access files at {company.name}. These settings are for
-        upcoming uploads and AI search. Existing employee documents keep their
+        Enable the policy library for {company.name}. CVs, profile photos and AI
+        search are future features. Existing employee documents keep their
         current rules.
       </p>
       <fieldset disabled={busy} aria-busy={busy}>
