@@ -60,6 +60,11 @@ class RecruitmentRun[T]:
         # One database reservation buys at most one provider request.
         self._steps = min(settings.agent_max_steps, 1)
 
+    @property
+    def deadline(self) -> float:
+        """Share the original cutoff across every node of this run."""
+        return self._deadline
+
     async def invoke(self, company: UUID, name: str) -> T:
         clock = asyncio.get_running_loop().time
         if self._steps <= 0 or clock() >= self._deadline:

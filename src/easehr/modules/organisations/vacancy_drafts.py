@@ -20,7 +20,7 @@ from sqlalchemy import text
 from easehr.core.integration_config import AISettings
 from easehr.integrations.gemini import generate_json
 from easehr.modules.authentication.sessions import authenticate
-from easehr.modules.organisations import agent_tools
+from easehr.modules.organisations import agent_tools, recruitment_graph
 from easehr.modules.organisations.workforce import Company
 
 
@@ -88,7 +88,7 @@ If no role can be identified, return an empty title."""
 GATE = text("SELECT public.vacancy_draft_gate(:sid,:org,:run,:step)")
 
 
-async def generate(settings: AISettings, brief: str) -> Draft | None:
+async def generate(settings: AISettings, brief: str) -> dict | None:
     # Give the provider a small JSON schema. Apply stricter limits locally.
     properties = {
         name: {"type": "string"}
@@ -96,7 +96,7 @@ async def generate(settings: AISettings, brief: str) -> Draft | None:
         else {"type": "array", "items": {"type": "string"}, "maxItems": 5}
         for name in Draft.model_fields
     }
-    result = await generate_json(
+    return await generate_json(
         settings,
         {
             "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
@@ -113,10 +113,6 @@ async def generate(settings: AISettings, brief: str) -> Draft | None:
             },
         },
     )
-    try:
-        return Draft.model_validate(result)
-    except ValidationError:
-        return None
 
 
 async def preview(
@@ -144,7 +140,7 @@ async def preview(
         run = agent_tools.RecruitmentRun(
             settings, org, lambda: generate(settings, request.brief)
         )
-        draft = await run.invoke(org, "draft_vacancy")
+        draft = await recruitment_graph.coordinate(run, org, Draft.model_validate)
     except agent_tools.ToolDenied:
         draft = None
     async with service.sessions.begin() as db:

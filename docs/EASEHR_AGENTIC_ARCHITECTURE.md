@@ -11,6 +11,9 @@ Gemini. It validates the reply and checks the session and membership
 again before returning plain text for review. The model has no tools,
 policy search or publishing rights. The [server tool policy](EASEHR_ENGINEERING_PROGRESS_44.md)
 allows one draft per authorised run, blocks other actions and discards late replies.
+The [recruitment graph](EASEHR_ENGINEERING_PROGRESS_45.md) routes a valid reply
+to HR review. Each run has private temporary data, a shared deadline across
+nodes and no saved checkpoint. Access checks stay outside the graph.
 
 ## Who works here?
 

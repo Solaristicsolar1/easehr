@@ -82,8 +82,11 @@ commit and CI before continuing.
 - **Completed** — [6.12A.3 recruitment tool permissions and limits](EASEHR_ENGINEERING_PROGRESS_44.md).
   Each authorised preview has one call, a deadline and a company boundary.
   A server setting pauses new runs. Publication and invitations stay blocked.
-- **Next** — 6.12A.4 connect recruitment drafting to LangGraph. Preserve
-  the same run budget across nodes and keep secrets out of graph state.
+- **Completed** — [6.12A.4 LangGraph vacancy supervisor](EASEHR_ENGINEERING_PROGRESS_45.md).
+  Drafting, validation and the HR handoff share a single call allowance
+  and deadline. Only progress labels enter graph state.
+- **Next** — 6.12B private Cloudflare R2 storage. Start with company-scoped
+  access and isolated tests before connecting a live bucket.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
