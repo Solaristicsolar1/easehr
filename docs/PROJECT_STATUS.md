@@ -79,8 +79,11 @@ commit and CI before continuing.
 - **Completed** — [6.12A.2 private Gemini vacancy drafting](EASEHR_ENGINEERING_PROGRESS_43.md).
   HR can preview fictional vacancies in enabled practice companies.
   Tests use a simulated provider. Live model compatibility needs a local check.
-- **Next** — 6.12A.3 define which tools each company and role can use,
-  enforce time and call limits, then connect the workflow to LangGraph in 6.12A.4.
+- **Completed** — [6.12A.3 recruitment tool permissions and limits](EASEHR_ENGINEERING_PROGRESS_44.md).
+  Each authorised preview has one call, a deadline and a company boundary.
+  A server setting pauses new runs. Publication and invitations stay blocked.
+- **Next** — 6.12A.4 connect recruitment drafting to LangGraph. Preserve
+  the same run budget across nodes and keep secrets out of graph state.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

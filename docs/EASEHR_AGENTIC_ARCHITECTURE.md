@@ -9,8 +9,8 @@ Gemini call from the local HR screen. The server checks company access
 and reserves quota in PostgreSQL, releases the transaction, then calls
 Gemini. It validates the reply and checks the session and membership
 again before returning plain text for review. The model has no tools,
-policy search or publishing rights. Tool permissions and execution limits
-come before LangGraph orchestration.
+policy search or publishing rights. The [server tool policy](EASEHR_ENGINEERING_PROGRESS_44.md)
+allows one draft per authorised run, blocks other actions and discards late replies.
 
 ## Who works here?
 

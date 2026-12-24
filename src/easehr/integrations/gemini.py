@@ -96,7 +96,7 @@ async def generate_json(
             not isinstance(parts, list)
             or len(parts) != 1
             or not isinstance(parts[0], dict)
-            or parts[0].get("thought")
+            or parts[0].keys() - {"text", "thoughtSignature"}
         ):
             return None
         output = parts[0]["text"]

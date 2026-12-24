@@ -20,6 +20,7 @@ from sqlalchemy import text
 from easehr.core.integration_config import AISettings
 from easehr.integrations.gemini import generate_json
 from easehr.modules.authentication.sessions import authenticate
+from easehr.modules.organisations import agent_tools
 from easehr.modules.organisations.workforce import Company
 
 
@@ -131,10 +132,7 @@ async def preview(
             settings = AISettings()
         except (ValidationError, SettingsError):
             return 503, None
-        if (
-            settings.environment != "development"
-            or org not in settings.ai_draft_companies
-        ):
+        if not agent_tools.enabled(settings, org):
             return 403, None
         outcome = await db.scalar(GATE, {**params, "step": "start"})
         if outcome != "started":
@@ -142,7 +140,13 @@ async def preview(
         identity[0].last_seen = max(identity[0].last_seen, identity[2])
 
     # Never hold a transaction or account lock across a model call.
-    draft = await generate(settings, request.brief)
+    try:
+        run = agent_tools.RecruitmentRun(
+            settings, org, lambda: generate(settings, request.brief)
+        )
+        draft = await run.invoke(org, "draft_vacancy")
+    except agent_tools.ToolDenied:
+        draft = None
     async with service.sessions.begin() as db:
         identity = await authenticate(db, secret)
         valid = bool(identity and identity[0].id == sid)

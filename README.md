@@ -9,6 +9,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Development checkpoint and next steps](docs/PROJECT_STATUS.md)
 - [Check integration settings and privately test Gemini](docs/EASEHR_ENGINEERING_PROGRESS_42.md)
 - [Draft a private practice vacancy with Gemini](docs/EASEHR_ENGINEERING_PROGRESS_43.md)
+- [Understand recruitment tool permissions and limits](docs/EASEHR_ENGINEERING_PROGRESS_44.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

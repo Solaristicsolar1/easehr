@@ -43,6 +43,8 @@ async def test_draft_access(
         {"fictional": False},
         {"fictional": 1},
         {"publish": True},
+        {"tool": "publish_vacancy", "approved": True},
+        {"agent_max_steps": 20},
         {"brief": "short"},
         {"brief": "x" * 1501},
         {"brief": BRIEF + " test@example.com"},
@@ -61,6 +63,9 @@ async def test_draft_access(
         token in json.dumps(draft_provider)
         for token in [str(companies[0]), "Green Farm", "Ada"]
     )
+    monkeypatch.setenv("EASEHR_AGENT_PAUSED", "true")
+    assert (await draft()).status_code == 403
+    monkeypatch.delenv("EASEHR_AGENT_PAUSED")
     monkeypatch.delenv("EASEHR_AI_DRAFT_COMPANIES")
     assert (await draft()).status_code == 403
     monkeypatch.delenv("EASEHR_GEMINI_API_KEY")
@@ -158,6 +163,7 @@ async def test_duplicate_json_and_tool_responses(clean_env):
     )
     for parts in [
         [{"text": '{"title":"a","title":"b"}'}],
+        [{"text": "{}", "functionCall": {"name": "publish"}}],
         [{"functionCall": {"name": "publish"}}, {"text": "{}"}],
     ]:
 
@@ -174,4 +180,31 @@ async def test_duplicate_json_and_tool_responses(clean_env):
         assert (
             await generate_json(settings, {}, transport=httpx.MockTransport(handle))
             is None
+        )
+
+
+async def test_tool_timeout_is_a_failed_attempt(
+    draft, draft_provider, monkeypatch, account, companies
+):
+    import asyncio
+
+    async def slow(settings, payload):
+        draft_provider.append(payload)
+        await asyncio.sleep(10)
+
+    monkeypatch.setenv("EASEHR_AGENT_TIMEOUT_SECONDS", "1")
+    monkeypatch.setattr(drafts, "generate_json", slow)
+    async with asyncio.timeout(5):
+        response = await draft()
+    assert response.status_code == 502 and BRIEF not in response.text
+    assert len(draft_provider) == 1
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT outcome FROM vacancy_draft_runs WHERE organisation_id=:org"
+                ),
+                {"org": companies[0]},
+            )
+            == "failed"
         )

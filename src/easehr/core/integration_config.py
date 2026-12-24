@@ -42,6 +42,7 @@ class AISettings(ServiceSettings):
     )
     ai_model: str = Field(pattern=r"^gemini-[a-z0-9][a-z0-9.\-]{0,95}$", repr=False)
     gemini_api_key: Credential
+    agent_paused: bool = False
     agent_max_steps: int = Field(default=10, ge=1, le=20)
     agent_timeout_seconds: int = Field(default=30, ge=1, le=60)
     ai_max_output_tokens: int = Field(default=1024, ge=64, le=4096)
