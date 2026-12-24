@@ -1,0 +1,177 @@
+import json
+import secrets
+
+import httpx
+import pytest
+from pydantic import ValidationError
+from sqlalchemy import text
+
+from easehr.core.integration_config import AISettings
+from easehr.integrations.gemini import generate_json
+from easehr.modules.organisations import vacancy_drafts as drafts
+
+pytestmark = pytest.mark.anyio
+BRIEF = "Hire a remote Python developer to maintain APIs."
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+def draft(schedule_api):
+    async def send(role="hr", **fields):
+        return await schedule_api(
+            role,
+            "draft",
+            "vacancy-draft",
+            **({"brief": BRIEF, "fictional": True} | fields),
+        )
+
+    return send
+
+
+async def test_draft_access(
+    draft, draft_provider, companies, monkeypatch, account, mfa
+):
+    for role in ("manager", "security", "self", "owner", "weak"):
+        assert (await draft(role)).status_code == 403
+    assert (await draft(organisation_id=str(companies[1]))).status_code == 403
+    assert (await draft(organisation_id=str(companies[2]))).status_code == 403
+    for invalid in (
+        {"fictional": False},
+        {"fictional": 1},
+        {"publish": True},
+        {"brief": "short"},
+        {"brief": "x" * 1501},
+        {"brief": BRIEF + " test@example.com"},
+    ):
+        assert (await draft(**invalid)).status_code == 400
+    assert not draft_provider
+    response = await draft()
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["title"] == "Python developer"
+    assert draft_provider[0]["contents"] == [
+        {"role": "user", "parts": [{"text": BRIEF}]}
+    ]
+    assert "tools" not in draft_provider[0]
+    assert not any(
+        token in json.dumps(draft_provider)
+        for token in [str(companies[0]), "Green Farm", "Ada"]
+    )
+    monkeypatch.delenv("EASEHR_AI_DRAFT_COMPANIES")
+    assert (await draft()).status_code == 403
+    monkeypatch.delenv("EASEHR_GEMINI_API_KEY")
+    assert (await draft()).status_code == 503
+    assert len(draft_provider) == 1
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'vacancy_draft_runs','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                )
+            )
+
+
+async def test_draft_failure_budget(
+    draft, draft_provider, monkeypatch, account, companies
+):
+    async def reject(settings, payload):
+        draft_provider.append(payload)
+        return {"publish": True, "title": BRIEF}
+
+    monkeypatch.setattr(drafts, "generate_json", reject)
+    for status in [502, 502, 502, 429]:
+        response = await draft()
+        assert response.status_code == status and BRIEF not in response.text
+    assert len(draft_provider) == 3
+    async with account[1].begin() as db:
+        rows = (
+            await db.execute(
+                text(
+                    "SELECT * FROM vacancy_draft_runs WHERE organisation_id=:org ORDER BY started_at"
+                ),
+                {"org": companies[0]},
+            )
+        ).all()
+        assert [r.outcome for r in rows] == ["failed"] * 3 + ["limited"]
+        assert BRIEF not in str(rows)
+
+
+async def test_draft_access_revoked_during_request(
+    draft, draft_provider, monkeypatch, account, companies
+):
+    fake = drafts.generate_json
+
+    async def suspend(settings, payload):
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE memberships SET suspended=true WHERE organisation_id=:org AND role='hr'"
+                ),
+                {"org": companies[0]},
+            )
+        return await fake(settings, payload)
+
+    monkeypatch.setattr(drafts, "generate_json", suspend)
+    result = await draft()
+    assert result.status_code == 403 and "Python" not in result.text
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT outcome FROM vacancy_draft_runs WHERE organisation_id=:org"
+                ),
+                {"org": companies[0]},
+            )
+            == "withheld"
+        )
+
+
+async def test_invalid_output():
+    valid = {
+        "title": "Developer",
+        "summary": "Maintain APIs",
+        "responsibilities": ["Write code"],
+        "requirements": [],
+        "questions": [],
+    }
+    for extra in (
+        {"title": "x" * 101},
+        {"summary": "<script>bad</script>"},
+        {"questions": [" "]},
+        {"responsibilities": []},
+        {"publish": True},
+        {"requirements": ["x"] * 6},
+    ):
+        with pytest.raises(ValidationError):
+            drafts.Draft(**(valid | extra))
+
+
+async def test_duplicate_json_and_tool_responses(clean_env):
+    settings = AISettings(
+        ai_provider="gemini",
+        ai_model="gemini-test",
+        gemini_api_key=secrets.token_urlsafe(32),
+    )
+    for parts in [
+        [{"text": '{"title":"a","title":"b"}'}],
+        [{"functionCall": {"name": "publish"}}, {"text": "{}"}],
+    ]:
+
+        def handle(request, parts=parts):
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {"finishReason": "STOP", "content": {"parts": parts}}
+                    ]
+                },
+            )
+
+        assert (
+            await generate_json(settings, {}, transport=httpx.MockTransport(handle))
+            is None
+        )

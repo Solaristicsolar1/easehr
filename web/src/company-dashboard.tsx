@@ -1,3 +1,4 @@
+import { VacancyDraft } from "./vacancy-draft";
 import { TeamCalendar } from "./team-calendar";
 import { PartialLeave } from "./partial-leave";
 import { Duties } from "./duties";
@@ -56,6 +57,14 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {company.role === "hr" && company.scope === "directory" && (
+        <VacancyDraft
+          key={company.id + session}
+          company={company}
+          session={session}
+          lock={lock}
+        />
+      )}
       {role === "manager" && (
         <TeamCalendar
           key={"calendar-" + company.id}

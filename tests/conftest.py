@@ -302,6 +302,10 @@ async def recovery_team(account, mfa, companies):
         yield {"organisation_id": org, "member_id": member}, *cookies
     finally:
         async with owner.begin() as db:
+            await db.execute(
+                text("DELETE FROM vacancy_draft_runs WHERE organisation_id=:org"),
+                {"org": org},
+            )
             ids = {"a": hr, "b": security}
             await db.execute(
                 text("DELETE FROM memberships WHERE user_id IN (:a,:b)"), ids
@@ -520,3 +524,32 @@ async def attendance_keys(workforce, account, mfa):
             )
             workforce[-1][name] = grant.secret.get_secret_value()
     return keys
+
+
+@pytest.fixture
+def draft_provider(monkeypatch, companies):
+    import json
+
+    from easehr.modules.organisations import vacancy_drafts
+
+    monkeypatch.setenv("EASEHR_ENVIRONMENT", "development")
+    monkeypatch.setenv("EASEHR_AI_PROVIDER", "gemini")
+    monkeypatch.setenv("EASEHR_AI_MODEL", "gemini-test")
+    monkeypatch.setenv("EASEHR_GEMINI_API_KEY", secrets.token_urlsafe(32))
+    monkeypatch.setenv(
+        "EASEHR_AI_DRAFT_COMPANIES", json.dumps([str(org) for org in companies[:2]])
+    )
+    calls = []
+
+    async def fake(settings, payload):
+        calls.append(payload)
+        return {
+            "title": "Python developer",
+            "summary": "Build remote tools.",
+            "responsibilities": ["Maintain APIs."],
+            "requirements": ["Python"],
+            "questions": ["What is the closing date?"],
+        }
+
+    monkeypatch.setattr(vacancy_drafts, "generate_json", fake)
+    return calls

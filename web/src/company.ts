@@ -235,6 +235,7 @@ export async function companyRequest(
     | "cases"
     | "attendance"
     | "attendance-keys"
+    | "vacancy-draft"
     | "clock"
     | "site-access"
     | "geofences"
@@ -246,6 +247,9 @@ export async function companyRequest(
   data: object,
   signal?: AbortSignal,
 ) {
+  const timeout = AbortSignal.timeout(
+    action === "vacancy-draft" ? 70000 : 20000,
+  );
   const response = await fetch("/api/v1/companies/" + action, {
     method: "POST",
     mode: "same-origin",
@@ -253,9 +257,7 @@ export async function companyRequest(
     redirect: "error",
     referrerPolicy: "no-referrer",
     cache: "no-store",
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
-      : AbortSignal.timeout(20000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: {
       "Content-Type": "application/json",
       "X-EaseHR-Session": session,

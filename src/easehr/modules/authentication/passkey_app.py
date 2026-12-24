@@ -52,6 +52,7 @@ from easehr.modules.organisations import (
     schedules,
     site_access,
     team_calendar,
+    vacancy_drafts,
     workforce,
 )
 from easehr.modules.organisations.ownership import Decision, decide
@@ -263,6 +264,18 @@ async def dispatch(
             data.extend(chunk)
         agent = request.headers.get("user-agent", "")
         previous = request.cookies.get(COOKIE, "")
+        if path == "/vacancy-draft":
+            if expected_session is None:
+                return denied(401)
+            status, draft = await vacancy_drafts.preview(
+                service,
+                previous,
+                expected_session,
+                vacancy_drafts.Brief.model_validate_json(data),
+            )
+            if draft is None:
+                return denied(status)
+            return JSONResponse(draft.model_dump(), headers=HEADERS)
         if path in {
             "/security/activity",
             "/security/triage",

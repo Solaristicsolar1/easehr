@@ -705,3 +705,23 @@ class ClockEvent(Base):
     direction: Mapped[str] = mapped_column(Text)
     context: Mapped[dict] = mapped_column(JSONB)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class VacancyDraftRun(Base):
+    __tablename__ = "vacancy_draft_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    epoch: Mapped[UUID]
+    session_id: Mapped[UUID]
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str] = mapped_column(Text)

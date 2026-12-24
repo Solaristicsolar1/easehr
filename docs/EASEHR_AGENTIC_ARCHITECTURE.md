@@ -2,6 +2,16 @@
 
 The [checkpoint](PROJECT_STATUS.md) tracks delivery. The [first supervisor](EASEHR_ENGINEERING_PROGRESS_29.md) routes named reports using fixed rules. The broader agent design below includes future work.
 
+## Private vacancy drafting today
+
+[Phase 6.12A.2](EASEHR_ENGINEERING_PROGRESS_43.md) makes one structured
+Gemini call from the local HR screen. The server checks company access
+and reserves quota in PostgreSQL, releases the transaction, then calls
+Gemini. It validates the reply and checks the session and membership
+again before returning plain text for review. The model has no tools,
+policy search or publishing rights. Tool permissions and execution limits
+come before LangGraph orchestration.
+
 ## Who works here?
 
 A person can be an employee today and work on a separate contract later.

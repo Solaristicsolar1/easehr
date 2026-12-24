@@ -76,9 +76,11 @@ commit and CI before continuing.
   The optional live command uses one fictional vacancy. Tests simulate
   the model, failures, redirects and secrets echoed by a provider.
   R2, Redis and Resend have configuration validation only.
-- **Next** — 6.12A.2 Gemini recruitment drafting. Start with a fictional
-  vacancy, validated structured output and a private preview. Keep the
-  model away from credentials, unrestricted tools and publishing authority.
+- **Completed** — [6.12A.2 private Gemini vacancy drafting](EASEHR_ENGINEERING_PROGRESS_43.md).
+  HR can preview fictional vacancies in enabled practice companies.
+  Tests use a simulated provider. Live model compatibility needs a local check.
+- **Next** — 6.12A.3 define which tools each company and role can use,
+  enforce time and call limits, then connect the workflow to LangGraph in 6.12A.4.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

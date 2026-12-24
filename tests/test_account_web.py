@@ -1178,3 +1178,43 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
                     "SELECT has_table_privilege(current_user,'clock_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
                 )
             )
+
+
+async def test_vacancy_preview(screen, workforce, draft_provider):
+    async def open_company(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await expect(screen.get_by_role("button", name="All companies")).to_be_visible()
+
+    panel = screen.get_by_role("region", name="Vacancy drafting")
+    await open_company("self")
+    await expect(panel).to_have_count(0)
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.emulate_media(color_scheme="dark")
+    await open_company("hr")
+    await panel.get_by_role("button", name="Use example").click()
+    generate = panel.get_by_role("button", name="Generate draft")
+    await expect(generate).to_be_disabled()
+    await panel.get_by_role("checkbox").check()
+    await generate.click()
+    await expect(panel.get_by_role("heading", name="Python developer")).to_be_visible()
+    await expect(panel.get_by_text("What is the closing date?")).to_be_visible()
+    assert len(draft_provider) == 1
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await screen.get_by_role("button", name="All companies").click()
+    await expect(panel).to_have_count(0)
+    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await expect(panel.get_by_label("Job brief")).to_have_value("")
+    await expect(panel.get_by_role("article")).to_have_count(0)

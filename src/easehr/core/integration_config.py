@@ -1,6 +1,7 @@
 """Separate, process-only service settings. No implicit dotenv or DB dependency."""
 
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from pydantic import (
     EmailStr,
@@ -36,6 +37,9 @@ class ServiceSettings(EnvironmentSettings):
 
 class AISettings(ServiceSettings):
     ai_provider: Literal["gemini"]
+    ai_draft_companies: frozenset[UUID] = Field(
+        default_factory=frozenset, repr=False, exclude=True, max_length=100
+    )
     ai_model: str = Field(pattern=r"^gemini-[a-z0-9][a-z0-9.\-]{0,95}$", repr=False)
     gemini_api_key: Credential
     agent_max_steps: int = Field(default=10, ge=1, le=20)

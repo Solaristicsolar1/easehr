@@ -387,3 +387,44 @@
   font-variant-numeric: tabular-nums;
   padding-top: 4px;
 }
+
+.vacancy .split svg {
+  color: light-dark(var(--ai-600), var(--dark-ai));
+}
+.vacancy textarea {
+  display: block;
+  margin-top: 6px;
+}
+.vacancy .split .link {
+  margin: 0;
+}
+.vacancy .split span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.vacancy .action.draftAction {
+  margin-top: 0;
+  background: light-dark(var(--ai-600), var(--dark-ai));
+}
+.vacancy .action.draftAction:hover:enabled {
+  background: light-dark(var(--ai-700), var(--ai-100));
+}
+.vacancy [role="status"] {
+  margin-top: 16px;
+}
+.vacancy article {
+  padding: 18px;
+  background: light-dark(var(--ai-50), var(--dark-surface-raised));
+  border-radius: 12px;
+  color: var(--body);
+}
+.vacancy article h3 {
+  color: light-dark(var(--ai-700), var(--dark-ai));
+}
+.vacancy article ul {
+  margin: 6px 0 16px;
+  padding-left: 20px;
+}
+.vacancy article p {
+  margin-top: 8px;
+}
