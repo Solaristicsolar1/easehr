@@ -495,3 +495,135 @@ async def test_company_document_flow(files, workforce, companies, mfa):
             await expect(page.get_by_text("No active documents.")).to_be_visible()
         finally:
             await browser.close()
+
+
+@pytest.fixture
+def bucket(companies, monkeypatch):
+    import httpx
+
+    from easehr.core.integration_config import StorageSettings
+    from easehr.integrations.r2 import DocumentStore
+
+    objects = {}
+    calls = []
+    settings = StorageSettings(
+        r2_document_companies={companies[0]},
+        r2_account_id=secrets.token_hex(16),
+        r2_access_key_id=secrets.token_hex(16),
+        r2_secret_access_key=secrets.token_hex(32),
+        r2_bucket_name="private-demo",
+    )
+
+    def handle(request):
+        calls.append(request.method)
+        path = request.url.path
+        assert request.url.host == settings.r2_account_id + ".r2.cloudflarestorage.com"
+        assert path.startswith("/private-demo/employee-pdf/v1/")
+        assert not request.url.query and request.url.scheme == "https"
+        assert all(str(value) not in path for value in companies)
+        assert "/auto/s3/aws4_request" in request.headers["authorization"]
+        if request.method == "PUT":
+            assert request.headers["if-none-match"] == "*"
+            assert (
+                sample() not in request.content
+                and b"local training" not in request.content
+            )
+            objects[path] = request.content
+            return httpx.Response(200)
+        if request.method == "DELETE":
+            del objects[path]
+            return httpx.Response(204)
+        return httpx.Response(200, content=objects[path])
+
+    store = DocumentStore(settings, transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(app.state, "document_store", store, raising=False)
+    return store, objects, calls
+
+
+async def test_r2_private_documents(files, bucket, companies, account):
+    store, objects, calls = bucket
+    assert (await files("self", "upload", **upload())).status_code == 403
+    assert not calls
+    result = await files("hr", "upload", **upload())
+    assert result.status_code == 200
+    doc = {"document_id": result.json()["id"]}
+    async with account[1].begin() as db:
+        record = await db.scalar(
+            text("SELECT sealed FROM employee_documents WHERE id=:document_id"), doc
+        )
+        assert len(record) == 36 and record.startswith(b"R2v1")
+    assert (
+        await files("self", "download", **doc, organisation_id=str(companies[1]))
+    ).status_code == 403
+    assert (await files("manager", "download", **doc)).status_code == 403
+    assert calls == ["PUT"]
+    response = await files("self", "download", **doc)
+    assert (
+        response.content == sample() and response.headers["cache-control"] == "no-store"
+    )
+    path = next(iter(objects))
+    objects[path] = secrets.token_bytes(len(objects[path]))
+    assert (await files("self", "download", **doc)).status_code == 403
+    app.state.document_store = None
+    assert (await files("hr", "download", **doc)).status_code == 403
+    local = await files("hr", "upload", **upload())
+    app.state.document_store = store
+    assert (
+        await files("self", "download", document_id=local.json()["id"])
+    ).content == sample()
+    assert (await files("hr", "revoke", **doc)).status_code == 200
+    assert (await files("self", "download", **doc)).status_code == 403
+    assert calls == ["PUT", "GET", "GET"]
+
+
+async def test_r2_suspended_during_put(files, bucket, workforce, monkeypatch):
+    store, objects, calls = bucket
+    put = store.put
+
+    async def suspend(*args):
+        saved = await put(*args)
+        assert (await workforce[0]("hr", "suspend", version=1)).status_code == 200
+        return saved
+
+    monkeypatch.setattr(store, "put", suspend)
+    assert (await files("hr", "upload", **upload())).status_code == 403
+    assert not objects and calls == ["PUT", "DELETE"]
+
+
+async def test_r2_revoked_during_get(files, bucket, monkeypatch):
+    store, _, calls = bucket
+    result = await files("hr", "upload", **upload())
+    doc = {"document_id": result.json()["id"]}
+    get = store.get
+
+    async def revoke(*args):
+        data = await get(*args)
+        assert (await files("hr", "revoke", **doc)).status_code == 200
+        return data
+
+    monkeypatch.setattr(store, "get", revoke)
+    assert (await files("self", "download", **doc)).status_code == 403
+    assert calls == ["PUT", "GET"]
+
+
+async def test_r2_failure_no_fallback_and_quota(
+    files, bucket, account, companies, monkeypatch
+):
+    store, _, calls = bucket
+
+    async def fail(*args):
+        calls.append("failed")
+        return False
+
+    monkeypatch.setattr(store, "put", fail)
+    assert (await files("hr", "upload", **upload())).status_code == 403
+    async with account[1].begin() as db:
+        assert not await db.scalar(text("SELECT count(*) FROM employee_documents"))
+        await db.execute(
+            text(
+                "UPDATE verification_limits SET hits=50 WHERE bucket=sha256('r2-document:'::bytea || uuid_send(:org))"
+            ),
+            {"org": companies[0]},
+        )
+    assert (await files("hr", "upload", **upload())).status_code == 403
+    assert calls == ["failed"]

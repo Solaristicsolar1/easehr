@@ -85,8 +85,11 @@ commit and CI before continuing.
 - **Completed** — [6.12A.4 LangGraph vacancy supervisor](EASEHR_ENGINEERING_PROGRESS_45.md).
   Drafting, validation and the HR handoff share a single call allowance
   and deadline. Only progress labels enter graph state.
-- **Next** — 6.12B private Cloudflare R2 storage. Start with company-scoped
-  access and isolated tests before connecting a live bucket.
+- **Completed** — [6.12B.1 optional R2 storage for encrypted employee PDFs](EASEHR_ENGINEERING_PROGRESS_46.md).
+  Local tests simulate the bucket. Existing PostgreSQL files stay in place.
+- **Next** — 6.12B.2 reconcile unreferenced objects and plan safe retention.
+  Verify a private test bucket locally before any pilot. Define separate access
+  rules for policy documents, candidate CVs and profile images.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

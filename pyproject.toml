@@ -12,6 +12,7 @@ dependencies = [
     "anyio>=4,<5",
     "argon2-cffi>=25.1,<26",
     "asyncpg>=0.32.0",
+    "botocore>=1.40,<2",
     "cryptography>=46",
     "email-validator>=2.2,<3",
     "fastapi[standard]>=0.167.0",

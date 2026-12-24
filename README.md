@@ -11,6 +11,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Draft a private practice vacancy with Gemini](docs/EASEHR_ENGINEERING_PROGRESS_43.md)
 - [Understand recruitment tool permissions and limits](docs/EASEHR_ENGINEERING_PROGRESS_44.md)
 - [Follow a vacancy through LangGraph](docs/EASEHR_ENGINEERING_PROGRESS_45.md)
+- [Try private Cloudflare R2 storage for employee PDFs](docs/EASEHR_ENGINEERING_PROGRESS_46.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

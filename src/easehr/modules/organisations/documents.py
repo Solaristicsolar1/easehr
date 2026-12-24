@@ -16,9 +16,12 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 from sqlalchemy import text
 
+from easehr.integrations.r2 import MAX_SEALED, DocumentStore
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
 
-MAX_BYTES = 2 * 1024 * 1024
+MAX_BYTES = MAX_SEALED - 28
+# A 36-byte reference is shorter than any sealed PDF accepted by valid_pdf.
+REFERENCE = b"R2v1"
 MAX_REQUEST = 4 * ((MAX_BYTES + 2) // 3) + 1024
 SOCKET = Path(".clamav/clamd.sock").absolute()
 
@@ -103,9 +106,17 @@ def context(request, doc, category, expiry):
 
 
 async def operate(
-    service, cookie, action, body, key, *, expected_session: UUID | None = None
+    service,
+    cookie,
+    action,
+    body,
+    key,
+    *,
+    store: DocumentStore | None = None,
+    expected_session: UUID | None = None,
 ):
     request = INPUTS[action].validate_json(body)
+    org = request.organisation_id
     doc = getattr(request, "document_id", None)
 
     async def decision(step, category=None, expiry=None, payload=None):
@@ -117,10 +128,13 @@ async def operate(
                 raise SessionChanged
             if not identity:
                 return None
+            query = (
+                "SELECT public.reserve_document_put(:sid,:org,:member,:doc,:kind,:expiry)"
+                if step == "reserve"
+                else "SELECT public.documents(:sid,:org,:member,:step,:doc,:kind,:expiry,:payload)"
+            )
             return await db.scalar(
-                text(
-                    "SELECT public.documents(:sid,:org,:member,:step,:doc,:kind,:expiry,:payload)"
-                ),
+                text(query),
                 {
                     "sid": identity[0].id,
                     "org": request.organisation_id,
@@ -153,14 +167,36 @@ async def operate(
         sealed = nonce + cipher.encrypt(
             nonce, raw, context(request, doc, category, expiry)
         )
-        return await decision("upload", category, expiry, sealed)
+        if store is None or org not in store.companies:
+            return await decision("upload", category, expiry, sealed)
+        if not await decision("reserve", category, expiry):
+            return await decision("blocked")
+        if not await store.put(org, doc, sealed):
+            return await decision("blocked")
+        reference = REFERENCE + sha256(sealed).digest()
+        try:
+            result = await decision("upload", category, expiry, reference)
+        except SessionChanged:
+            await store.discard(org, doc)
+            raise
+        # An uncertain commit must never delete a possibly referenced object.
+        if not result:
+            await store.discard(org, doc)
+        return result
 
     stored = await decision("read")
     if not stored:
         return None
     expiry = date.fromisoformat(stored["expires_on"])
     category = stored["category"]
-    sealed = base64.b64decode(stored["sealed"])
+    record = base64.b64decode(stored["sealed"])
+    sealed = record
+    if len(record) == 36 and record.startswith(REFERENCE):
+        if store is None or org not in store.companies:
+            return await decision("blocked")
+        sealed = await store.get(org, doc)
+        if sealed is None or REFERENCE + sha256(sealed).digest() != record:
+            return await decision("blocked")
     try:
         raw = cipher.decrypt(
             sealed[:12], sealed[12:], context(request, doc, category, expiry)
@@ -170,6 +206,6 @@ async def operate(
     if not valid_pdf(raw) or not await scan(raw):
         return await decision("blocked")
     # Scanner runs outside database locks. Bind final authorization to the exact bytes.
-    if await decision("download", category, expiry, sha256(sealed).digest()):
+    if await decision("download", category, expiry, sha256(record).digest()):
         return raw
     return None

@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from easehr.core.config import MfaSettings
 from easehr.database.session import create_database_engine, create_session_factory
+from easehr.integrations import r2
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
 from easehr.modules.authentication import clock, recovery
@@ -96,6 +97,7 @@ async def lifespan(app: FastAPI):
         mailer = LocalSmtpTransport(LocalEmailSettings())
         app.state.case_key = settings.case_key
         app.state.document_key = settings.document_key
+        app.state.document_store = r2.configured(settings.environment)
         app.state.onboard = mailer.onboard
         app.state.ownership_notice = mailer.notify_ownership
         app.state.service = MfaService(
@@ -453,6 +455,7 @@ async def dispatch(
                 action,
                 data,
                 getattr(request.app.state, "document_key", None),
+                store=getattr(request.app.state, "document_store", None),
                 expected_session=expected_session,
             )
             if isinstance(result, bytes):

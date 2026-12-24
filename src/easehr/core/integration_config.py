@@ -48,7 +48,13 @@ class AISettings(ServiceSettings):
     ai_max_output_tokens: int = Field(default=1024, ge=64, le=4096)
 
 
-class StorageSettings(ServiceSettings):
+class StorageScope(ServiceSettings):
+    r2_document_companies: frozenset[UUID] = Field(
+        default_factory=frozenset, repr=False, exclude=True, max_length=100
+    )
+
+
+class StorageSettings(StorageScope):
     r2_account_id: str = Field(pattern=r"^[a-f0-9]{32}$", repr=False, exclude=True)
     r2_access_key_id: Credential
     r2_secret_access_key: Credential
