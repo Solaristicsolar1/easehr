@@ -1,3 +1,4 @@
+import { FileAccess } from "./file-access";
 import { VacancyDraft } from "./vacancy-draft";
 import { TeamCalendar } from "./team-calendar";
 import { PartialLeave } from "./partial-leave";
@@ -57,6 +58,14 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {canManage && company.role === "root_owner" && (
+        <FileAccess
+          key={"files-" + company.id + session}
+          company={company}
+          session={session}
+          lock={lock}
+        />
+      )}
       {company.role === "hr" && company.scope === "directory" && (
         <VacancyDraft
           key={company.id + session}

@@ -90,9 +90,12 @@ commit and CI before continuing.
 - **Completed** — [6.12B.2 abandoned R2 upload review](EASEHR_ENGINEERING_PROGRESS_47.md).
   New PDF uploads have receipts. Opt-in cleanup protects linked documents,
   including expired and withdrawn records. Live conditional deletion needs verification.
-- **Next** — 6.12B.3 define separate company permissions for policy files, CVs
-  and profile images. Keep employee record retention and legal holds separate
-  from abandoned upload cleanup.
+- **Completed** — [6.12B.3 company file permissions](EASEHR_ENGINEERING_PROGRESS_48.md).
+  Owners can save separate rules. Access checks use trusted metadata. Upload,
+  reviewer assignment, photo consent and approval workflows remain open.
+- **Next** — 6.12C.1 introduce versioned company policies and approval before
+  adding search with pgvector. Keep CVs and photos outside policy retrieval.
+  Employee record retention and legal holds remain separate from orphan cleanup.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

@@ -1218,3 +1218,52 @@ async def test_vacancy_preview(screen, workforce, draft_provider):
     await screen.get_by_role("button", name="Green Farm", exact=False).click()
     await expect(panel.get_by_label("Job brief")).to_have_value("")
     await expect(panel.get_by_role("article")).to_have_count(0)
+
+
+async def test_file_access_dashboard(screen, workforce, account, companies):
+    await screen.context.add_cookies(
+        [
+            {
+                "name": COOKIE,
+                "value": workforce[-1]["owner"],
+                "url": "https://localhost/",
+                "secure": True,
+                "httpOnly": True,
+                "sameSite": "Strict",
+            }
+        ]
+    )
+    await screen.set_viewport_size({"width": 390, "height": 844})
+    await screen.emulate_media(color_scheme="dark")
+    panel = screen.get_by_role("region", name="File permissions")
+
+    async def open_rules():
+        await screen.goto(ORIGIN + "/companies")
+        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await panel.get_by_role("button", name="Review file permissions").click()
+
+    try:
+        await open_rules()
+        policies = panel.get_by_label("Company policies", exact=True)
+        search = panel.get_by_label("Let AI search", exact=False)
+        await expect(search).to_have_count(0)
+        await policies.check()
+        await search.check()
+        await policies.uncheck()
+        await expect(search).to_have_count(0)
+        await policies.check()
+        await expect(search).not_to_be_checked()
+        await panel.get_by_label("Private profile photos").check()
+        await panel.get_by_role("button", name="Save file permissions").click()
+        await expect(panel.get_by_text("File permissions saved.")).to_be_visible()
+        await open_rules()
+        await expect(policies).to_be_checked()
+        await expect(search).not_to_be_checked()
+        await expect(panel.get_by_label("Private profile photos")).to_be_checked()
+        assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM file_rules WHERE organisation_id=:org"),
+                {"org": companies[0]},
+            )

@@ -236,6 +236,7 @@ export async function companyRequest(
     | "attendance"
     | "attendance-keys"
     | "vacancy-draft"
+    | "file-access"
     | "clock"
     | "site-access"
     | "geofences"

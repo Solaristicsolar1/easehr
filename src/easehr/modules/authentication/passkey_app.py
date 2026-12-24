@@ -44,6 +44,7 @@ from easehr.modules.organisations import (
     complaints,
     documents,
     duties,
+    file_access,
     geofences,
     leave,
     location_groups,
@@ -298,6 +299,7 @@ async def dispatch(
             "/partial-leave",
             "/duties",
             "/geofences",
+            "/file-access",
             "/companies",
             "/directory",
         }:
@@ -323,6 +325,9 @@ async def dispatch(
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/file-access":
+                company, params = file_access.parameters(data)
+                query = text(file_access.QUERY)
             elif path == "/geofences":
                 company, params = geofences.parameters(data)
                 query = text(geofences.QUERY)

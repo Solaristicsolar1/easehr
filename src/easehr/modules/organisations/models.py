@@ -741,3 +741,42 @@ class VacancyDraftRun(Base):
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome: Mapped[str] = mapped_column(Text)
+
+
+class FileRule(Base):
+    __tablename__ = "file_rules"
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[UUID]
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    policies: Mapped[bool]
+    policy_search: Mapped[bool]
+    cvs: Mapped[bool]
+    photos: Mapped[bool]
+    directory_photos: Mapped[bool]
+
+
+class FileScope(Base):
+    __tablename__ = "file_scopes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    file_id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    audience: Mapped[str] = mapped_column(String(12))
+    member_id: Mapped[UUID | None]
+    member_epoch: Mapped[UUID | None]
+    application_id: Mapped[UUID | None]
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

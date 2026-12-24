@@ -480,7 +480,7 @@ async def schedule_api(client, attendance_api, workforce, companies):
 
     sessions = {}
 
-    async def post(role, action="view", endpoint="schedules", **fields):
+    async def post(role, /, action="view", endpoint="schedules", **fields):
         cookie = {"cookie": f"{COOKIE}={workforce[-1][role]}"}
         if role not in sessions:
             reply = await client.post("/sessions", json={}, headers=cookie)

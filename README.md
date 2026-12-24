@@ -13,6 +13,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Follow a vacancy through LangGraph](docs/EASEHR_ENGINEERING_PROGRESS_45.md)
 - [Try private Cloudflare R2 storage for employee PDFs](docs/EASEHR_ENGINEERING_PROGRESS_46.md)
 - [Review abandoned R2 uploads safely](docs/EASEHR_ENGINEERING_PROGRESS_47.md)
+- [Choose permissions for policies, CVs and photos](docs/EASEHR_ENGINEERING_PROGRESS_48.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

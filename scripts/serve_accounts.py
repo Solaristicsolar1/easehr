@@ -78,6 +78,7 @@ COMPANY_ACTIONS = {
     "attendance": "/attendance",
     "attendance-keys": "/attendance-keys",
     "vacancy-draft": "/vacancy-draft",
+    "file-access": "/file-access",
     "clock": "/clock",
     "location-groups": "/location-groups",
     "site-access": "/site-access",

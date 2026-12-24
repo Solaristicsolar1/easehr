@@ -428,3 +428,13 @@
 .vacancy article p {
   margin-top: 8px;
 }
+
+.orgPanel label.fileChoice {
+  min-height: 44px;
+  padding-block: 0.45rem;
+  cursor: pointer;
+}
+.orgPanel label.dependentChoice {
+  margin-inline-start: 1.75rem;
+  font-weight: 400;
+}
