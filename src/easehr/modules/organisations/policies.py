@@ -2,6 +2,7 @@
 
 import base64
 import unicodedata
+from datetime import date
 from secrets import token_bytes
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
@@ -55,7 +56,25 @@ class History(Company):
     policy_id: UUID
 
 
-class Submit(Company):
+class Schedule(Company):
+    starts_on: date | None = None
+    expires_on: date | None = None
+
+    @model_validator(mode="after")
+    def dates(self) -> Self:
+        if self.starts_on and self.expires_on and self.expires_on <= self.starts_on:
+            raise ValueError("Expiry must follow the start date")
+        return self
+
+
+class Restore(Schedule):
+    action: Literal["restore"]
+    policy_id: UUID
+    version: int = Field(ge=2, le=50)
+    restored_from: int = Field(ge=1, le=49)
+
+
+class Submit(Schedule):
     action: Literal["submit"]
     policy_id: UUID | None = None
     version: int = Field(ge=1, le=50)
@@ -69,19 +88,25 @@ class Submit(Company):
 
 
 class Review(Company):
-    action: Literal["approve", "return", "withdraw"]
+    action: Literal["approve", "return", "withdraw", "cancel"]
     policy_id: UUID
     version: int = Field(ge=1, le=50)
     file_id: UUID
 
 
 INPUT = TypeAdapter(
-    Annotated[Listing | History | Submit | Review, Field(discriminator="action")]
+    Annotated[
+        Listing | History | Submit | Restore | Review, Field(discriminator="action")
+    ]
 )
 
 
-def binding(org, series, version, asset):
-    return org.bytes + series.bytes + version.to_bytes(4, "big") + asset.bytes
+def binding(org, series, version, asset, starts, expires, source):
+    prefix = org.bytes + series.bytes + version.to_bytes(4, "big") + asset.bytes
+    # Preserve the original binding for undated versions created before migration 42.
+    if starts is None and expires is None and source is None:
+        return prefix
+    return prefix + f"|{starts}|{expires}|{source}".encode("ascii")
 
 
 async def operate(service, cookie, body, key, expected_session):
@@ -100,15 +125,35 @@ async def operate(service, cookie, body, key, expected_session):
     series = getattr(request, "policy_id", None)
     asset = getattr(request, "file_id", None)
     version = getattr(request, "version", None)
+    starts = getattr(request, "starts_on", None)
+    expires = getattr(request, "expires_on", None)
+    source = getattr(request, "restored_from", None)
     payload = None
-    if isinstance(request, Submit):
+    if isinstance(request, (Submit, Restore)):
+        if isinstance(request, Restore):
+            # Only copy authenticated historical text. The write checks the
+            # session, role, source status and new version number again.
+            history = History(organisation_id=org, action="history", policy_id=series)
+            previous = await operate(
+                service, cookie, history.model_dump_json(), key, expected_session
+            )
+            if not previous:
+                return None
+            original = next(
+                (r for r in previous["items"] if r["version"] == source), None
+            )
+            if original is None:
+                return None
+            content = Content.model_validate(original["content"])
+        else:
+            content = request.content
         series = series or uuid4()
         asset = uuid4()
         nonce = token_bytes(12)
         payload = nonce + cipher.encrypt(
             nonce,
-            request.content.model_dump_json().encode(),
-            binding(org, series, version, asset),
+            content.model_dump_json().encode(),
+            binding(org, series, version, asset, starts, expires, source),
         )
     async with service.sessions.begin() as db:
         identity = await authenticate(db, cookie)
@@ -116,12 +161,15 @@ async def operate(service, cookie, body, key, expected_session):
             raise SessionChanged
         result = await db.scalar(
             text(
-                "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload)"
+                "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source)"
             ),
             {
                 "sid": expected_session,
                 "org": org,
-                "step": request.action,
+                "step": "submit" if isinstance(request, Restore) else request.action,
+                "starts": starts,
+                "expires": expires,
+                "source": source,
                 "series": series,
                 "version": version,
                 "asset": asset,
@@ -142,6 +190,9 @@ async def operate(service, cookie, body, key, expected_session):
                         UUID(row["policy_id"]),
                         row["version"],
                         UUID(row["file_id"]),
+                        row["starts_on"],
+                        row["expires_on"],
+                        row["restored_from"],
                     ),
                 )
             except InvalidTag:

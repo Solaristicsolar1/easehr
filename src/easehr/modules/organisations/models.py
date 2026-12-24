@@ -784,15 +784,14 @@ class FileScope(Base):
 
 class PolicyVersion(Base):
     __tablename__ = "policy_versions"
-    __table_args__ = tuple(
+    __table_args__ = (
         Index(
-            f"policy_one_{state}",
+            "policy_one_pending",
             "organisation_id",
             "policy_id",
             unique=True,
-            postgresql_where=text(f"status='{state}'"),
-        )
-        for state in ("approved", "pending")
+            postgresql_where=text("status='pending'"),
+        ),
     )
     organisation_id: Mapped[UUID] = mapped_column(
         ForeignKey("organisations.id"), primary_key=True
@@ -810,3 +809,7 @@ class PolicyVersion(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     withdrawn_by: Mapped[UUID | None]
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    starts_on: Mapped[date | None]
+    expires_on: Mapped[date | None]
+    restored_from: Mapped[int | None]
+    replaced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

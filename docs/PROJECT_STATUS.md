@@ -96,9 +96,20 @@ commit and CI before continuing.
 - **Completed** — [6.12C.1 company policy library](EASEHR_ENGINEERING_PROGRESS_49.md).
   HR submits encrypted company-wide text. A separate Root Owner reviews each
   version. Employees read only the current approval. Text does not change balances.
-- **Next** — 6.12C.2 permission-filtered policy passages and exact version
-  references before vector retrieval and generated answers. Keep employee
-  records, CVs and photos outside the policy index.
+- **Completed** — [6.12C.1B policy dates and restoration](EASEHR_ENGINEERING_PROGRESS_50.md).
+  A company-wide version can start later, expire, or be restored through
+  a new approval. The database uses UTC on each access. No background job
+  is needed for a version to become readable.
+- **Next** — 6.12C.1C policy applicability. Resolve the reader's current
+  company, country, work site, department, agreement and work arrangement.
+  Flag conflicts for human review before returning text to employees or AI.
+- **Planned** — 6.12C.1D configurable review chains and documented emergency
+  approval, then 6.12C.1E notifications, acknowledgements and catch-up after
+  absence. Keep independent approval and a record of each decision.
+- **Retrieval roadmap** — 6.12C.2 permission-filtered passages and exact
+  citations, 6.12C.3 embeddings and pgvector, 6.12C.4 grounded answers,
+  6.12C.5 agent-assisted change and impact analysis. Keep employee records,
+  CVs and photos outside policy search.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

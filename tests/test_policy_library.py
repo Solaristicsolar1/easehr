@@ -169,3 +169,162 @@ async def test_policy_library_concurrent_decisions(policy_library, account):
             == expected
         )
     assert len((await call("self")).json()["items"]) == int(expected == "approved")
+
+
+async def test_policy_library_schedule(policy_library, account, schedule_api):
+    from datetime import UTC, datetime, timedelta
+
+    call, enable, _ = policy_library
+    await enable()
+    start = datetime.now(UTC).date() + timedelta(days=3)
+    end = start + timedelta(days=2)
+    old_end = end + timedelta(days=8)
+    first = (
+        await call("hr", "submit", version=1, content=CONTENT, expires_on=str(old_end))
+    ).json()["items"][0]
+    assert (await call("owner", "approve", **ref(first))).status_code == 200
+    series = {"policy_id": first["policy_id"]}
+    plan = dict(
+        **series,
+        version=2,
+        content=CONTENT | {"body": "Future rules"},
+        starts_on=str(start),
+        expires_on=str(end),
+    )
+    assert (
+        await call("hr", "submit", **(plan | {"expires_on": str(start)}))
+    ).status_code == 400
+    assert (
+        await call("hr", "submit", **(plan | {"starts_on": "2000-01-01"}))
+    ).status_code == 403
+    second = (await call("hr", "submit", **plan)).json()["items"][0]
+    assert (
+        await call("owner", "approve", **ref(second), starts_on=str(end))
+    ).status_code == 400
+    approval = await call("owner", "approve", **ref(second))
+    assert [v["status"] for v in approval.json()["items"]] == ["scheduled", "approved"]
+    assert (await call("self")).json()["items"][0]["file_id"] == first["file_id"]
+    assert (
+        await schedule_api(
+            "self", "read", "file-access", kind="policy", file_id=second["file_id"]
+        )
+    ).status_code == 403
+    assert (
+        await call("hr", "submit", version=3, content=CONTENT, **series)
+    ).status_code == 403
+    assert (await call("owner", "withdraw", **ref(second))).status_code == 403
+    assert (await call("hr", "cancel", **ref(second))).status_code == 403
+    # Probe exact UTC boundaries without changing the database clock.
+    async with account[1].begin() as db:
+        for instant, expected in (
+            (
+                datetime.combine(start, datetime.min.time(), UTC)
+                - timedelta(microseconds=1),
+                ["approved", "scheduled"],
+            ),
+            (
+                datetime.combine(start, datetime.min.time(), UTC),
+                ["superseded", "approved"],
+            ),
+            (
+                datetime.combine(end, datetime.min.time(), UTC),
+                ["superseded", "expired"],
+            ),
+        ):
+            rows = (
+                await db.execute(
+                    text("""
+                SELECT public.policy_state(p,:stamp),f.approved_at<=:stamp AND :stamp<f.expires_at AND f.revoked_at IS NULL
+                FROM policy_versions p JOIN file_scopes f USING (organisation_id,file_id)
+                WHERE policy_id=:policy_id ORDER BY version
+            """),
+                    dict(series, stamp=instant),
+                )
+            ).all()
+            assert [r[0] for r in rows] == expected
+            assert [r[1] for r in rows] == [s == "approved" for s in expected]
+    cancelled = await call("owner", "cancel", **ref(second))
+    assert [v["status"] for v in cancelled.json()["items"]] == ["cancelled", "approved"]
+    assert (await call("owner", "cancel", **ref(second))).status_code == 403
+    async with account[1].begin() as db:
+        assert await db.scalar(
+            text("SELECT expires_at FROM file_scopes WHERE file_id=:id"),
+            {"id": first["file_id"]},
+        ) == datetime.combine(old_end, datetime.min.time(), UTC)
+
+
+async def test_policy_library_restore(policy_library, companies):
+    call, enable, _ = policy_library
+    await enable()
+    await enable(org=companies[1])
+    first = (await call("hr", "submit", version=1, content=CONTENT)).json()["items"][0]
+    await call("owner", "approve", **ref(first))
+    series = {"policy_id": first["policy_id"]}
+    replacement = CONTENT | {"body": "Use the other gate."}
+    second = (
+        await call("hr", "submit", version=2, content=replacement, **series)
+    ).json()["items"][0]
+    await call("owner", "approve", **ref(second))
+    restore = dict(**series, version=3, restored_from=1)
+    assert (
+        await call("hr", "restore", **restore, content=replacement)
+    ).status_code == 400
+    assert (await call("owner", "restore", **restore)).status_code == 403
+    assert (
+        await call("hr", "restore", **restore, organisation_id=str(companies[1]))
+    ).status_code == 403
+    assert (
+        await call("hr", "restore", **(restore | {"restored_from": 2}))
+    ).status_code == 403
+    restored = (await call("hr", "restore", **restore)).json()["items"][0]
+    assert restored["content"] == CONTENT and restored["status"] == "pending"
+    assert restored["restored_from"] == 1 and restored["file_id"] != first["file_id"]
+    assert (await call("self")).json()["items"][0]["content"] == replacement
+    assert (await call("owner", "approve", **ref(restored))).status_code == 200
+    rows = (await call("self")).json()["items"]
+    assert len(rows) == 1 and rows[0]["version"] == 3 and rows[0]["content"] == CONTENT
+
+
+async def test_policy_library_dates_authenticated(policy_library, account):
+    call, enable, _ = policy_library
+    await enable()
+    row = (
+        await call("hr", "submit", version=1, content=CONTENT, starts_on="2099-01-01")
+    ).json()["items"][0]
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE policy_versions SET starts_on=NULL WHERE file_id=:id"),
+            {"id": row["file_id"]},
+        )
+    assert (await call("owner", "approve", **ref(row))).status_code == 503
+    assert (await call("self")).json()["items"] == []
+
+
+async def test_policy_library_cancel_never_revives_withdrawn(
+    policy_library, schedule_api
+):
+    call, enable, _ = policy_library
+    await enable()
+    first = (await call("hr", "submit", version=1, content=CONTENT)).json()["items"][0]
+    assert (await call("owner", "approve", **ref(first))).status_code == 200
+    second = (
+        await call(
+            "hr",
+            "submit",
+            policy_id=first["policy_id"],
+            version=2,
+            content=CONTENT,
+            starts_on="2099-01-01",
+        )
+    ).json()["items"][0]
+    assert (await call("owner", "approve", **ref(second))).status_code == 200
+    assert (await call("owner", "withdraw", **ref(first))).status_code == 200
+    assert (await call("self")).json()["items"] == []
+    assert (await call("owner", "cancel", **ref(second))).status_code == 200
+    assert (await call("self")).json()["items"] == []
+    for row in (first, second):
+        assert (
+            await schedule_api(
+                "self", "read", "file-access", kind="policy", file_id=row["file_id"]
+            )
+        ).status_code == 403

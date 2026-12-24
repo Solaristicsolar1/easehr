@@ -468,3 +468,16 @@
 .policyLibrary [role="status"] {
   margin-top: 16px;
 }
+
+.policyDates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0 1rem;
+}
+.policyDates input {
+  min-width: 0;
+}
+.policyWindow {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}

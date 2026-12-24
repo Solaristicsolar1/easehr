@@ -25,6 +25,27 @@ answer. Cite the policy ID and version. Withdrawn or replaced sources must
 stop qualifying even if an index has not yet caught up. Search and answer
 generation remain future work.
 
+## Policy changes and future retrieval
+
+[Effective dates](EASEHR_ENGINEERING_PROGRESS_50.md) govern which approved
+version a reader can use now. Never use the stored approval status alone.
+A future search must apply company access, the policy window, audience
+and explicit search permission before exposing text. Check the same
+version again before answering, including after an overnight change.
+
+The following scenarios are planned work.
+
+- Re-evaluate eligibility after a transfer, promotion, change of agreement,
+  relocation or termination. Consider country, department, work site and
+  remote arrangements. Ask HR to resolve contradictory policies.
+- For historical questions, check current authority to view history and
+  the agreement in force on the requested date. Never let a date bypass
+  current permissions. Preserve versions under legal hold.
+- Track translations against their approved source. Review changes after
+  mergers without merging tenant data automatically.
+- Report affected people and possible conflicts to an authorised reviewer.
+  Keep pay, contractual rights and balance adjustments under human control.
+
 ## Who works here?
 
 A person can be an employee today and work on a separate contract later.
