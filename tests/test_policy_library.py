@@ -491,3 +491,104 @@ async def test_policy_eligibility_site_and_contract(
         )
     assert (await call("hr", "assign", **(assign | {"version": 1}))).status_code == 403
     assert (await call("hr", "profile", **user)).json()["facts"] == {}
+
+
+async def test_policy_library_review_chain(policy_library, companies, account):
+    call, enable, _ = policy_library
+    await enable()
+    await enable(org=companies[1])
+    settings = {"version": 0, "route": "security"}
+    for role in ("security", "hr", "weak", "self"):
+        assert (await call(role, "workflow", **settings)).status_code == 403
+    assert (await call("owner", "workflow", **settings)).status_code == 200
+    assert (await call("owner", "workflow", **settings)).status_code == 403
+    blue = await call("owner", organisation_id=str(companies[1]))
+    assert blue.json()["workflow"] == {"version": 0, "route": "owner"}
+
+    async def submit():
+        return (await call("hr", "submit", version=1, content=CONTENT)).json()["items"][
+            0
+        ]
+
+    first = await submit()
+    assert (
+        await call("owner", "workflow", version=1, route="owner")
+    ).status_code == 403
+    assert (await call("owner", "approve", **ref(first))).status_code == 403
+    for role in ("self", "manager", "owner", "hr"):
+        assert (await call(role, "queue")).status_code == 403
+        assert (await call(role, "endorse", **ref(first))).status_code == 403
+    assert (await call("security")).json()["items"] == []
+    assert (await call("security", "queue")).json()["items"][0]["file_id"] == first[
+        "file_id"
+    ]
+    assert (await call("security", "decline", **ref(first))).status_code == 200
+    assert (await call("owner", "approve", **ref(first))).status_code == 403
+    second = await submit()
+    assert (await call("security", "endorse", **ref(second))).status_code == 200
+    assert (await call("security", "endorse", **ref(second))).status_code == 403
+    assert (await call("security", "queue")).json()["items"] == []
+    assert (await call("self")).json()["items"] == []
+    assert (await call("owner", "approve", **ref(second))).status_code == 200
+    assert "endorsed_at" not in (await call("self")).json()["items"][0]
+    third = await submit()
+    assert (await call("security", "endorse", **ref(third))).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET security_reviewer=false WHERE organisation_id=:org AND role='admin'"
+            ),
+            {"org": companies[0]},
+        )
+    assert (await call("owner", "approve", **ref(third))).status_code == 403
+    assert (await call("owner", "return", **ref(third))).status_code == 200
+
+
+async def test_policy_library_emergency(policy_library):
+    from datetime import UTC, datetime, timedelta
+
+    call, enable, _ = policy_library
+    await enable()
+    today = datetime.now(UTC).date()
+
+    async def submit(days, **extra):
+        return (
+            await call(
+                "hr",
+                "submit",
+                version=1,
+                content=CONTENT,
+                expires_on=(today + timedelta(days=days)).isoformat() if days else None,
+                **extra,
+            )
+        ).json()["items"][0]
+
+    async def urgent(row, role="owner", incident="INC-42"):
+        return await call(
+            role, "emergency", reason="safety", incident=incident, **ref(row)
+        )
+
+    initial = await submit(3)
+    assert (await urgent(initial)).status_code == 403
+    assert (await call("owner", "return", **ref(initial))).status_code == 200
+    assert (
+        await call("owner", "workflow", version=0, route="urgent")
+    ).status_code == 200
+    for row in (
+        await submit(None),
+        await submit(8),
+        await submit(4, starts_on=(today + timedelta(days=1)).isoformat()),
+    ):
+        assert not row["emergency_available"]
+        assert (await urgent(row)).status_code == 403
+    notice = await submit(7)
+    assert notice["emergency_available"]
+    assert (await urgent(notice, incident="")).status_code == 400
+    assert (await urgent(notice, "hr")).status_code == 403
+    assert (await call("owner", "approve", **ref(notice))).status_code == 403
+    result = (await urgent(notice)).json()["items"][0]
+    assert result["incident"] == "INC-42" and result["emergency_reason"] == "safety"
+    assert (await urgent(notice)).status_code == 403
+    employee = (await call("self")).json()["items"][0]
+    assert employee["file_id"] == notice["file_id"]
+    assert "incident" not in employee and "emergency_reason" not in employee

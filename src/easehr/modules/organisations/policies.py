@@ -49,7 +49,7 @@ class Content(BaseModel):
 
 
 class Listing(Company):
-    action: Literal["list"]
+    action: Literal["list", "queue"]
 
 
 class History(Company):
@@ -127,15 +127,35 @@ class Submit(Schedule):
 
 
 class Review(Company):
-    action: Literal["approve", "return", "withdraw", "cancel"]
+    action: Literal["decline", "endorse", "approve", "return", "withdraw", "cancel"]
     policy_id: UUID
     version: int = Field(ge=1, le=50)
     file_id: UUID
 
 
+class Emergency(Review):
+    action: Literal["emergency"]
+    reason: Literal["safety", "outage", "legal"]
+    incident: str = Field(pattern=r"^[A-Z0-9][A-Z0-9_-]{2,31}$")
+
+
+class Workflow(Company):
+    action: Literal["workflow"]
+    version: int = Field(ge=0, lt=2147483647)
+    route: Literal["owner", "security", "urgent"]
+
+
 INPUT = TypeAdapter(
     Annotated[
-        Listing | Profile | Assign | History | Submit | Restore | Review,
+        Listing
+        | Profile
+        | Assign
+        | History
+        | Submit
+        | Restore
+        | Review
+        | Emergency
+        | Workflow,
         Field(discriminator="action"),
     ]
 )
@@ -175,6 +195,8 @@ async def operate(service, cookie, body, key, expected_session):
     source = getattr(request, "restored_from", None)
     payload = None
     filters = {}
+    if isinstance(request, (Emergency, Workflow)):
+        filters = request.model_dump(include={"route", "reason", "incident"})
     if isinstance(request, (Assign, Profile)):
         series = request.member_id
         if isinstance(request, Assign):

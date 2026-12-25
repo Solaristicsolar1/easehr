@@ -19,6 +19,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Submit, review and withdraw company policies](docs/EASEHR_ENGINEERING_PROGRESS_49.md)
 - [Schedule, expire and restore policies](docs/EASEHR_ENGINEERING_PROGRESS_50.md)
 - [Choose who can read a policy](docs/EASEHR_ENGINEERING_PROGRESS_51.md)
+- [Choose policy reviewers and handle emergency notices](docs/EASEHR_ENGINEERING_PROGRESS_52.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

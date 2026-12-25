@@ -783,6 +783,12 @@ class FileScope(Base):
 
 
 class PolicyVersion(Base):
+    review_route: Mapped[str] = mapped_column(Text, server_default=text("'owner'"))
+    endorsed_by: Mapped[UUID | None]
+    endorsed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    endorsed_epoch: Mapped[UUID | None]
+    emergency_reason: Mapped[str | None] = mapped_column(Text)
+    incident: Mapped[str | None] = mapped_column(Text)
     __tablename__ = "policy_versions"
     __table_args__ = (
         Index(
@@ -831,6 +837,19 @@ class PolicyProfile(Base):
     actor: Mapped[UUID]
     facts: Mapped[dict] = mapped_column(JSONB)
     site_version: Mapped[int | None]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class PolicyWorkflow(Base):
+    __tablename__ = "policy_workflows"
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(primary_key=True)
+    route: Mapped[str] = mapped_column(Text)
+    actor: Mapped[UUID]
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

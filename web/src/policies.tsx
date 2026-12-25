@@ -106,7 +106,18 @@ function Criteria({
     </div>
   );
 }
+const routes = {
+  owner: "Root Owner only",
+  security: "Security reviewer, then Root Owner",
+  urgent: "Security reviewer, then Root Owner with emergency option",
+};
+type Route = keyof typeof routes;
 type Version = {
+  review_route?: Route;
+  endorsed_at?: string;
+  emergency_available?: boolean;
+  emergency_reason?: string;
+  incident?: string;
   audience: Audience;
   conflict: boolean;
   policy_id: string;
@@ -122,8 +133,18 @@ type Version = {
   withdrawn_at: string | null;
   content: { title: string; body: string };
 };
-type Decision = "approve" | "return" | "withdraw" | "cancel";
+type Decision =
+  | "decline"
+  | "endorse"
+  | "emergency"
+  | "approve"
+  | "return"
+  | "withdraw"
+  | "cancel";
 const decisions = {
+  endorse: "Send to Root Owner",
+  decline: "Return to HR",
+  emergency: "Approve emergency notice",
   approve: "Approve for everyone",
   return: "Return to HR",
   withdraw: "Withdraw policy",
@@ -147,6 +168,9 @@ export function Policies({
     facts: Audience;
     epoch: string;
   }>();
+  const [workflow, setWorkflow] = useState<{ route: Route; version: number }>();
+  const [canReview, setCanReview] = useState(false);
+  const [queue, setQueue] = useState(false);
   const [items, setItems] = useState<Version[]>();
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -190,15 +214,28 @@ export function Policies({
         return;
       }
       if (!Array.isArray(data.items)) throw new Error();
-      setItems(data.items);
-      setHistory(action !== "list");
+      setWorkflow(data.workflow);
+      setCanReview(data.can_review);
+      setQueue(action === "queue");
+      setItems(
+        ["decline", "endorse"].includes(action) ? undefined : data.items,
+      );
+      setHistory(!["list", "workflow", "queue"].includes(action));
+      if (action === "workflow") setNotice("Approval route saved.");
+      if (action === "endorse")
+        setNotice("Sent to the Root Owner. The policy is still private.");
+      if (action === "decline") setNotice("Returned to HR for revision.");
+      if (action === "emergency")
+        setNotice(
+          "Emergency notice published. The incident reference is in the review history.",
+        );
       setDraft(undefined);
       if (action === "cancel")
         setNotice(
           "Schedule cancelled. Refresh the library to see current policies.",
         );
       if (action === "submit" || action === "restore")
-        setNotice("Submitted for owner review.");
+        setNotice("Submitted for review.");
       if (action === "approve")
         setNotice(
           data.items[0]?.status === "scheduled"
@@ -215,7 +252,9 @@ export function Policies({
       if (e instanceof AccessError && e.status === 401) lock();
       else
         setNotice(
-          "Could not confirm changes. Check employee details, site and department spelling, policy access, dates and whether a newer version exists. Sign in again if your passkey session is over five minutes old.",
+          action === "workflow"
+            ? "Finish or return all pending reviews before changing the route. Refresh to check the current settings."
+            : "Could not confirm changes. Check employee details, site and department spelling, policy access, dates and whether a newer version exists. Sign in again if your passkey session is over five minutes old.",
         );
     } finally {
       setBusy(false);
@@ -360,7 +399,7 @@ export function Policies({
                 type="button"
                 onClick={() => request("list")}
               >
-                {history ? "All policies" : "Refresh policies"}
+                {history || queue ? "All policies" : "Refresh policies"}
               </button>
               <button
                 className="link"
@@ -374,6 +413,49 @@ export function Policies({
                 Close library
               </button>
             </div>
+            {canReview && !queue && (
+              <Button onClick={() => request("queue")}>
+                Review pending policies
+              </Button>
+            )}
+            {queue && <h3>Security review</h3>}
+            {workflow && !history && (
+              <p>Approval route · {routes[workflow.route]}</p>
+            )}
+            {owner && workflow && !history && (
+              <details className="policyItem">
+                <summary>Change approval route</summary>
+                <form
+                  key={workflow.version}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void request("workflow", {
+                      version: workflow.version,
+                      route: new FormData(e.currentTarget).get("route"),
+                    });
+                  }}
+                >
+                  <label>
+                    Required reviewers
+                    <select name="route" defaultValue={workflow.route}>
+                      <option value="owner">Root Owner only</option>
+                      <option value="security">Security then owner</option>
+                      <option value="urgent">
+                        Security then owner + emergency
+                      </option>
+                    </select>
+                  </label>
+                  <p>
+                    Finish pending reviews first. Security reviewers can read
+                    pending drafts. The emergency option lets the owner skip
+                    security review for a new notice starting now and expiring
+                    within seven days. A reason and incident reference are
+                    required.
+                  </p>
+                  <Button type="submit">Save approval route</Button>
+                </form>
+              </details>
+            )}
             {hr && !history && (
               <Button
                 className="solid"
@@ -440,9 +522,11 @@ export function Policies({
             )}
             {items.length === 0 && (
               <p>
-                {owner || hr
-                  ? "No policies submitted yet."
-                  : "No current policies."}
+                {queue
+                  ? "No policies awaiting security review."
+                  : owner || hr
+                    ? "No policies submitted yet."
+                    : "No current policies."}
               </p>
             )}
             {items.map((item, index) => {
@@ -452,11 +536,22 @@ export function Policies({
                 keys.some((k) => k !== "topic" && item.audience[k])
                   ? "Approve for matching readers"
                   : decisions[action];
-              const actions: Decision[] =
-                status === "pending"
+              const waiting =
+                item.review_route &&
+                item.review_route !== "owner" &&
+                !item.endorsed_at;
+              const actions: Decision[] = queue
+                ? item.conflict
+                  ? ["decline"]
+                  : ["endorse", "decline"]
+                : status === "pending"
                   ? item.conflict
                     ? ["return"]
-                    : ["approve", "return"]
+                    : waiting
+                      ? item.emergency_available
+                        ? ["emergency", "return"]
+                        : ["return"]
+                      : ["approve", "return"]
                   : status === "approved"
                     ? ["withdraw"]
                     : status === "scheduled"
@@ -472,6 +567,25 @@ export function Policies({
                     {new Date(date).toLocaleDateString()}
                   </p>
                   <p>{describe(item.audience)}</p>
+                  {item.review_route && status === "pending" && (
+                    <p>
+                      {waiting
+                        ? "Waiting for security review"
+                        : "Ready for Root Owner review"}
+                    </p>
+                  )}
+                  {item.endorsed_at && (
+                    <p>
+                      Security review completed ·{" "}
+                      {new Date(item.endorsed_at).toLocaleString()}
+                    </p>
+                  )}
+                  {item.emergency_reason && (
+                    <p>
+                      Emergency approval · {item.emergency_reason} ·{" "}
+                      {item.incident}
+                    </p>
+                  )}
                   {item.conflict && (
                     <p role="alert">
                       Approval blocked. Another policy on this topic could cover
@@ -526,31 +640,86 @@ export function Policies({
                         Restore version {version}
                       </Button>
                     )}
-                  {history &&
-                    owner &&
+                  {(queue || (history && owner)) &&
                     (decision?.item.file_id === file_id ? (
                       <div className="policyConfirm">
-                        <p>
-                          {decision.action === "approve"
-                            ? "This replaces the current version when it takes effect. Expiry will not bring an older version back."
-                            : decision.action === "cancel"
-                              ? "This future version will not start. An active policy keeps its original expiry."
-                              : decision.action === "withdraw"
-                                ? "This version will disappear immediately. Any scheduled replacement will still start on its planned date."
-                                : "The current approved version will stay available."}
-                        </p>
-                        <Button
-                          className="solid"
-                          onClick={() =>
-                            request(decision.action, {
-                              policy_id,
-                              version,
-                              file_id,
-                            })
-                          }
-                        >
-                          Confirm {label(decision.action).toLowerCase()}
-                        </Button>
+                        {decision.action === "emergency" ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const form = new FormData(e.currentTarget);
+                              void request("emergency", {
+                                policy_id,
+                                version,
+                                file_id,
+                                reason: form.get("reason"),
+                                incident: form.get("incident"),
+                              });
+                            }}
+                          >
+                            <p>
+                              This publishes immediately without security
+                              review. Access ends on {item.expires_on} at
+                              midnight UTC.
+                            </p>
+                            <label>
+                              Emergency reason
+                              <select name="reason" required defaultValue="">
+                                <option value="">Choose a reason</option>
+                                <option value="safety">
+                                  Immediate safety risk
+                                </option>
+                                <option value="legal">
+                                  Urgent legal obligation
+                                </option>
+                                <option value="outage">Service outage</option>
+                              </select>
+                            </label>
+                            <label>
+                              Incident reference
+                              <input
+                                name="incident"
+                                required
+                                pattern="[A-Z0-9][A-Z0-9_\-]{2,31}"
+                                maxLength={32}
+                                title="Use 3 to 32 uppercase letters, digits, underscores or hyphens"
+                              />
+                            </label>
+                            <p>
+                              Use a ticket code such as INC-102. Leave out
+                              personal details.
+                            </p>
+                            <Button type="submit" className="solid">
+                              Confirm emergency approval
+                            </Button>
+                          </form>
+                        ) : (
+                          <>
+                            <p>
+                              {decision.action === "endorse"
+                                ? "The Root Owner will make the final decision."
+                                : decision.action === "approve"
+                                  ? "This replaces the current version when it takes effect. Expiry will not bring an older version back."
+                                  : decision.action === "cancel"
+                                    ? "This future version will not start. An active policy keeps its original expiry."
+                                    : decision.action === "withdraw"
+                                      ? "This version will disappear immediately. Any scheduled replacement will still start on its planned date."
+                                      : "The current approved version will stay available."}
+                            </p>
+                            <Button
+                              className="solid"
+                              onClick={() =>
+                                request(decision.action, {
+                                  policy_id,
+                                  version,
+                                  file_id,
+                                })
+                              }
+                            >
+                              Confirm {label(decision.action).toLowerCase()}
+                            </Button>
+                          </>
+                        )}
                         <Button onClick={() => setDecision(undefined)}>
                           Cancel decision
                         </Button>

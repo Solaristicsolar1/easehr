@@ -1373,3 +1373,68 @@ async def test_policy_eligibility_mobile(screen, mobile_library, companies):
     await expect(panel.get_by_text("Current", exact=True)).to_be_visible()
     await open_as("self")
     await expect(panel.get_by_text("Lock your screen.")).to_be_visible()
+
+
+async def test_policy_library_review_mobile(screen, mobile_library, policy_library):
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    await open_as("owner")
+    await panel.get_by_text("Change approval route").click()
+    await panel.get_by_label("Required reviewers").select_option("security")
+    await panel.get_by_text("Save approval route").click()
+    await expect(panel.get_by_text("Approval route saved.")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    response = await call(
+        "hr",
+        "submit",
+        version=1,
+        content={"title": "Security review", "body": "Keep the gate shut."},
+    )
+    assert response.status_code == 200
+    await open_as("security")
+    await panel.get_by_text("Review pending policies").click()
+    await panel.get_by_text("Send to Root Owner", exact=True).click()
+    await panel.get_by_text("Confirm send to root owner", exact=True).click()
+    await expect(
+        panel.get_by_text("Sent to the Root Owner.", exact=False)
+    ).to_be_visible()
+    await open_as("owner")
+    await panel.get_by_text("View versions").click()
+    await expect(
+        panel.get_by_text("Security review completed", exact=False)
+    ).to_be_visible()
+    await panel.get_by_text("Approve for everyone", exact=True).click()
+    await panel.get_by_text("Confirm approve for everyone", exact=True).click()
+    await expect(panel.get_by_text("Current", exact=True)).to_be_visible()
+
+
+async def test_policy_library_emergency_mobile(screen, mobile_library, policy_library):
+    from datetime import UTC, datetime, timedelta
+
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    assert (
+        await call("owner", "workflow", route="urgent", version=0)
+    ).status_code == 200
+    expiry = (datetime.now(UTC).date() + timedelta(days=2)).isoformat()
+    response = await call(
+        "hr",
+        "submit",
+        version=1,
+        expires_on=expiry,
+        content={"title": "Gate closure", "body": "Use the side entrance."},
+    )
+    assert response.status_code == 200
+    await open_as("owner")
+    await panel.get_by_text("View versions").click()
+    await panel.get_by_text("Approve emergency notice", exact=True).click()
+    await panel.get_by_label("Emergency reason").select_option("safety")
+    await panel.get_by_label("Incident reference").fill("INC-102")
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await panel.get_by_text("Confirm emergency approval", exact=True).click()
+    await expect(
+        panel.get_by_text("Emergency approval · safety · INC-102")
+    ).to_be_visible()
+    await open_as("self")
+    await expect(panel.get_by_text("Use the side entrance.")).to_be_visible()
+    await expect(panel.get_by_text("INC-102", exact=False)).to_have_count(0)

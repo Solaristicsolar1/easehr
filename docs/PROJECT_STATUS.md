@@ -103,9 +103,10 @@ commit and CI before continuing.
 - **Completed** — [6.12C.1C policy eligibility](EASEHR_ENGINEERING_PROGRESS_51.md).
   Match company, location, department, agreement and work arrangement.
   Block overlapping approvals for policies with the same topic code.
-- **Next** — 6.12C.1D configurable review chains and documented emergency
-  approval, then 6.12C.1E notifications, acknowledgements and catch-up after
-  absence. Keep independent approval and a record of each decision.
+- **Completed** — [6.12C.1D policy review routes](EASEHR_ENGINEERING_PROGRESS_52.md).
+  Companies can add a security review before owner approval and opt into
+  time-limited emergency notices with a reason and incident reference.
+- **Next** — 6.12C.1E notifications, acknowledgements and catch-up after absence.
 - **Retrieval roadmap** — 6.12C.2 permission-filtered passages and exact
   citations, 6.12C.3 embeddings and pgvector, 6.12C.4 grounded answers,
   6.12C.5 agent-assisted change and impact analysis. Keep employee records,
