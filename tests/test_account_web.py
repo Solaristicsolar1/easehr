@@ -1438,3 +1438,38 @@ async def test_policy_library_emergency_mobile(screen, mobile_library, policy_li
     await open_as("self")
     await expect(panel.get_by_text("Use the side entrance.")).to_be_visible()
     await expect(panel.get_by_text("INC-102", exact=False)).to_have_count(0)
+
+
+async def test_policy_library_receipt_mobile(screen, mobile_library, policy_library):
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    item = (
+        await call(
+            "hr",
+            "submit",
+            version=1,
+            content={"title": "Garden", "body": "Use the gate."},
+        )
+    ).json()["items"][0]
+    assert (
+        await call(
+            "owner",
+            "approve",
+            **{k: item[k] for k in ("policy_id", "file_id", "version")},
+        )
+    ).status_code == 200
+    await open_as("self")
+    await expect(
+        panel.get_by_text("1 policy needs your acknowledgement")
+    ).to_be_visible()
+    await panel.get_by_text("Acknowledge version 1").click()
+    await panel.get_by_text("Later", exact=True).click()
+    await panel.get_by_text("Acknowledge version 1").click()
+    await panel.get_by_text("Confirm acknowledgement").click()
+    await expect(
+        panel.get_by_text("Acknowledgement saved for this version.")
+    ).to_be_visible()
+    await open_as("hr")
+    await panel.get_by_text("View acknowledgements").click()
+    await expect(panel.get_by_text("Acknowledged ·", exact=False)).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

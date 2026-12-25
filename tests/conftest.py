@@ -586,6 +586,7 @@ async def policy_library(schedule_api, attendance_api, companies, account, monke
         async with account[1].begin() as db:
             for table in (
                 "policy_profiles",
+                "policy_receipts",
                 "policy_versions",
                 "policy_workflows",
                 "file_scopes",

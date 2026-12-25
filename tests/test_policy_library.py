@@ -592,3 +592,93 @@ async def test_policy_library_emergency(policy_library):
     employee = (await call("self")).json()["items"][0]
     assert employee["file_id"] == notice["file_id"]
     assert "incident" not in employee and "emergency_reason" not in employee
+
+
+async def test_policy_library_receipts(policy_library, companies, account, mfa):
+    call, enable, _ = policy_library
+    await enable()
+    await enable(org=companies[1])
+
+    async def submit(**fields):
+        return (await call("hr", "submit", content=CONTENT, **fields)).json()["items"][
+            0
+        ]
+
+    async def pending():
+        return (await call("self", "reminders")).json()
+
+    first = await submit(version=1)
+    assert await pending() == {"pending": 0}
+    assert (await call("self", "acknowledge", **ref(first))).status_code == 403
+    assert (await call("owner", "approve", **ref(first))).status_code == 200
+    assert await pending() == {"pending": 1}
+    for role in ("self", "owner", "manager", "security", "weak"):
+        assert (await call(role, "receipts", **ref(first))).status_code == 403
+    for role in ("hr", "owner", "manager", "security", "weak"):
+        assert (await call(role, "acknowledge", **ref(first))).status_code == 403
+    assert (
+        await call("self", "acknowledge", member_id=str(companies[3]), **ref(first))
+    ).status_code == 400
+    assert (
+        await call(
+            "self", "acknowledge", organisation_id=str(companies[1]), **ref(first)
+        )
+    ).status_code == 403
+    assert (
+        await call("self", "acknowledge", **(ref(first) | {"file_id": str(uuid4())}))
+    ).status_code == 403
+    report = (await call("hr", "receipts", **ref(first))).json()
+    assert report["next"] is None and len(report["people"]) == 1
+    person = report["people"][0]
+    assert person["id"] == str(companies[3]) and not person["acknowledged_at"]
+    assert (await call("hr", "receipts", after=person["id"], **ref(first))).json()[
+        "people"
+    ] == []
+    for _ in range(2):
+        result = (await call("self", "acknowledge", **ref(first))).json()
+        assert result["pending"] == 0 and result["items"][0]["acknowledged_at"]
+    report = (await call("hr", "receipts", **ref(first))).json()
+    assert (
+        report["people"][0]["acknowledged_at"] == result["items"][0]["acknowledged_at"]
+    )
+    assert await pending() == {"pending": 0}
+    second = await submit(version=2, policy_id=first["policy_id"])
+    assert (await call("owner", "approve", **ref(second))).status_code == 200
+    assert await pending() == {"pending": 1}
+    assert (await call("self", "acknowledge", **ref(first))).status_code == 403
+    assert (await call("hr", "receipts", **ref(first))).status_code == 403
+    scoped = await submit(version=1, audience={"country": "GH"})
+    assert (await call("owner", "approve", **ref(scoped))).status_code == 200
+    assert (await call("hr", "receipts", **ref(scoped))).json()["people"] == []
+    assert (await call("self", "acknowledge", **ref(scoped))).status_code == 403
+    assert await pending() == {"pending": 1}
+    assert (await call("owner", "withdraw", **ref(second))).status_code == 200
+    assert await pending() == {"pending": 0}
+    assert (await call("self", "acknowledge", **ref(second))).status_code == 403
+    for factory in (*account[2:], mfa[0].sessions):
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'policy_receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+                )
+            )
+
+
+async def test_policy_library_receipt_integrity(policy_library, account):
+    call, enable, _ = policy_library
+    await enable()
+    row = (await call("hr", "submit", version=1, content=CONTENT)).json()["items"][0]
+    assert (await call("owner", "approve", **ref(row))).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE policy_versions SET sealed=set_byte(sealed,0,255-get_byte(sealed,0)) WHERE file_id=:id"
+            ),
+            {"id": row["file_id"]},
+        )
+    assert (await call("self", "acknowledge", **ref(row))).status_code == 503
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT count(*) FROM policy_receipts WHERE file_id=:id"),
+            {"id": row["file_id"]},
+        )

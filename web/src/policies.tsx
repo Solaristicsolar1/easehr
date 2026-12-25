@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { AccessError } from "./account";
 import { companyRequest, type Company, type Member } from "./company";
@@ -112,7 +112,15 @@ const routes = {
   urgent: "Security reviewer, then Root Owner with emergency option",
 };
 type Route = keyof typeof routes;
+type Receipt = {
+  id: string;
+  name: string;
+  number: string | null;
+  paused: boolean;
+  acknowledged_at: string | null;
+};
 type Version = {
+  acknowledged_at?: string | null;
   review_route?: Route;
   endorsed_at?: string;
   emergency_available?: boolean;
@@ -171,6 +179,14 @@ export function Policies({
   const [workflow, setWorkflow] = useState<{ route: Route; version: number }>();
   const [canReview, setCanReview] = useState(false);
   const [queue, setQueue] = useState(false);
+  const [pending, setPending] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reading, setReading] = useState<string>();
+  const [report, setReport] = useState<{
+    file: string;
+    people: Receipt[];
+    next: string | null;
+  }>();
   const [items, setItems] = useState<Version[]>();
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -190,7 +206,29 @@ export function Policies({
     latest.status !== "scheduled";
   const hr = company.role === "hr";
   const owner = company.role === "root_owner";
-  async function request(action: string, fields: object = {}) {
+  const employee = company.role === "employee";
+  useEffect(() => {
+    if (!employee || items || busy) return;
+    const controller = new AbortController();
+    companyRequest(
+      session,
+      "policies",
+      { organisation_id: company.id, action: "reminders" },
+      controller.signal,
+    )
+      .then((response) => response.json())
+      .then((data) => {
+        if (!controller.signal.aborted) setPending(data.pending);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPending(0);
+      });
+    return () => controller.abort();
+  }, [employee, company.id, session, items, busy]);
+  async function request(action: string, fields: Record<string, unknown> = {}) {
+    setReading(undefined);
+    setReport(undefined);
+    setPending(0);
     setBusy(true);
     setProfile(undefined);
     setNotice("");
@@ -202,6 +240,14 @@ export function Policies({
         ...fields,
       });
       const data = await response.json();
+      if (action === "receipts") {
+        setReport({
+          file: String(fields.file_id),
+          people: data.people,
+          next: data.next,
+        });
+        return;
+      }
       if (action === "profile" || action === "assign") {
         setProfile({
           id: (fields as { member_id: string }).member_id,
@@ -214,13 +260,19 @@ export function Policies({
         return;
       }
       if (!Array.isArray(data.items)) throw new Error();
+      setPending(data.pending ?? 0);
+      setPaused(Boolean(data.paused));
+      if (action === "acknowledge")
+        setNotice("Acknowledgement saved for this version.");
       setWorkflow(data.workflow);
       setCanReview(data.can_review);
       setQueue(action === "queue");
       setItems(
         ["decline", "endorse"].includes(action) ? undefined : data.items,
       );
-      setHistory(!["list", "workflow", "queue"].includes(action));
+      setHistory(
+        !["list", "workflow", "queue", "acknowledge"].includes(action),
+      );
       if (action === "workflow") setNotice("Approval route saved.");
       if (action === "endorse")
         setNotice("Sent to the Root Owner. The policy is still private.");
@@ -276,6 +328,17 @@ export function Policies({
             ? "Review HR submissions and manage current policies."
             : "Read the current policies approved for you."}
       </p>
+      {employee && pending > 0 && (
+        <p role="status" className="policyPrompt">
+          <strong>
+            {pending === 1
+              ? "1 policy needs your acknowledgement"
+              : pending + " policies need your acknowledgement"}
+          </strong>
+          <br />
+          Review each current version when you’re ready.
+        </p>
+      )}
       <fieldset disabled={busy} aria-busy={busy}>
         {draft !== undefined ? (
           <form
@@ -406,6 +469,8 @@ export function Policies({
                 type="button"
                 onClick={() => {
                   setItems(undefined);
+                  setReading(undefined);
+                  setReport(undefined);
                   setNotice("");
                   setDecision(undefined);
                 }}
@@ -617,6 +682,108 @@ export function Policies({
                       View versions
                     </Button>
                   )}
+                  {employee && item.acknowledged_at && (
+                    <p className="policyMeta">
+                      Acknowledged ·{" "}
+                      {new Date(item.acknowledged_at).toLocaleString()}
+                    </p>
+                  )}
+                  {employee &&
+                    !paused &&
+                    item.acknowledged_at === null &&
+                    (reading === file_id ? (
+                      <div className="policyConfirm">
+                        <p>
+                          I confirm I have read version {version} of “
+                          {content.title}”. This records my account and the
+                          time.
+                        </p>
+                        <Button
+                          className="solid"
+                          onClick={() =>
+                            request("acknowledge", {
+                              policy_id,
+                              version,
+                              file_id,
+                            })
+                          }
+                        >
+                          Confirm acknowledgement
+                        </Button>
+                        <Button onClick={() => setReading(undefined)}>
+                          Later
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button onClick={() => setReading(file_id)}>
+                        Acknowledge version {version}
+                      </Button>
+                    ))}
+                  {hr &&
+                    status === "approved" &&
+                    (report?.file === file_id ? (
+                      <div className="policyItem">
+                        <h4>Employee acknowledgements · v{version}</h4>
+                        <p>
+                          Current eligible employees only. Reminders pause
+                          during approved leave.
+                        </p>
+                        {!report.people.length && (
+                          <p>No eligible employees on this page.</p>
+                        )}
+                        <ul className="policyReceipts">
+                          {report.people.map((person) => (
+                            <li key={person.id}>
+                              <strong>
+                                {person.name} · {person.number ?? person.id}
+                              </strong>
+                              <span>
+                                {person.acknowledged_at
+                                  ? "Acknowledged · " +
+                                    new Date(
+                                      person.acknowledged_at,
+                                    ).toLocaleString()
+                                  : person.paused
+                                    ? "Reminder paused"
+                                    : "Awaiting acknowledgement"}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        {report.next && (
+                          <Button
+                            onClick={() =>
+                              request("receipts", {
+                                policy_id,
+                                version,
+                                file_id,
+                                after: report.next,
+                              })
+                            }
+                          >
+                            Next employees
+                          </Button>
+                        )}
+                        <Button
+                          onClick={() =>
+                            request("receipts", { policy_id, version, file_id })
+                          }
+                        >
+                          Refresh from first page
+                        </Button>
+                        <Button onClick={() => setReport(undefined)}>
+                          Close report
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        onClick={() =>
+                          request("receipts", { policy_id, version, file_id })
+                        }
+                      >
+                        View acknowledgements
+                      </Button>
+                    ))}
                   {canSubmit && index === 0 && (
                     <Button
                       onClick={() => {

@@ -821,3 +821,55 @@ async def test_partial_overnight(leave, locations, schedule_api, companies):
             "manager", "approve", "partial-leave", year=YEAR, ticket=item["ticket"]
         )
     ).status_code == 403
+
+
+async def test_policy_library_leave_reminders(
+    locations, leave, policy_library, companies, account, workforce
+):
+    call, enable, _ = policy_library
+    await enable()
+    item = (
+        await call(
+            "hr", "submit", version=1, content={"title": "Gate", "body": "Close it."}
+        )
+    ).json()["items"][0]
+    ref = {k: item[k] for k in ("policy_id", "file_id", "version")}
+    assert (await call("owner", "approve", **ref)).status_code == 200
+
+    async def check(paused):
+        assert (await call("self", "reminders")).json() == {
+            "pending": 0 if paused else 1
+        }
+        report = (await call("hr", "receipts", **ref)).json()["people"][0]
+        assert report["paused"] is paused and "category" not in report
+        listing = (await call("self")).json()
+        assert listing["paused"] is paused and len(listing["items"]) == 1
+
+    await check(False)
+    params = {
+        "org": companies[0],
+        "worker": companies[3],
+        "manager": workforce[1],
+        "actor": account[0],
+    }
+
+    async def run(sql):
+        async with account[1].begin() as db:
+            await db.execute(text(sql), params)
+
+    await run("""INSERT INTO leave_policies(organisation_id,year,version,annual,sick,parental,weekdays,holidays,author)
+        VALUES(:org,extract(year FROM current_date),1,20,5,10,ARRAY[1,2,3,4,5],'{}',:actor)""")
+    await run("""INSERT INTO leave_requests(organisation_id,member_id,manager_id,year,version,category,starts,ends,days,state,requester,decided_by,closed_at)
+        VALUES(:org,:worker,:manager,extract(year FROM current_date),1,'annual',current_date,current_date,1,'approved',:actor,gen_random_uuid(),now())""")
+    await check(True)
+    await run("UPDATE leave_requests SET state='cancelled' WHERE organisation_id=:org")
+    await check(False)
+    await run("""INSERT INTO schedule_events(organisation_id,member_id,day,version,epoch,kind,zone,begins,finishes,actor)
+        SELECT :org,:worker,current_date,1,site_epoch,'remote','UTC',now()-interval '2 hours',now()+interval '6 hours',:actor FROM memberships WHERE id=:worker""")
+    await run("""INSERT INTO partial_leave_requests(organisation_id,member_id,manager_id,day,year,shift_version,policy_version,begins,finishes,minutes,shift_minutes,requester,state,decided_by,closed_at)
+        VALUES(:org,:worker,:manager,current_date,extract(year FROM current_date),1,1,now()-interval '1 hour',now()+interval '1 hour',120,480,:actor,'approved',gen_random_uuid(),now())""")
+    await check(True)
+    await run(
+        """UPDATE partial_leave_requests SET begins=now()-interval '2 hours',finishes=now() WHERE organisation_id=:org"""
+    )
+    await check(False)

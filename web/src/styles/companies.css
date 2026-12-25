@@ -491,3 +491,21 @@
   font-weight: 600;
   padding-block: 0.75rem;
 }
+.policyPrompt {
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid
+    light-dark(var(--primary-600), var(--dark-primary));
+}
+.policyReceipts {
+  list-style: none;
+  padding: 0;
+}
+.policyReceipts li {
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 12px;
+}
+.policyReceipts span {
+  font-size: 0.875rem;
+}

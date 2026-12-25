@@ -106,9 +106,10 @@ commit and CI before continuing.
 - **Completed** — [6.12C.1D policy review routes](EASEHR_ENGINEERING_PROGRESS_52.md).
   Companies can add a security review before owner approval and opt into
   time-limited emergency notices with a reason and incident reference.
-- **Next** — 6.12C.1E notifications, acknowledgements and catch-up after absence.
-- **Retrieval roadmap** — 6.12C.2 permission-filtered passages and exact
-  citations, 6.12C.3 embeddings and pgvector, 6.12C.4 grounded answers,
+- **Completed** — [6.12C.1E employee policy acknowledgements](EASEHR_ENGINEERING_PROGRESS_53.md).
+  In-app reminders pause for approved leave. HR can check current receipts.
+- **Next** — 6.12C.2 permission-filtered passages and exact citations.
+- **Retrieval roadmap** — 6.12C.3 embeddings and pgvector, 6.12C.4 grounded answers,
   6.12C.5 agent-assisted change and impact analysis. Keep employee records,
   CVs and photos outside policy search.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with

@@ -49,7 +49,7 @@ class Content(BaseModel):
 
 
 class Listing(Company):
-    action: Literal["list", "queue"]
+    action: Literal["list", "queue", "reminders"]
 
 
 class History(Company):
@@ -133,6 +133,15 @@ class Review(Company):
     file_id: UUID
 
 
+class Acknowledge(Review):
+    action: Literal["acknowledge"]
+
+
+class Receipts(Review):
+    action: Literal["receipts"]
+    after: UUID | None = None
+
+
 class Emergency(Review):
     action: Literal["emergency"]
     reason: Literal["safety", "outage", "legal"]
@@ -154,6 +163,8 @@ INPUT = TypeAdapter(
         | Submit
         | Restore
         | Review
+        | Acknowledge
+        | Receipts
         | Emergency
         | Workflow,
         Field(discriminator="action"),
@@ -235,10 +246,13 @@ async def operate(service, cookie, body, key, expected_session):
             raise SessionChanged
         result = await db.scalar(
             text(
-                "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source,CAST(:filters AS jsonb),:epoch)"
+                "SELECT public.policy_inbox(:sid,:org,:step,:series,:version,:asset,:after)"
+                if request.action in {"list", "acknowledge", "receipts", "reminders"}
+                else "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source,CAST(:filters AS jsonb),:epoch)"
             ),
             {
                 "sid": expected_session,
+                "after": getattr(request, "after", None),
                 "org": org,
                 "step": "submit" if isinstance(request, Restore) else request.action,
                 "starts": starts,
@@ -252,7 +266,11 @@ async def operate(service, cookie, body, key, expected_session):
                 "epoch": getattr(request, "epoch", None),
             },
         )
-        if result is None or isinstance(request, (Profile, Assign)):
+        if (
+            result is None
+            or request.action == "reminders"
+            or isinstance(request, (Profile, Assign))
+        ):
             return result
         # Authenticate every revision before committing a decision. Any failure rolls back.
         for row in result["items"]:
@@ -275,5 +293,7 @@ async def operate(service, cookie, body, key, expected_session):
             except InvalidTag:
                 raise PolicyIntegrityError from None
             row["content"] = Content.model_validate_json(data).model_dump()
+        if isinstance(request, Receipts):
+            result.pop("items")
         identity[0].last_seen = max(identity[0].last_seen, identity[2])
         return result
