@@ -328,3 +328,166 @@ async def test_policy_library_cancel_never_revives_withdrawn(
                 "self", "read", "file-access", kind="policy", file_id=row["file_id"]
             )
         ).status_code == 403
+
+
+async def test_policy_eligibility(
+    policy_library, companies, schedule_api, account, workforce, mfa, client
+):
+    from easehr.modules.authentication.sessions import COOKIE
+
+    call, enable, _ = policy_library
+    await enable()
+    member = str(companies[3])
+    facts = {"country": "NG", "jurisdiction": "NG-LA", "arrangement": "remote"}
+    epoch = (await call("hr", "profile", member_id=member)).json()["epoch"]
+    assignment = {"member_id": member, "facts": facts, "version": 0, "epoch": epoch}
+    for role in ("owner", "self", "manager", "security"):
+        assert (await call(role, "assign", **assignment)).status_code == 403
+    assert (
+        await call("hr", "assign", **(assignment | {"facts": {"department": "Sales"}}))
+    ).status_code == 400
+    assert (
+        await call("hr", "assign", **(assignment | {"facts": {"site": "UNKNOWN"}}))
+    ).status_code == 403
+    row = (
+        await call("hr", "submit", version=1, content=CONTENT, audience=facts)
+    ).json()["items"][0]
+    assert (await call("owner", "approve", **ref(row))).status_code == 200
+    response = await client.post(
+        "/sessions", json={}, headers={"cookie": f"{COOKIE}={workforce[-1]['self']}"}
+    )
+    sid = UUID(next(r["id"] for r in response.json()["sessions"] if r["current"]))
+
+    async def check(expected):
+        assert bool((await call("self")).json()["items"]) is expected
+        access = await schedule_api(
+            "self", "read", "file-access", kind="policy", file_id=row["file_id"]
+        )
+        assert access.status_code == (200 if expected else 403)
+        async with mfa[0].sessions.begin() as db:
+            assert (
+                await can_retrieve_policy(db, sid, companies[0], UUID(row["file_id"]))
+                is expected
+            )
+
+    await check(False)
+    assert (await call("hr", "assign", **assignment)).json() == {
+        "version": 1,
+        "facts": facts,
+        "epoch": epoch,
+    }
+    assert (await call("hr", "assign", **assignment)).status_code == 403
+    await check(True)
+    assert (
+        await call(
+            "hr",
+            "assign",
+            member_id=member,
+            version=1,
+            facts=facts | {"arrangement": "hybrid"},
+            epoch=epoch,
+        )
+    ).status_code == 200
+    await check(False)
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE policy_versions SET audience='{}' WHERE file_id=:asset"),
+            {"asset": row["file_id"]},
+        )
+    assert (await call("self")).status_code == 503
+
+
+async def test_policy_eligibility_conflicts(policy_library):
+    call, enable, _ = policy_library
+    await enable()
+
+    async def submit(**filters):
+        response = await call(
+            "hr",
+            "submit",
+            version=1,
+            content=CONTENT,
+            audience={"topic": "LEAVE", **filters},
+        )
+        return response.json()["items"][0]
+
+    first = await submit(country="NG")
+    overlapping = await submit(arrangement="remote")
+    assert not overlapping["conflict"]
+    assert (await call("owner", "approve", **ref(first))).status_code == 200
+    assert (await call("owner", "approve", **ref(overlapping))).status_code == 403
+    assert (await call("hr", "history", policy_id=overlapping["policy_id"])).json()[
+        "items"
+    ][0]["conflict"]
+    separate = await submit(country="GH")
+    assert (await call("owner", "approve", **ref(separate))).status_code == 200
+    assert (await call("owner", "withdraw", **ref(first))).status_code == 200
+    restored = (
+        await call(
+            "hr", "restore", policy_id=first["policy_id"], version=2, restored_from=1
+        )
+    ).json()["items"][0]
+    assert restored["audience"] == first["audience"]
+
+
+async def test_policy_eligibility_site_and_contract(
+    policy_library, companies, workforce, locations, account
+):
+    call, enable, _ = policy_library
+    await enable()
+    org, blue, _, member = companies
+    site = {
+        "code": "LAG",
+        "name": "Test office",
+        "kind": "branch",
+        "zone": "Africa/Lagos",
+        "address": "Demo Street",
+        "parent_code": None,
+    }
+    assert (
+        await locations("create", organisation_id=str(blue), **site)
+    ).status_code == 200
+    user = {"member_id": str(member)}
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE memberships SET position_id=:pos WHERE id=:member"),
+            {"pos": workforce[2], "member": member},
+        )
+        await db.execute(
+            text("""INSERT INTO worker_agreements(organisation_id,member_id,version,actor,relationship,term,starts_on,ends_on)
+            VALUES (:org,:member,1,:actor,'contractor','fixed',current_date-2,current_date+4)"""),
+            {"org": org, "member": member, "actor": account[0]},
+        )
+    epoch = (await call("hr", "profile", **user)).json()["epoch"]
+    assign = {**user, "epoch": epoch, "facts": {"site": "LAG"}, "version": 0}
+    assert (await call("hr", "assign", **assign)).status_code == 403
+    assert (await locations("create", **site)).status_code == 200
+    assert (await call("hr", "assign", **assign)).status_code == 200
+    audience = {
+        "site": "LAG",
+        "department": "Sales",
+        "relationship": "contractor",
+        "term": "fixed",
+    }
+    item = (
+        await call("hr", "submit", content=CONTENT, version=1, audience=audience)
+    ).json()["items"][0]
+    assert (await call("owner", "approve", **ref(item))).status_code == 200
+    assert (await call("self")).json()["items"]
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE worker_agreements SET ends_on=current_date-1 WHERE member_id=:member"
+            ),
+            {"member": member},
+        )
+    assert not (await call("self")).json()["items"]
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET site_epoch=gen_random_uuid() WHERE id=:member"
+            ),
+            {"member": member},
+        )
+    assert (await call("hr", "assign", **(assign | {"version": 1}))).status_code == 403
+    assert (await call("hr", "profile", **user)).json()["facts"] == {}

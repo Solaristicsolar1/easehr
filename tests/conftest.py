@@ -584,7 +584,12 @@ async def policy_library(schedule_api, attendance_api, companies, account, monke
         yield call, enable, key
     finally:
         async with account[1].begin() as db:
-            for table in ("policy_versions", "file_scopes", "file_rules"):
+            for table in (
+                "policy_profiles",
+                "policy_versions",
+                "file_scopes",
+                "file_rules",
+            ):
                 await db.execute(
                     text(f"DELETE FROM {table} WHERE organisation_id=ANY(:ids)"),
                     {"ids": list(companies[:3])},

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BookOpen } from "lucide-react";
 import { AccessError } from "./account";
-import { companyRequest, type Company } from "./company";
+import { companyRequest, type Company, type Member } from "./company";
 import { Button } from "./ui";
 
 const labels = {
@@ -14,7 +14,101 @@ const labels = {
   superseded: "Replaced",
   withdrawn: "Withdrawn",
 };
+const fields = {
+  topic: "Topic code",
+  department: "Department",
+  relationship: "Worker type",
+  term: "Agreement term",
+  country: "Country code",
+  jurisdiction: "Jurisdiction code",
+  site: "Work site code",
+  arrangement: "Work arrangement",
+};
+type Key = keyof typeof fields;
+type Audience = Partial<Record<Key, string>>;
+const choices: Partial<Record<Key, string[]>> = {
+  relationship: ["employee", "contractor", "agency"],
+  term: ["open", "fixed", "project"],
+  arrangement: ["onsite", "hybrid", "remote", "field"],
+};
+const keys = Object.keys(fields) as Key[];
+function readFields(form: FormData) {
+  return Object.fromEntries(
+    keys.flatMap((k) => {
+      const value = String(form.get(k) || "").trim();
+      return value ? [[k, value]] : [];
+    }),
+  );
+}
+function describe(a: Audience) {
+  return [
+    a.topic && "Topic " + a.topic,
+    keys
+      .filter((k) => k !== "topic" && a[k])
+      .map((k) => fields[k] + " · " + a[k])
+      .join(" / ") || "Company-wide",
+  ]
+    .filter(Boolean)
+    .join(" — ");
+}
+function Criteria({
+  values = {},
+  profile = false,
+}: {
+  values?: Audience;
+  profile?: boolean;
+}) {
+  return (
+    <div className="policyDates">
+      {keys.map((k) => {
+        if (
+          profile &&
+          ["topic", "relationship", "term", "department"].includes(k)
+        )
+          return null;
+        const options = choices[k];
+        return (
+          <label key={k}>
+            {fields[k]}
+            {options ? (
+              <select name={k} defaultValue={values[k] || ""}>
+                <option value="">{profile ? "Unassigned" : "Any"}</option>
+                {options.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                name={k}
+                defaultValue={values[k]}
+                maxLength={k === "department" ? 80 : k === "country" ? 2 : 32}
+                pattern={
+                  k === "department"
+                    ? ".*\\S.*"
+                    : k === "country"
+                      ? "[A-Z]{2}"
+                      : "[A-Z0-9][A-Z0-9_\\-]{0,31}"
+                }
+                title={
+                  k === "country"
+                    ? "Two uppercase letters, such as NG"
+                    : k === "department"
+                      ? "Use the exact department name"
+                      : "Use uppercase letters, numbers, underscores or hyphens"
+                }
+              />
+            )}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 type Version = {
+  audience: Audience;
+  conflict: boolean;
   policy_id: string;
   file_id: string;
   version: number;
@@ -38,13 +132,21 @@ const decisions = {
 
 export function Policies({
   company,
+  members,
   session,
   lock,
 }: {
   company: Company;
+  members: Member[];
   session: string;
   lock: () => void;
 }) {
+  const [profile, setProfile] = useState<{
+    id: string;
+    version: number;
+    facts: Audience;
+    epoch: string;
+  }>();
   const [items, setItems] = useState<Version[]>();
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,6 +168,7 @@ export function Policies({
   const owner = company.role === "root_owner";
   async function request(action: string, fields: object = {}) {
     setBusy(true);
+    setProfile(undefined);
     setNotice("");
     setDecision(undefined);
     try {
@@ -75,6 +178,17 @@ export function Policies({
         ...fields,
       });
       const data = await response.json();
+      if (action === "profile" || action === "assign") {
+        setProfile({
+          id: (fields as { member_id: string }).member_id,
+          version: data.version,
+          facts: data.facts,
+          epoch: data.epoch,
+        });
+        if (action === "assign")
+          setNotice("Policy details saved. Access changes on the next read.");
+        return;
+      }
       if (!Array.isArray(data.items)) throw new Error();
       setItems(data.items);
       setHistory(action !== "list");
@@ -89,7 +203,7 @@ export function Policies({
         setNotice(
           data.items[0]?.status === "scheduled"
             ? "Approved for the scheduled start date."
-            : "Approved. Everyone in this company can read this version.",
+            : "Approved. Eligible readers can open this version.",
         );
       if (action === "return") setNotice("Returned to HR for revision.");
       if (action === "withdraw")
@@ -101,7 +215,7 @@ export function Policies({
       if (e instanceof AccessError && e.status === 401) lock();
       else
         setNotice(
-          "Could not confirm changes. Check policy access, dates and whether a newer version exists. Sign in again if your passkey session is over five minutes old.",
+          "Could not confirm changes. Check employee details, site and department spelling, policy access, dates and whether a newer version exists. Sign in again if your passkey session is over five minutes old.",
         );
     } finally {
       setBusy(false);
@@ -118,10 +232,10 @@ export function Policies({
       </div>
       <p>
         {hr
-          ? "Submit company-wide policies for the Root Owner to review."
+          ? "Choose who a policy covers and submit it for the Root Owner to review."
           : owner
             ? "Review HR submissions and manage current policies."
-            : "Read the current policies approved for your company."}
+            : "Read the current policies approved for you."}
       </p>
       <fieldset disabled={busy} aria-busy={busy}>
         {draft !== undefined ? (
@@ -156,7 +270,13 @@ export function Policies({
                 });
                 return;
               }
+              const audience = readFields(form);
+              if (audience.jurisdiction && !audience.country) {
+                setNotice("Enter a country for this jurisdiction.");
+                return;
+              }
               void request("submit", {
+                audience,
                 ...dates,
                 policy_id: draft?.policy_id,
                 version: (draft?.version ?? 0) + 1,
@@ -164,9 +284,7 @@ export function Policies({
               });
             }}
           >
-            <strong>
-              Version {draft && latest ? latest.version + 1 : 1} · Company-wide
-            </strong>
+            <strong>Version {draft && latest ? latest.version + 1 : 1}</strong>
             <p>
               Practice only. Use fictional text and leave out personal
               information.
@@ -199,6 +317,19 @@ export function Policies({
                 defaultValue={draft?.content.body}
               />
             </label>
+            {restore && draft ? (
+              <p>{describe(draft.audience)}</p>
+            ) : (
+              <>
+                <h3>Who can read this?</h3>
+                <p>
+                  Every filled rule must match. Leave all rules blank for
+                  everyone. Use the same topic code for related policies to
+                  check for overlap. A topic alone covers everyone.
+                </p>
+                <Criteria values={draft?.audience} />
+              </>
+            )}
             <div className="policyDates">
               <label>
                 Start date (UTC)
@@ -255,6 +386,58 @@ export function Policies({
                 New policy
               </Button>
             )}
+            {hr && !history && (
+              <details className="policyItem">
+                <summary>Employee policy details</summary>
+                <p>
+                  Use the assigned work site, even if attendance is off. Use two
+                  letters for country (NG) and a local code for jurisdiction
+                  (NG-LA). Clearing a field removes that match.
+                </p>
+                <label>
+                  Choose employee
+                  <select
+                    value={profile?.id || ""}
+                    onChange={(e) =>
+                      e.target.value
+                        ? void request("profile", { member_id: e.target.value })
+                        : setProfile(undefined)
+                    }
+                  >
+                    <option value="">Select a person</option>
+                    {members
+                      .filter((m) => !m.role || m.role === "employee")
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} · {m.id}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {profile && (
+                  <form
+                    key={profile.id + profile.version}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const facts = readFields(new FormData(e.currentTarget));
+                      if (facts.jurisdiction && !facts.country) {
+                        setNotice("Enter a country for this jurisdiction.");
+                        return;
+                      }
+                      void request("assign", {
+                        member_id: profile.id,
+                        version: profile.version,
+                        epoch: profile.epoch,
+                        facts,
+                      });
+                    }}
+                  >
+                    <Criteria profile values={profile.facts} />
+                    <Button type="submit">Save policy details</Button>
+                  </form>
+                )}
+              </details>
+            )}
             {items.length === 0 && (
               <p>
                 {owner || hr
@@ -264,9 +447,16 @@ export function Policies({
             )}
             {items.map((item, index) => {
               const { policy_id, version, file_id, status, content } = item;
+              const label = (action: Decision) =>
+                action === "approve" &&
+                keys.some((k) => k !== "topic" && item.audience[k])
+                  ? "Approve for matching readers"
+                  : decisions[action];
               const actions: Decision[] =
                 status === "pending"
-                  ? ["approve", "return"]
+                  ? item.conflict
+                    ? ["return"]
+                    : ["approve", "return"]
                   : status === "approved"
                     ? ["withdraw"]
                     : status === "scheduled"
@@ -281,6 +471,14 @@ export function Policies({
                     <strong>{labels[status]}</strong> · v{version} ·{" "}
                     {new Date(date).toLocaleDateString()}
                   </p>
+                  <p>{describe(item.audience)}</p>
+                  {item.conflict && (
+                    <p role="alert">
+                      Approval blocked. Another policy on this topic could cover
+                      the same people on the same dates. Return this version to
+                      HR for review.
+                    </p>
+                  )}
                   <p className="policyWindow">
                     {item.starts_on
                       ? "Starts " + item.starts_on
@@ -351,7 +549,7 @@ export function Policies({
                             })
                           }
                         >
-                          Confirm {decisions[decision.action].toLowerCase()}
+                          Confirm {label(decision.action).toLowerCase()}
                         </Button>
                         <Button onClick={() => setDecision(undefined)}>
                           Cancel decision
@@ -366,7 +564,7 @@ export function Policies({
                             setDecision({ action, item });
                           }}
                         >
-                          {decisions[action]}
+                          {label(action)}
                         </Button>
                       ))
                     ))}

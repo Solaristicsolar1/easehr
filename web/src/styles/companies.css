@@ -481,3 +481,13 @@
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
+.policyDates label,
+.policyLibrary details select {
+  min-width: 0;
+  max-width: 100%;
+}
+.policyLibrary summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 0.75rem;
+}

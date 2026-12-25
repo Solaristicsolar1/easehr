@@ -100,10 +100,10 @@ commit and CI before continuing.
   A company-wide version can start later, expire, or be restored through
   a new approval. The database uses UTC on each access. No background job
   is needed for a version to become readable.
-- **Next** — 6.12C.1C policy applicability. Resolve the reader's current
-  company, country, work site, department, agreement and work arrangement.
-  Flag conflicts for human review before returning text to employees or AI.
-- **Planned** — 6.12C.1D configurable review chains and documented emergency
+- **Completed** — [6.12C.1C policy eligibility](EASEHR_ENGINEERING_PROGRESS_51.md).
+  Match company, location, department, agreement and work arrangement.
+  Block overlapping approvals for policies with the same topic code.
+- **Next** — 6.12C.1D configurable review chains and documented emergency
   approval, then 6.12C.1E notifications, acknowledgements and catch-up after
   absence. Keep independent approval and a record of each decision.
 - **Retrieval roadmap** — 6.12C.2 permission-filtered passages and exact

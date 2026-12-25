@@ -1269,9 +1269,8 @@ async def test_file_access_dashboard(screen, workforce, account, companies):
             )
 
 
-async def test_policy_library_mobile(
-    screen, server, policy_library, workforce, monkeypatch
-):
+@pytest.fixture
+async def mobile_library(screen, server, policy_library, workforce, monkeypatch):
     _, enable, key = policy_library
     await enable()
     monkeypatch.setattr(server.state, "document_key", key, raising=False)
@@ -1296,6 +1295,11 @@ async def test_policy_library_mobile(
         await screen.get_by_role("button", name="Green Farm", exact=False).click()
         await panel.get_by_role("button", name="Open policy library").click()
 
+    return panel, open_as
+
+
+async def test_policy_library_mobile(screen, mobile_library):
+    panel, open_as = mobile_library
     await open_as("hr")
     await panel.get_by_text("New policy").click()
     await panel.get_by_label("Policy title").fill("Garden gates")
@@ -1336,3 +1340,36 @@ async def test_policy_library_mobile(
     await panel.get_by_text("Cancel schedule", exact=True).click()
     await panel.get_by_text("Confirm cancel schedule", exact=True).click()
     await expect(panel.get_by_text("Schedule cancelled", exact=True)).to_be_visible()
+
+
+async def test_policy_eligibility_mobile(screen, mobile_library, companies):
+    panel, open_as = mobile_library
+    await open_as("hr")
+    await panel.get_by_text("Employee policy details").click()
+    await panel.get_by_label("Choose employee").select_option(str(companies[3]))
+    await panel.get_by_label("Country code").fill("NG")
+    await panel.get_by_label("Work arrangement").select_option("remote")
+    await panel.get_by_text("Save policy details").click()
+    await expect(
+        panel.get_by_text("Policy details saved.", exact=False)
+    ).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await panel.get_by_text("New policy").click()
+    await panel.get_by_label("Policy title").fill("Home office")
+    await panel.get_by_label("Policy text").fill("Lock your screen.")
+    await panel.get_by_label("Country code").fill("NG")
+    await panel.get_by_label("Work arrangement").select_option("remote")
+    await panel.get_by_text("Submit for review").click()
+    await expect(panel.get_by_text("Awaiting review")).to_be_visible()
+    await open_as("owner")
+    await (
+        panel.locator("article")
+        .filter(has_text="Home office")
+        .get_by_text("View versions")
+        .click()
+    )
+    await panel.get_by_text("Approve for matching readers", exact=True).click()
+    await panel.get_by_text("Confirm approve for matching readers", exact=True).click()
+    await expect(panel.get_by_text("Current", exact=True)).to_be_visible()
+    await open_as("self")
+    await expect(panel.get_by_text("Lock your screen.")).to_be_visible()

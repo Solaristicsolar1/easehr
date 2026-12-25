@@ -1,6 +1,7 @@
-"""Encrypted company-wide policy text, with version-bound approval."""
+"""Encrypted policy text, with version-bound approval."""
 
 import base64
+import json
 import unicodedata
 from datetime import date
 from secrets import token_bytes
@@ -74,7 +75,45 @@ class Restore(Schedule):
     restored_from: int = Field(ge=1, le=49)
 
 
+Code = Annotated[str, Field(pattern=r"^[A-Z0-9][A-Z0-9_-]{0,31}$")]
+
+
+class Facts(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    jurisdiction: Code | None = None
+    site: Code | None = None
+    arrangement: Literal["onsite", "hybrid", "remote", "field"] | None = None
+
+    @model_validator(mode="after")
+    def check_country(self) -> Self:
+        if self.jurisdiction and not self.country:
+            raise ValueError("Select a country for this jurisdiction")
+        return self
+
+
+class Audience(Facts):
+    topic: Code | None = None
+    department: str | None = Field(default=None, min_length=1, max_length=80)
+    relationship: Literal["employee", "contractor", "agency"] | None = None
+    term: Literal["open", "fixed", "project"] | None = None
+
+
+class Profile(Company):
+    action: Literal["profile"]
+    member_id: UUID
+
+
+class Assign(Company):
+    epoch: UUID
+    action: Literal["assign"]
+    member_id: UUID
+    version: int = Field(ge=0, lt=2147483647)
+    facts: Facts
+
+
 class Submit(Schedule):
+    audience: Audience = Field(default_factory=Audience)
     action: Literal["submit"]
     policy_id: UUID | None = None
     version: int = Field(ge=1, le=50)
@@ -96,17 +135,23 @@ class Review(Company):
 
 INPUT = TypeAdapter(
     Annotated[
-        Listing | History | Submit | Restore | Review, Field(discriminator="action")
+        Listing | Profile | Assign | History | Submit | Restore | Review,
+        Field(discriminator="action"),
     ]
 )
 
 
-def binding(org, series, version, asset, starts, expires, source):
+def binding(org, series, version, asset, starts, expires, source, audience):
     prefix = org.bytes + series.bytes + version.to_bytes(4, "big") + asset.bytes
     # Preserve the original binding for undated versions created before migration 42.
-    if starts is None and expires is None and source is None:
-        return prefix
-    return prefix + f"|{starts}|{expires}|{source}".encode("ascii")
+    if starts is not None or expires is not None or source is not None:
+        prefix += f"|{starts}|{expires}|{source}".encode("ascii")
+    if audience:
+        prefix += (
+            b"|audience|"
+            + json.dumps(audience, sort_keys=True, separators=(",", ":")).encode()
+        )
+    return prefix
 
 
 async def operate(service, cookie, body, key, expected_session):
@@ -129,6 +174,11 @@ async def operate(service, cookie, body, key, expected_session):
     expires = getattr(request, "expires_on", None)
     source = getattr(request, "restored_from", None)
     payload = None
+    filters = {}
+    if isinstance(request, (Assign, Profile)):
+        series = request.member_id
+        if isinstance(request, Assign):
+            filters = request.facts.model_dump(exclude_none=True)
     if isinstance(request, (Submit, Restore)):
         if isinstance(request, Restore):
             # Only copy authenticated historical text. The write checks the
@@ -144,8 +194,10 @@ async def operate(service, cookie, body, key, expected_session):
             )
             if original is None:
                 return None
+            filters = original["audience"]
             content = Content.model_validate(original["content"])
         else:
+            filters = request.audience.model_dump(exclude_none=True)
             content = request.content
         series = series or uuid4()
         asset = uuid4()
@@ -153,7 +205,7 @@ async def operate(service, cookie, body, key, expected_session):
         payload = nonce + cipher.encrypt(
             nonce,
             content.model_dump_json().encode(),
-            binding(org, series, version, asset, starts, expires, source),
+            binding(org, series, version, asset, starts, expires, source, filters),
         )
     async with service.sessions.begin() as db:
         identity = await authenticate(db, cookie)
@@ -161,7 +213,7 @@ async def operate(service, cookie, body, key, expected_session):
             raise SessionChanged
         result = await db.scalar(
             text(
-                "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source)"
+                "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source,CAST(:filters AS jsonb),:epoch)"
             ),
             {
                 "sid": expected_session,
@@ -174,10 +226,12 @@ async def operate(service, cookie, body, key, expected_session):
                 "version": version,
                 "asset": asset,
                 "payload": payload,
+                "filters": json.dumps(filters),
+                "epoch": getattr(request, "epoch", None),
             },
         )
-        if result is None:
-            return None
+        if result is None or isinstance(request, (Profile, Assign)):
+            return result
         # Authenticate every revision before committing a decision. Any failure rolls back.
         for row in result["items"]:
             sealed = base64.b64decode(row.pop("sealed"))
@@ -193,6 +247,7 @@ async def operate(service, cookie, body, key, expected_session):
                         row["starts_on"],
                         row["expires_on"],
                         row["restored_from"],
+                        row["audience"],
                     ),
                 )
             except InvalidTag:

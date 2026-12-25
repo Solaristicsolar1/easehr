@@ -813,3 +813,24 @@ class PolicyVersion(Base):
     expires_on: Mapped[date | None]
     restored_from: Mapped[int | None]
     replaced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    audience: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+
+
+class PolicyProfile(Base):
+    __tablename__ = "policy_profiles"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    epoch: Mapped[UUID]
+    actor: Mapped[UUID]
+    facts: Mapped[dict] = mapped_column(JSONB)
+    site_version: Mapped[int | None]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

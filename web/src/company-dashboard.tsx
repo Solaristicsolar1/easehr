@@ -60,6 +60,7 @@ export function CompanyOverview({
   return (
     <div className="dashboardDetails">
       <Policies
+        members={members}
         key={"policies-" + company.id + session}
         company={company}
         session={session}
