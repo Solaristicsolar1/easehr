@@ -1245,7 +1245,7 @@ async def test_file_access_dashboard(screen, workforce, account, companies):
     try:
         await open_rules()
         policies = panel.get_by_label("Company policies", exact=True)
-        search = panel.get_by_label("Let AI search", exact=False)
+        search = panel.get_by_label("Allow keyword search", exact=False)
         await expect(search).to_have_count(0)
         await policies.check()
         await search.check()
@@ -1473,3 +1473,34 @@ async def test_policy_library_receipt_mobile(screen, mobile_library, policy_libr
     await panel.get_by_text("View acknowledgements").click()
     await expect(panel.get_by_text("Acknowledged ·", exact=False)).to_be_visible()
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+async def test_policy_library_search_mobile(screen, mobile_library, policy_library):
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    row = (
+        await call(
+            "hr",
+            "submit",
+            version=1,
+            content={"title": "Garden", "body": "Use the garden gate."},
+        )
+    ).json()["items"][0]
+    ref = {k: row[k] for k in ("file_id", "version", "policy_id")}
+    assert (await call("owner", "approve", **ref)).status_code == 200
+    await open_as("self")
+    await panel.get_by_text("Search policies", exact=True).click()
+    await panel.get_by_label("Policy keywords").fill("gate")
+    await panel.get_by_text("Find passages").click()
+    await expect(panel.get_by_text("Version 1 · Line 1", exact=False)).to_be_visible()
+    await panel.get_by_text("Open source", exact=True).click()
+    await expect(panel.locator("mark")).to_have_text("Use the garden gate.")
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await panel.get_by_text("Back to results").click()
+    await expect(panel.get_by_text("Open source", exact=True)).to_be_visible()
+    assert (await call("owner", "withdraw", **ref)).status_code == 200
+    await panel.get_by_text("Open source", exact=True).click()
+    await expect(
+        panel.get_by_text("Search or source unavailable", exact=False)
+    ).to_be_visible()
+    await expect(panel.get_by_text("Use the garden gate.")).to_have_count(0)

@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/policy-acknowledgements` branch through migration
-`0045_policy_receipts`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/policy-passages` branch through migration
+`0046_policy_sources`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/policy-acknowledgements
-git pull --ff-only origin feat/policy-acknowledgements
+git switch feat/policy-passages
+git pull --ff-only origin feat/policy-passages
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/policy-acknowledgements https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/policy-passages https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -126,7 +126,7 @@ The installer may ask for sudo to add Ubuntu system libraries.
 
 ```bash
 uv run --locked playwright install --with-deps chromium
-EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
+EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
 ```
 
 At the lifecycle checkpoint this selected 14 tests. For the full suite
@@ -208,7 +208,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0045_policy_receipts
+Expect runtime, migrator and mailer OK, then 0046_policy_sources
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -269,6 +269,7 @@ keys, use step 4 and the separate preview in step 9.
    Try [employee eligibility](EASEHR_ENGINEERING_PROGRESS_51.md).
    Then try [policy reviews](EASEHR_ENGINEERING_PROGRESS_52.md).
    Check [reminders and acknowledgements](EASEHR_ENGINEERING_PROGRESS_53.md).
+   Try [keyword search and source citations](EASEHR_ENGINEERING_PROGRESS_54.md).
    Dates use UTC. Keep the current branch throughout these older guides.
 
 ## 9. Explore the rest
@@ -291,7 +292,7 @@ keys, use step 4 and the separate preview in step 9.
 - Live [Gemini drafting](EASEHR_ENGINEERING_PROGRESS_43.md) and
   [private R2 storage](EASEHR_ENGINEERING_PROGRESS_46.md) are optional.
   Keep keys in your own private terminal and check costs first.
-  Stay on the acknowledgements branch. AI policy questions and vector search
+  Stay on the passages branch. AI policy questions and vector search
   are still planned. Enabling the search setting does not add them.
 
 ## 10. Stop, restart and troubleshoot

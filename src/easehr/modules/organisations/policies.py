@@ -23,6 +23,8 @@ from pydantic import (
 from sqlalchemy import text
 
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
+from easehr.modules.organisations.file_access import can_retrieve_policy
+from easehr.modules.organisations.passages import Search, Source, retrieve
 from easehr.modules.organisations.workforce import Company
 
 
@@ -157,6 +159,8 @@ class Workflow(Company):
 INPUT = TypeAdapter(
     Annotated[
         Listing
+        | Search
+        | Source
         | Profile
         | Assign
         | History
@@ -244,12 +248,14 @@ async def operate(service, cookie, body, key, expected_session):
         identity = await authenticate(db, cookie)
         if not identity or identity[0].id != expected_session:
             raise SessionChanged
+        if isinstance(request, (Search, Source)):
+            query = "SELECT public.policy_sources(:sid,:org,:asset,false)"
+        elif request.action in {"list", "acknowledge", "receipts", "reminders"}:
+            query = "SELECT public.policy_inbox(:sid,:org,:step,:series,:version,:asset,:after)"
+        else:
+            query = "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source,CAST(:filters AS jsonb),:epoch)"
         result = await db.scalar(
-            text(
-                "SELECT public.policy_inbox(:sid,:org,:step,:series,:version,:asset,:after)"
-                if request.action in {"list", "acknowledge", "receipts", "reminders"}
-                else "SELECT public.company_policies(:sid,:org,:step,:series,:version,:asset,:payload,:starts,:expires,:source,CAST(:filters AS jsonb),:epoch)"
-            ),
+            text(query),
             {
                 "sid": expected_session,
                 "after": getattr(request, "after", None),
@@ -293,6 +299,24 @@ async def operate(service, cookie, body, key, expected_session):
             except InvalidTag:
                 raise PolicyIntegrityError from None
             row["content"] = Content.model_validate_json(data).model_dump()
+        if isinstance(request, (Search, Source)):
+            result = retrieve(request, result["items"])
+            if result is None:
+                return None
+            # Recheck the selected files immediately before releasing any quotes.
+            hits = result["matches"] if isinstance(request, Search) else [result]
+            for file_id in {hit["citation"]["file_id"] for hit in hits}:
+                if not await can_retrieve_policy(
+                    db, expected_session, org, UUID(file_id)
+                ):
+                    return None
+        elif request.action in {"list", "workflow", "acknowledge"}:
+            result["can_search"] = bool(
+                await db.scalar(
+                    text("SELECT public.policy_sources(:sid,:org,NULL,true)"),
+                    {"sid": expected_session, "org": org},
+                )
+            )
         if isinstance(request, Receipts):
             result.pop("items")
         identity[0].last_seen = max(identity[0].last_seen, identity[2])

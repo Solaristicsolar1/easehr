@@ -1,3 +1,4 @@
+import { PolicySearch } from "./policy-search";
 import { useEffect, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { AccessError } from "./account";
@@ -177,6 +178,8 @@ export function Policies({
     epoch: string;
   }>();
   const [workflow, setWorkflow] = useState<{ route: Route; version: number }>();
+  const [canSearch, setCanSearch] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [canReview, setCanReview] = useState(false);
   const [queue, setQueue] = useState(false);
   const [pending, setPending] = useState(0);
@@ -266,6 +269,7 @@ export function Policies({
         setNotice("Acknowledgement saved for this version.");
       setWorkflow(data.workflow);
       setCanReview(data.can_review);
+      setCanSearch(data.can_search === true);
       setQueue(action === "queue");
       setItems(
         ["decline", "endorse"].includes(action) ? undefined : data.items,
@@ -340,7 +344,17 @@ export function Policies({
         </p>
       )}
       <fieldset disabled={busy} aria-busy={busy}>
-        {draft !== undefined ? (
+        {searching ? (
+          <PolicySearch
+            org={company.id}
+            session={session}
+            lock={lock}
+            close={() => {
+              setSearching(false);
+              void request("list");
+            }}
+          />
+        ) : draft !== undefined ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -478,6 +492,19 @@ export function Policies({
                 Close library
               </button>
             </div>
+            {canSearch && !history && !queue && (
+              <Button
+                onClick={() => {
+                  setNotice("");
+                  setReport(undefined);
+                  setProfile(undefined);
+                  setReading(undefined);
+                  setSearching(true);
+                }}
+              >
+                Search policies
+              </Button>
+            )}
             {canReview && !queue && (
               <Button onClick={() => request("queue")}>
                 Review pending policies

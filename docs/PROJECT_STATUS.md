@@ -108,8 +108,10 @@ commit and CI before continuing.
   time-limited emergency notices with a reason and incident reference.
 - **Completed** — [6.12C.1E employee policy acknowledgements](EASEHR_ENGINEERING_PROGRESS_53.md).
   In-app reminders pause for approved leave. HR can check current receipts.
-- **Next** — 6.12C.2 permission-filtered passages and exact citations.
-- **Retrieval roadmap** — 6.12C.3 embeddings and pgvector, 6.12C.4 grounded answers,
+- **Completed** — [6.12C.2 policy passages and citations](EASEHR_ENGINEERING_PROGRESS_54.md).
+  Search eligible current policy text by keyword and reopen the exact source.
+- **Next** — 6.12C.3 embeddings and pgvector.
+- **Retrieval roadmap** — 6.12C.4 grounded answers,
   6.12C.5 agent-assisted change and impact analysis. Keep employee records,
   CVs and photos outside policy search.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with

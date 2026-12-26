@@ -509,3 +509,8 @@
 .policyReceipts span {
   font-size: 0.875rem;
 }
+.policyItem mark {
+  background: light-dark(var(--primary-100), var(--dark-primary));
+  color: var(--primary-900);
+  font-weight: 600;
+}
