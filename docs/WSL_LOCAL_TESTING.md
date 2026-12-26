@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/vacancy-review` branch through migration
-`0051_vacancy_review`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/careers-portal` branch through migration
+`0052_careers`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/vacancy-review
-git pull --ff-only origin feat/vacancy-review
+git switch feat/careers-portal
+git pull --ff-only origin feat/careers-portal
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/vacancy-review https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/careers-portal https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -225,7 +225,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0051_vacancy_review
+Expect runtime, migrator and mailer OK, then 0052_careers
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -310,6 +310,9 @@ keys, use step 4 and the separate preview in step 9.
   requires a separate approved attendance key and a planned shift.
 - Try [private vacancy review](EASEHR_ENGINEERING_PROGRESS_60.md) as HR and Root Owner.
   Choose **Write a vacancy** to practice without Gemini.
+- Start the [careers portal](EASEHR_ENGINEERING_PROGRESS_61.md) in a separate WSL terminal.
+  Run `uv run --locked uvicorn scripts.serve_careers:app --host 127.0.0.1 --port 8001 --no-proxy-headers --no-access-log`.
+  Use **Publish to careers** after approval, then **View job**. The link works locally.
 - Live [Gemini drafting](EASEHR_ENGINEERING_PROGRESS_43.md) and
   [private R2 storage](EASEHR_ENGINEERING_PROGRESS_46.md) are optional.
   Keep keys in your own private terminal and check costs first.

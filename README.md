@@ -28,6 +28,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Watch the supervisor route policy reviews](docs/EASEHR_ENGINEERING_PROGRESS_58.md)
 - [Open the Agent Activity Centre and morning briefing](docs/EASEHR_ENGINEERING_PROGRESS_59.md)
 - [Submit, revise and approve a private vacancy](docs/EASEHR_ENGINEERING_PROGRESS_60.md)
+- [Publish an approved role on the local careers portal](docs/EASEHR_ENGINEERING_PROGRESS_61.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

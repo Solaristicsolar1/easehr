@@ -1,6 +1,7 @@
 """Private vacancy review. No model tools or external publishing permissions."""
 
 import base64
+import json
 from datetime import date
 from secrets import token_bytes
 from typing import Annotated, Literal
@@ -60,6 +61,42 @@ class Decision(History):
     receipt: UUID
 
 
+# ISO 3166-1 alpha-2 codes for the public job location or remote eligibility.
+COUNTRIES = frozenset(
+    """
+AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ
+BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM
+DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS
+GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN
+KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ
+MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM
+PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV
+SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI
+VN VU WF WS YE YT ZA ZM ZW
+""".split()  # noqa: SIM905
+)
+
+
+class Publish(Decision):
+    action: Literal["publish"]
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+    confirmed: bool
+
+    @field_validator("country")
+    @classmethod
+    def country_code(cls, value):
+        if value not in COUNTRIES:
+            raise ValueError("Use a two-letter ISO country code")
+        return value
+
+    @field_validator("confirmed")
+    @classmethod
+    def consent(cls, value):
+        if not value:
+            raise ValueError("Confirm the careers listing")
+        return value
+
+
 class Return(Decision):
     action: Literal["return"]
     reason: Literal["duties", "criteria", "terms", "deadline"]
@@ -67,7 +104,8 @@ class Return(Decision):
 
 INPUT = TypeAdapter(
     Annotated[
-        Listing | History | Submit | Decision | Return, Field(discriminator="action")
+        Listing | History | Submit | Decision | Return | Publish,
+        Field(discriminator="action"),
     ]
 )
 QUERY = text(
@@ -120,7 +158,7 @@ async def operate(service, cookie, body, key, sid):
             {
                 "sid": sid,
                 "org": org,
-                "action": request.action,
+                "action": "history" if isinstance(request, Publish) else request.action,
                 "job": job,
                 "rev": rev,
                 "token": receipt,
@@ -150,5 +188,46 @@ async def operate(service, cookie, body, key, sid):
             except InvalidTag:
                 raise OSError("Vacancy integrity check failed") from None
             row["content"] = Posting.model_validate_json(raw).model_dump()
+        if isinstance(request, Publish):
+            current = result["items"][0]
+            if (
+                current["receipt"] != str(receipt)
+                or current["version"] != rev
+                or current["status"] != "approved"
+            ):
+                return None
+            # Never take public copy from the browser. Use the authenticated version.
+            published = await db.scalar(
+                text(
+                    """SELECT public.publish_vacancy(:sid,:org,:job,:rev,:token,:closing,:region,CAST(:content AS jsonb))"""
+                ),
+                {
+                    "sid": sid,
+                    "org": org,
+                    "job": job,
+                    "rev": rev,
+                    "token": receipt,
+                    "closing": date.fromisoformat(current["closes_on"]),
+                    "region": request.country,
+                    "content": json.dumps(current["content"]),
+                },
+            )
+            if not published:
+                return None
+        tokens = [
+            UUID(row["receipt"])
+            for row in result["items"]
+            if row["status"] in {"approved", "withdrawn"}
+        ]
+        if tokens:
+            links = await db.scalar(
+                text("SELECT public.careers_links(:sid,:org,:tokens)"),
+                {"sid": sid, "org": org, "tokens": tokens},
+            )
+            if links is None:
+                raise SessionChanged
+            for row in result["items"]:
+                if row["receipt"] in links:
+                    row["publication"] = links[row["receipt"]]
         identity[0].last_seen = max(identity[0].last_seen, identity[2])
         return result

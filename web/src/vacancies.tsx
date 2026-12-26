@@ -43,6 +43,12 @@ type Row = {
   content: Content;
   closes_on: string;
   expired: boolean;
+  publication?: {
+    company: string;
+    listing: string;
+    published_at: string;
+    country: string;
+  };
   submitted_at: string;
   decided_at: string | null;
   withdrawn_at: string | null;
@@ -53,8 +59,12 @@ type Editor = {
   content?: Draft | Content;
   closing?: string;
 };
-type Decision = { row: Row; action: "approve" | "return" | "withdraw" };
+type Decision = {
+  row: Row;
+  action: "approve" | "return" | "withdraw" | "publish";
+};
 const verbs = {
+  publish: "Publish to careers",
   approve: "Approve privately",
   return: "Return to HR",
   withdraw: "Withdraw approval",
@@ -128,6 +138,10 @@ export function Vacancies({
       if (action === "approve")
         setNotice("Approved. Nothing has been published.");
       if (action === "return") setNotice("Returned to HR for revision.");
+      if (action === "publish")
+        setNotice(
+          "Published on the local careers portal. Anyone with access to the portal can read it.",
+        );
       if (action === "withdraw") setNotice("Approval withdrawn.");
     } catch (error) {
       setRows(undefined);
@@ -159,7 +173,7 @@ export function Vacancies({
         {hr
           ? "Write a vacancy here or edit a generated preview. Only the submitted details are saved."
           : "Check each fictional vacancy before approving it or returning it to HR."}{" "}
-        Approval keeps it private.
+        Approval keeps it private until the Root Owner publishes it.
       </p>
       <fieldset disabled={busy} aria-busy={busy}>
         {editor ? (
@@ -337,14 +351,66 @@ export function Vacancies({
             {rows?.length === 0 && <p>No vacancies to review.</p>}
             {rows?.map((row, index) => {
               const { vacancy_id, version, receipt, content, status } = row;
+              const portal = row.publication
+                ? "http://127.0.0.1:8001/careers/" + row.publication.company
+                : undefined;
               const current = !history || index === 0;
               return (
                 <article className="policyItem" key={receipt}>
                   <h3>{content.title}</h3>
                   <p>
-                    <strong>{states[status]}</strong> · v{version} ·{" "}
-                    {row.expired ? "Closed" : "Closes"} {row.closes_on} UTC
+                    <strong>
+                      {row.publication && status === "approved"
+                        ? row.expired
+                          ? "Listing expired"
+                          : "Published"
+                        : states[status]}
+                    </strong>{" "}
+                    · v{version} · {row.expired ? "Closed" : "Closes"}{" "}
+                    {row.closes_on} UTC
                   </p>
+                  {portal && row.publication && (
+                    <p>
+                      Published{" "}
+                      {new Date(row.publication.published_at).toLocaleString()}{" "}
+                      · {row.publication.country}
+                      {status === "approved" && !row.expired && (
+                        <>
+                          {" "}
+                          ·{" "}
+                          <a href={portal} target="_blank" rel="noreferrer">
+                            Company careers
+                          </a>{" "}
+                          ·{" "}
+                          <a
+                            href={portal + "/" + row.publication.listing}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            View job
+                          </a>
+                          <button
+                            type="button"
+                            className="link"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(
+                                  portal + "/" + row.publication?.listing,
+                                );
+                                setNotice(
+                                  "Local job link copied. It works on this computer only.",
+                                );
+                              } catch {
+                                setNotice("Copy the address from View job.");
+                              }
+                            }}
+                          >
+                            Copy job link
+                          </button>
+                        </>
+                      )}
+                    </p>
+                  )}
                   {row.reason && (
                     <p>Requested change · {reasons[row.reason]}</p>
                   )}
@@ -402,6 +468,14 @@ export function Vacancies({
                               vacancy_id,
                               version,
                               receipt,
+                              ...(decision.action === "publish"
+                                ? {
+                                    confirmed: form.has("confirmed"),
+                                    country: String(
+                                      form.get("country"),
+                                    ).toUpperCase(),
+                                  }
+                                : {}),
                               ...(decision.action === "return"
                                 ? { reason: form.get("reason") }
                                 : {}),
@@ -412,6 +486,41 @@ export function Vacancies({
                             {verbs[decision.action]} · {content.title} · v
                             {version}
                           </p>
+                          {decision.action === "publish" && (
+                            <>
+                              <p>
+                                Anyone who can reach the careers server can read
+                                this job and the company name. Applications are
+                                closed in this demo.
+                              </p>
+                              <label>
+                                Country code (two letters)
+                                <input
+                                  name="country"
+                                  required
+                                  pattern="[A-Za-z]{2}"
+                                  maxLength={2}
+                                  placeholder="NG"
+                                />
+                              </label>
+                              <label className="reportCheck">
+                                <input
+                                  name="confirmed"
+                                  type="checkbox"
+                                  required
+                                />
+                                I checked this version and authorise public
+                                display of these fictional details.
+                              </label>
+                            </>
+                          )}
+                          {decision.action === "withdraw" &&
+                            row.publication && (
+                              <p>
+                                This removes the job from the portal and
+                                disables its link.
+                              </p>
+                            )}
                           {decision.action === "return" && (
                             <label>
                               Requested change
@@ -458,6 +567,18 @@ export function Vacancies({
                                 </Button>
                               </>
                             )}
+                            {status === "approved" &&
+                              !row.expired &&
+                              !row.publication && (
+                                <Button
+                                  className="solid"
+                                  onClick={() =>
+                                    decide({ row, action: "publish" })
+                                  }
+                                >
+                                  {verbs.publish}
+                                </Button>
+                              )}
                             {status === "approved" && (
                               <Button
                                 onClick={() =>

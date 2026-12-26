@@ -1,5 +1,6 @@
 """Exercise the exported account screen and local WebAuthn boundary."""
 
+import json
 import os
 import runpy
 import secrets
@@ -1203,7 +1204,7 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
 
 
 async def test_vacancy_preview(
-    screen, workforce, draft_provider, vacancy_review, server, monkeypatch
+    screen, workforce, draft_provider, vacancy_review, server, monkeypatch, account
 ):
     from datetime import UTC, datetime, timedelta
 
@@ -1261,6 +1262,44 @@ async def test_vacancy_preview(
     await queue.get_by_text("Approve privately", exact=True).click()
     await queue.get_by_text("Confirm decision").click()
     await expect(queue.get_by_text("Approved privately", exact=True)).to_be_visible()
+    await queue.get_by_text("Publish to careers", exact=True).click()
+    await queue.get_by_label("Country code", exact=False).fill("NG")
+    await queue.get_by_role("checkbox").check()
+    await queue.get_by_text("Confirm decision").click()
+    job_url = await queue.get_by_text("View job", exact=True).get_attribute("href")
+    company_url = await queue.get_by_text("Company careers", exact=True).get_attribute(
+        "href"
+    )
+    portal = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
+    )["app"]
+    portal.state.sessions = account[2]
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=portal)) as public:
+
+        async def visit(route):
+            reply = await public.get(route.request.url)
+            await route.fulfill(
+                status=reply.status_code,
+                headers=dict(reply.headers),
+                body=reply.content,
+            )
+
+        await screen.route("http://127.0.0.1:8001/**", visit)
+        await screen.goto(company_url)
+        await screen.get_by_role("link", name="Python developer", exact=False).click()
+        await expect(screen).to_have_url(job_url)
+        await expect(
+            screen.get_by_role("heading", name="Python developer")
+        ).to_be_visible()
+        markup = await screen.locator(
+            "script[type='application/ld+json']"
+        ).text_content()
+        assert json.loads(markup)["jobLocationType"] == "TELECOMMUTE"
+        assert json.loads(markup)["applicantLocationRequirements"]["name"] == "NG"
+        assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        await screen.get_by_text("All openings", exact=False).click()
+        await expect(screen).to_have_url(company_url)
+        await screen.unroute("http://127.0.0.1:8001/**", visit)
     await open_company("hr")
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await screen.get_by_role("button", name="All companies").click()

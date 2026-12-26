@@ -1,0 +1,133 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#0f1f1f, #e6f0ef);
+  --text: light-dark(#2f4141, #e6f0ef);
+  --line: light-dark(#cbd6d6, #24403f);
+  --brand: light-dark(#0f766e, #2dd4bf);
+  --surface: light-dark(#fff, #122020);
+  --tint: light-dark(#f0fdfa, #182b2b);
+  font:
+    100%/1.5 Inter,
+    system-ui,
+    sans-serif;
+  color: var(--text);
+  background: light-dark(#f8fafa, #0b1415);
+}
+body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.bar,
+main {
+  max-width: 50rem;
+  margin: auto;
+  padding: 1rem clamp(1.25rem, 5vw, 4rem);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.bar strong {
+  font-size: 1.125rem;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.bar strong span,
+a,
+.eyebrow {
+  color: var(--brand);
+}
+.bar > span {
+  border-inline-start: 1px solid var(--line);
+  padding-left: 1rem;
+}
+main {
+  padding-block: clamp(2rem, 6vw, 5rem);
+}
+h1,
+h2 {
+  color: var(--ink);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.625rem, 7vw, 2.125rem);
+  margin: 0.3rem 0 1rem;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: 1.125rem;
+  margin: 2.25rem 0 1rem;
+}
+p {
+  margin: 0.35rem 0;
+}
+.eyebrow {
+  font-weight: 650;
+}
+.back,
+.more {
+  display: inline-block;
+  padding-block: 0.6rem;
+  text-underline-offset: 0.25rem;
+}
+.back {
+  margin-bottom: 1.5rem;
+}
+.job {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.3rem;
+  background: var(--surface);
+  border-block-start: 1px solid var(--line);
+  text-decoration: none;
+}
+.job strong {
+  font-size: 1.125rem;
+}
+.job p,
+small {
+  color: var(--text);
+}
+.job span {
+  font-size: 1.625rem;
+}
+.job:hover,
+.job:focus-visible {
+  background: var(--tint);
+}
+a:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.dates,
+footer {
+  font-size: 0.875rem;
+}
+.intro {
+  border-top: 1px solid var(--line);
+  padding-top: 1.6rem;
+  margin-top: 1.6rem;
+  font-size: 1.125rem;
+}
+ul {
+  padding-left: 1.35rem;
+}
+li {
+  margin-block: 0.55rem;
+}
+li::marker {
+  color: var(--brand);
+}
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+}

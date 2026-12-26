@@ -125,3 +125,127 @@ async def test_vacancy_review_integrity(vacancy_review, account):
             )
             == "pending"
         )
+
+
+async def test_vacancy_publication(vacancy_review, account, companies):
+    import json
+    import runpy
+    from pathlib import Path
+
+    import httpx
+
+    portal = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
+    )["app"]
+    portal.state.sessions = account[2]
+    call, _ = vacancy_review
+    draft = posting()
+    draft["content"]["summary"] = "Develop tools for R&D."
+    row = (await call("hr", "submit", **draft)).json()["items"][0]
+    ref = reference(row)
+    request = ref | {"country": "NG", "confirmed": True}
+    assert (await call("owner", "publish", **request)).status_code == 403
+    assert (await call("owner", "approve", **ref)).status_code == 200
+    async with account[1].begin() as db:
+        company = await db.scalar(
+            text("SELECT careers_id FROM organisations WHERE id=:org"),
+            {"org": companies[0]},
+        )
+        other = await db.scalar(
+            text("SELECT careers_id FROM organisations WHERE id=:org"),
+            {"org": companies[1]},
+        )
+    assert (
+        await call("owner", "publish", **(request | {"country": "ZZ"}))
+    ).status_code == 400
+    path = f"/careers/{company}"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=portal), base_url="http://127.0.0.1:8001"
+    ) as api:
+        assert (await api.get(path)).status_code == 404
+        assert (await api.get("/companies")).status_code == 404
+        assert (await api.get(path, headers={"host": "example.com"})).status_code == 403
+        assert (await call("hr", "publish", **request)).status_code == 403
+        assert (
+            await call("owner", "publish", organisation_id=str(companies[1]), **request)
+        ).status_code == 403
+        assert (
+            await call("owner", "publish", **(request | {"confirmed": False}))
+        ).status_code == 400
+        assert (
+            await call("owner", "publish", **request, content=draft["content"])
+        ).status_code == 400
+        assert (
+            await call("owner", "publish", **(request | {"receipt": str(uuid4())}))
+        ).status_code == 403
+        attempts = await asyncio.gather(
+            *(call("owner", "publish", **request) for _ in range(2))
+        )
+        assert sorted(a.status_code for a in attempts) == [200, 403]
+        pub = (await call("hr")).json()["items"][0]["publication"]
+        assert pub["company"] == str(company)
+        listing = pub["listing"]
+        link = path + "/" + listing
+        assert (await api.get(f"/careers/{other}/{listing}")).status_code == 404
+        assert (await api.get(path + "/" + row["receipt"])).status_code == 404
+        page = await api.get(path)
+        assert (
+            page.status_code == 200
+            and link in page.text
+            and "JobPosting" not in page.text
+        )
+        detail = await api.get(link)
+        assert detail.status_code == 200
+        assert detail.headers["cache-control"] == "no-store"
+        assert "noindex" in detail.headers["x-robots-tag"]
+        assert "R&amp;D" in detail.text
+        for private in [
+            row["receipt"],
+            row["vacancy_id"],
+            str(companies[0]),
+            "sealed",
+            "reviewer",
+        ]:
+            assert private not in page.text + detail.text
+        schema = json.loads(
+            detail.text.split('application/ld+json">')[1].split("</script>")[0]
+        )
+        assert (
+            schema["@type"] == "JobPosting" and schema["employmentType"] == "CONTRACTOR"
+        )
+        assert schema["validThrough"] == draft["closes_on"] + "T23:59:59Z"
+        assert schema["jobLocation"]["address"]["addressCountry"] == "NG"
+        assert (await call("owner", "withdraw", **ref)).status_code == 200
+        assert (await api.get(link)).status_code == 404
+        assert (await api.get(path)).status_code == 404
+        assert (await call("owner", "publish", **request)).status_code == 403
+
+
+async def test_vacancy_public_expiry(vacancy_review, account):
+    call, _ = vacancy_review
+    row = (await call("hr", "submit", **posting())).json()["items"][0]
+    ref = reference(row)
+    assert (await call("owner", "approve", **ref)).status_code == 200
+    publication = (
+        await call("owner", "publish", **ref, country="NG", confirmed=True)
+    ).json()["items"][0]["publication"]
+    async with account[1].begin() as db:
+        for table in ("vacancy_versions", "careers_listings"):
+            await db.execute(
+                text(
+                    f"UPDATE {table} SET closes_on=(now() AT TIME ZONE 'UTC')::date-1 WHERE receipt=:token"
+                ),
+                {"token": row["receipt"]},
+            )
+    async with account[2].begin() as db:
+        assert (
+            await db.scalar(
+                text("SELECT public.careers_page(:company,:listing,NULL)"), publication
+            )
+            is None
+        )
+        assert not await db.scalar(
+            text(
+                "SELECT has_table_privilege(current_user,'careers_listings','SELECT,UPDATE,INSERT,DELETE')"
+            )
+        )

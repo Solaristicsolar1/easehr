@@ -126,8 +126,11 @@ commit and CI before continuing.
 - **Completed** — [6.12E.1 private vacancy review](EASEHR_ENGINEERING_PROGRESS_60.md).
   HR can submit a manual or edited AI draft. The Root Owner can return,
   approve or withdraw an exact version. Approval never publishes a vacancy.
-- **Next** — 6.12E.2 company careers portal and explicit publication.
-  Keep private reviews separate from public listings. Check expiry and withdrawal.
+- **Completed** — [6.12E.2 local careers portal](EASEHR_ENGINEERING_PROGRESS_61.md).
+  Owners can publish an exact approved version. Company and job pages check
+  withdrawal and expiry. Practice job pages include JSON-LD with indexing off.
+- **Next** — 6.12E.3 candidate application intake. Check the live listing again
+  on submission and keep applicant data separate from public job content.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

@@ -36,6 +36,9 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
     )
 
+    careers_id: Mapped[UUID] = mapped_column(
+        unique=True, server_default=func.gen_random_uuid()
+    )
     reviewer_established: Mapped[bool] = mapped_column(server_default=text("false"))
     domain: Mapped[str | None] = mapped_column(String(253), unique=True)
     name: Mapped[str] = mapped_column(
@@ -899,3 +902,20 @@ class VacancyVersion(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     withdrawn_by: Mapped[UUID | None]
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CareersListing(Base):
+    __tablename__ = "careers_listings"
+    receipt: Mapped[UUID] = mapped_column(
+        ForeignKey("vacancy_versions.receipt", ondelete="CASCADE"), primary_key=True
+    )
+    listing_id: Mapped[UUID] = mapped_column(
+        unique=True, server_default=func.gen_random_uuid()
+    )
+    published_by: Mapped[UUID]
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    country: Mapped[str] = mapped_column(Text)
+    closes_on: Mapped[date]
+    posting: Mapped[dict] = mapped_column(JSONB)

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% if job %}{{ job.content.title }} · {% endif %}{{ company or "Careers" }} · EaseHR</title>
+<link rel="stylesheet" href="/careers.css">
+{% if schema %}<script type="application/ld+json">{{ schema|tojson }}</script>{% endif %}
+</head>
+<body>
+<header><div class="bar"><strong>Ease<span>HR</span></strong><span>Careers</span></div></header>
+<main>
+{% if error %}
+<h1>{{ error }}</h1><p>Check the link or ask the employer for current openings.</p>
+{% elif job %}
+<a class="back" href="{{ path }}">← All openings at {{ company }}</a>
+<article>
+<p class="eyebrow">{{ company }}</p>
+<h1>{{ job.content.title }}</h1>
+<p class="meta">{{ job.content.location }}, {{ job.country }} · {{ modes[job.content.arrangement] }} · {{ terms[job.content.engagement] }}</p>
+<p class="dates">Posted {{ job.posted[:10] }} · Closes {{ job.closes }} UTC</p>
+<p class="intro">{{ job.content.summary }}</p>
+<h2>Responsibilities</h2>
+<ul>{% for item in job.content.responsibilities %}<li>{{ item }}</li>{% endfor %}</ul>
+{% if job.content.requirements %}
+<h2>Requirements</h2>
+<ul>{% for item in job.content.requirements %}<li>{{ item }}</li>{% endfor %}</ul>
+{% endif %}
+</article>
+{% else %}
+<p class="eyebrow">Careers at</p>
+<h1>{{ company }}</h1>
+<h2>Open positions</h2>
+{% for item in jobs %}
+<a class="job" href="{{ path }}/{{ item.id }}">
+<div><strong>{{ item.content.title }}</strong>
+<p>{{ item.content.location }}, {{ item.country }} · {{ modes[item.content.arrangement] }} · {{ terms[item.content.engagement] }}</p>
+<small>Closes {{ item.closes }} UTC</small></div>
+<span aria-hidden="true">→</span>
+</a>
+{% endfor %}
+{% if more %}<a class="more" href="{{ path }}?after={{ jobs[-1].id }}">More openings →</a>{% endif %}
+{% endif %}
+<footer>Practice portal · These fictional roles do not accept applications.</footer>
+</main>
+</body>
+</html>
