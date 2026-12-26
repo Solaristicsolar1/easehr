@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/interview-delivery` branch through migration
-`0057_interview_delivery`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/interview-scheduling` branch through migration
+`0058_interview_schedule`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/interview-delivery
-git pull --ff-only origin feat/interview-delivery
+git switch feat/interview-scheduling
+git pull --ff-only origin feat/interview-scheduling
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/interview-delivery https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/interview-scheduling https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -133,7 +133,7 @@ The installer may ask for sudo to add Ubuntu system libraries.
 
 ```bash
 uv run --locked playwright install --with-deps chromium
-EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "interview_mailpit or interview_smtp or interview_review or cv_evidence or candidate_intake or vacancy or agent_tools or agent_activity or contract_reminder_queue or policy_library or policy_supervisor or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
+EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "interview_timezone or interview_conflict or interview_mailpit or interview_smtp or interview_review or cv_evidence or candidate_intake or vacancy or agent_tools or agent_activity or contract_reminder_queue or policy_library or policy_supervisor or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
 ```
 
 The real encoder check skips if the model is absent. For the full suite
@@ -225,7 +225,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0057_interview_delivery
+Expect runtime, migrator and mailer OK, then 0058_interview_schedule
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -315,6 +315,7 @@ keys, use step 4 and the separate preview in step 9.
 - For CV review, try [Find CV evidence](EASEHR_ENGINEERING_PROGRESS_64.md) with a fictional text PDF.
 - [Review an application and approve an interview](EASEHR_ENGINEERING_PROGRESS_65.md) without sending email.
 - [Send the approved invitation to local Mailpit](EASEHR_ENGINEERING_PROGRESS_66.md) and check delivery history.
+- [Try candidate replies and confirm an interview time](EASEHR_ENGINEERING_PROGRESS_67.md) with a new invitation.
   Run `uv run --locked uvicorn scripts.serve_careers:app --host 127.0.0.1 --port 8001 --no-proxy-headers --no-access-log`.
   Use **Publish to careers** after approval, then **View job**. The link works locally.
 - Live [Gemini drafting](EASEHR_ENGINEERING_PROGRESS_43.md) and

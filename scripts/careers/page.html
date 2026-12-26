@@ -10,7 +10,34 @@
 <body>
 <header><div class="bar"><strong>Ease<span>HR</span></strong><span>Careers</span></div></header>
 <main>
-{% if received %}
+{% if interview %}
+<p class="eyebrow">Interview · 30 minutes</p>
+{% if problem %}
+<h1>Check your invitation</h1><p>{{ problem }}</p>
+{% elif reply %}
+{% if reply.state == 'confirmed' %}<h1>Interview confirmed</h1><p>{{ when }} · {{ reply.zone }}</p>
+{% elif reply.state == 'declined' %}<h1>Invitation declined</h1><p>Your reply is visible to the hiring team.</p>
+{% elif reply.state == 'proposed' %}<h1>Waiting for HR confirmation</h1><p>Your two times are with the hiring team. Keep your code to check the confirmed time here.</p>
+{% elif reply.state == 'expired' %}<h1>Reply window closed</h1><p>Contact the hiring team for help.</p>
+{% else %}<h1>Awaiting your reply</h1>{% endif %}
+{% else %}
+<h1>Reply to an interview</h1>
+<p>Enter the private code from your invitation. You can reply once within seven days. Keep the code to check your status.</p>
+<form method="post" action="/interviews" autocomplete="off">
+<label>Interview code<input type="password" autocomplete="one-time-code" name="code" minlength="24" maxlength="24" required></label>
+<button name="choice" value="status" class="secondary">Check status</button>
+<h2>Suggest two times</h2>
+<p>Choose times at least 30 minutes apart, more than 15 minutes from now and within 30 days. Avoid hours that repeat or disappear when clocks change.</p>
+<label>Time zone<select name="zone"><option value="">Choose your time zone</option>{% for zone in zones %}<option>{{ zone }}</option>{% endfor %}</select></label>
+<label>First choice<input type="datetime-local" name="first"></label>
+<label>Second choice<input type="datetime-local" name="second"></label>
+<button name="choice" value="accept">Accept and propose times</button>
+<details><summary>Unable to attend?</summary><p>Declining ends this invitation. You can leave both times blank.</p>
+<button name="choice" value="decline" class="secondary">Decline invitation</button></details>
+</form>
+{% endif %}
+{% if reply or problem %}<p><a href="/interviews">Return to interview replies</a></p>{% endif %}
+{% elif received %}
 <h1>Thank you for applying</h1>
 <p>We keep one application per email address for this job. If you applied before, your first submission stays on file.</p>
 {% elif error %}

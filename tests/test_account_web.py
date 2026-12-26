@@ -1421,17 +1421,36 @@ async def test_vacancy_preview(
     await review.get_by_role("checkbox").check()
     await retry.click()
     await expect(review).to_contain_text("Accepted by Mailpit")
-    assert (
-        captured
-        == [
-            ("practice@example.com", "Please share your availability for an interview.")
-        ]
-        * 2
+    assert len(captured) == 2 and all(
+        address == "practice@example.com"
+        and body.startswith("Please share your availability for an interview.")
+        for address, body in captured
     )
+    code = captured[-1][1].splitlines()[-1]
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=portal)) as public:
+        page = await screen.context.browser.new_page()
+        await page.set_viewport_size({"width": 390, "height": 844})
+        await page.route("http://127.0.0.1:8001/**", visit)
+        await page.goto("http://127.0.0.1:8001/interviews")
+        await page.get_by_label("Interview code").fill(code)
+        await page.get_by_label("Time zone").select_option("Africa/Lagos")
+        for days, label in [(2, "First choice"), (3, "Second choice")]:
+            await page.get_by_label(label).fill(
+                (datetime.now(UTC) + timedelta(days=days)).strftime("%Y-%m-%dT12:00")
+            )
+        assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        await page.get_by_text("Accept and propose times").click()
+        await expect(page.get_by_text("Waiting for HR confirmation")).to_be_visible()
+        await page.close()
     await expect(send).to_have_count(0)
     await expect(retry).to_have_count(0)
     await queue.get_by_text("Refresh applications").click()
     await expect(review).to_contain_text("Interview approved")
+    confirm = review.get_by_text("Confirm interview time")
+    await expect(confirm).to_be_disabled()
+    await review.get_by_role("radio").first.check()
+    await confirm.click()
+    await expect(review).to_contain_text("Interview confirmed")
     await review.get_by_text("Review history").click()
     await expect(review.get_by_role("list")).to_contain_text("Interview draft")
     await review.get_by_text("Delivery history").click()

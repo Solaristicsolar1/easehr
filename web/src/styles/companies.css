@@ -718,3 +718,30 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.interviewTimes {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 14px;
+  margin-block: 20px;
+}
+.interviewTimes fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.interviewTimes time,
+.interviewTimes small {
+  display: block;
+  line-height: 1.6;
+}
+.interviewTimes time {
+  font-weight: 600;
+}
+.interviewTimes small {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.interviewTimes input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}

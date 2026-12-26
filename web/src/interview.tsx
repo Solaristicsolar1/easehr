@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "./ui";
 
 const stages = {
@@ -14,7 +14,16 @@ const deliveryLabels = {
   failed: "Send failed",
   unknown: "Delivery unconfirmed",
 };
+type Schedule = {
+  state: "waiting" | "proposed" | "confirmed" | "declined" | "expired";
+  zone: string | null;
+  first: string | null;
+  second: string | null;
+  starts_at: string | null;
+};
 export type Review = {
+  schedule?: Schedule | null;
+  conflict?: boolean;
   deliveries: {
     attempt: number;
     version: number;
@@ -28,6 +37,106 @@ export type Review = {
   content: { note: string; invitation: string | null };
   history: { version: number; stage: Stage; recorded_at: string }[];
 };
+
+function InterviewTimes({
+  schedule,
+  busy,
+  save,
+  conflict,
+}: {
+  schedule: Schedule;
+  busy: boolean;
+  save: (change: object) => void;
+  conflict?: boolean;
+}) {
+  const group = useId();
+  const [slot, setSlot] = useState("");
+  function display(instant: string) {
+    const date = new Date(instant);
+    const options: Intl.DateTimeFormatOptions = {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    };
+    let candidate;
+    try {
+      candidate = date.toLocaleString(undefined, {
+        ...options,
+        timeZone: schedule.zone ?? "UTC",
+      });
+    } catch {
+      candidate = date.toUTCString() + " (zone unavailable)";
+    }
+    return (
+      <time dateTime={instant}>
+        {date.toLocaleString(undefined, options)}
+        <small>Candidate · {candidate}</small>
+      </time>
+    );
+  }
+  return (
+    <div className="interviewTimes">
+      {schedule.state === "waiting" && (
+        <p>Waiting for the candidate’s reply.</p>
+      )}
+      {schedule.state === "expired" && <p>The reply window has closed.</p>}
+      {schedule.state === "declined" && (
+        <p role="status">Candidate declined the invitation.</p>
+      )}
+      {schedule.starts_at && (
+        <>
+          <h5>Interview confirmed · 30 minutes</h5>
+          {display(schedule.starts_at)}
+          <p>The candidate can check this time using their code.</p>
+        </>
+      )}
+      {schedule.state === "proposed" && (
+        <>
+          <h5>Candidate accepted · Choose a time</h5>
+          <p>
+            30 minutes in your local time. Candidate time zone is{" "}
+            {schedule.zone}.
+          </p>
+          <fieldset disabled={busy}>
+            <legend>Proposed start times</legend>
+            {[schedule.first, schedule.second].map(
+              (value) =>
+                value && (
+                  <label key={value} className="reportCheck">
+                    <input
+                      type="radio"
+                      name={group}
+                      checked={slot === value}
+                      onChange={() => setSlot(value)}
+                    />
+                    {display(value)}
+                  </label>
+                ),
+            )}
+          </fieldset>
+          {conflict && (
+            <p role="alert">
+              That time has passed or overlaps another interview. Choose a
+              different time.
+            </p>
+          )}
+          <Button
+            disabled={busy || !slot}
+            className="solid"
+            onClick={() =>
+              save({ action: "book", chosen: slot, confirmed: true })
+            }
+          >
+            Confirm interview time
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function Interview({
   review,
@@ -110,6 +219,14 @@ export function Interview({
           </details>
         </div>
       )}
+      {review?.schedule && !withdrawn && !edit && (
+        <InterviewTimes
+          schedule={review.schedule}
+          save={save}
+          busy={busy}
+          conflict={review.conflict}
+        />
+      )}
       {withdrawn ? (
         <p>This vacancy was withdrawn. Reviews are read-only.</p>
       ) : edit ? (
@@ -179,7 +296,7 @@ export function Interview({
           {edit === "note" && (approved || draft) && (
             <p>
               Saving a new review retires the current invitation and any
-              approval.
+              approval. Any associated booking and reply code will stop working.
             </p>
           )}
           <p>
@@ -232,8 +349,8 @@ export function Interview({
                       onChange={(e) => setConsent(e.target.checked)}
                     />
                     <span>
-                      Send only the approved invitation to <bdi>{email}</bdi> in
-                      local Mailpit.
+                      Send the invitation and a private 7-day reply code to{" "}
+                      <bdi>{email}</bdi> in local Mailpit.
                     </span>
                   </label>
                   <Button

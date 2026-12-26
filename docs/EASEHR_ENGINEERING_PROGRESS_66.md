@@ -1,5 +1,7 @@
 # Phase 6.12E.7 — Send an approved invitation to Mailpit
 
+> [Interview scheduling](EASEHR_ENGINEERING_PROGRESS_67.md) now adds a private reply code and local address below the approved message.
+
 Mailpit is a practice inbox on your computer. Use fictional addresses
 ending in @example.com, @example.org or @example.net. Keep Mailpit on
 loopback with forwarding turned off. Anyone who can open this shared

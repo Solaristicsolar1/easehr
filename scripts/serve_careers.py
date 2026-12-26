@@ -18,7 +18,7 @@ from easehr.core.config import Settings
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
-from easehr.modules.organisations import applications
+from easehr.modules.organisations import applications, interviews
 
 ROOT = Path(__file__).resolve().parent / "careers"
 TEMPLATE = Environment(loader=FileSystemLoader(ROOT), autoescape=True).get_template(
@@ -224,6 +224,70 @@ async def apply(request: Request, company: UUID, listing: UUID):
     return HTMLResponse(
         TEMPLATE.render(
             error="Unable to accept this application. Return to the job to request a new code. Check your details and PDF before trying again."
+        ),
+        status_code=400,
+    )
+
+
+@app.get("/interviews")
+@app.post("/interviews")
+async def respond(request: Request):
+    from datetime import datetime
+    from urllib.parse import parse_qsl
+    from zoneinfo import ZoneInfo
+
+    if request.url.query:
+        return Response(status_code=404)
+    if request.method == "GET":
+        return HTMLResponse(TEMPLATE.render(interview=True, zones=interviews.ZONES))
+    if (
+        request.headers.get("origin") != f"http://{HOST}"
+        or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+        or request.headers.get("content-type", "").split(";")[0]
+        != "application/x-www-form-urlencoded"
+    ):
+        return Response(status_code=403)
+    try:
+        async with asyncio.timeout(10):
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > 2048:
+                    raise ValueError
+                body.extend(chunk)
+            pairs = parse_qsl(
+                body.decode("ascii"),
+                keep_blank_values=True,
+                strict_parsing=True,
+                max_num_fields=5,
+            )
+            if len(dict(pairs)) != len(pairs):
+                raise ValueError
+            result = await interviews.reply(request.app.state.sessions, dict(pairs))
+            if result:
+                when = None
+                if result["starts_at"]:
+                    when = (
+                        datetime.fromisoformat(result["starts_at"])
+                        .astimezone(ZoneInfo(result["zone"]))
+                        .strftime("%d %b %Y, %H:%M %Z")
+                    )
+                return HTMLResponse(
+                    TEMPLATE.render(interview=True, reply=result, when=when)
+                )
+    except (ValueError, OverflowError):
+        pass
+    except (OSError, SQLAlchemyError):
+        return HTMLResponse(
+            TEMPLATE.render(
+                interview=True,
+                problem="Service unavailable. Check your reply status before trying again.",
+            ),
+            status_code=503,
+        )
+    return HTMLResponse(
+        TEMPLATE.render(
+            interview=True,
+            problem="Could not save or find your reply. Check the code and dates, or check your status if you already replied.",
         ),
         status_code=400,
     )

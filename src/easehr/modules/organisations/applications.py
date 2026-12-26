@@ -325,7 +325,8 @@ INPUT = TypeAdapter(
         | Evidence
         | interviews.Save
         | interviews.Approve
-        | interviews.Send,
+        | interviews.Send
+        | interviews.Book,
         Field(discriminator="action"),
     ]
 )
@@ -345,6 +346,8 @@ async def review(service, cookie, body, sid, store, sender=None):
             identity = await authenticate(db, cookie)
             if not identity or identity[0].id != sid:
                 raise SessionChanged
+            if isinstance(request, interviews.Book):
+                return await interviews.book(db, sid, request)
             if isinstance(request, interviews.Send):
                 if sender is None:
                     return None

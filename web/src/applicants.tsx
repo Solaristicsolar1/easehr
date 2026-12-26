@@ -133,7 +133,9 @@ export function Applicants({
       const review: Review =
         item.review && "action" in change && change.action === "send"
           ? { ...item.review, deliveries: data.deliveries }
-          : data;
+          : item.review && "action" in change && change.action === "book"
+            ? { ...item.review, conflict: false, ...data }
+            : data;
       setItems((previous) =>
         previous?.map((row) => (row.id === item.id ? { ...row, review } : row)),
       );
@@ -223,6 +225,11 @@ export function Applicants({
           </Button>
         )}
       </div>
+      {items?.some((row) => row.review?.schedule?.state === "proposed") && (
+        <p role="status">
+          Interview times need your confirmation on this page.
+        </p>
+      )}
       {items?.length === 0 && <p>No applications to review.</p>}
       {items?.map((item) => (
         <div className="policyItem" key={item.id}>

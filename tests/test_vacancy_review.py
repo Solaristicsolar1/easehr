@@ -799,9 +799,63 @@ async def test_interview_review(
             assert (await send(4)).status_code == 400
         else:
             assert (await send(3)).status_code == 403
-        assert sent == [(address, updated["invitation"])] * (
-            3 if outcome == "failed" else 2
+        assert len(sent) == (3 if outcome == "failed" else 2)
+        assert all(
+            to == address
+            and body.startswith(updated["invitation"] + "\n\nReply within")
+            for to, body in sent
         )
+        code = sent[1][1].splitlines()[-1]
+        first = (datetime.now(UTC) + timedelta(days=2)).replace(second=0, microsecond=0)
+        times = {
+            "first": first.strftime("%Y-%m-%dT%H:%M"),
+            "second": (first + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+            "zone": "Africa/Lagos",
+        }
+
+        async def respond(choice="accept", **fields):
+            return await api.post(
+                "/interviews", data={"code": code, "choice": choice, **times, **fields}
+            )
+
+        assert (await respond(code=sent[0][1].splitlines()[-1])).status_code == 400
+        assert (await respond("status")).status_code == (
+            200 if outcome == "accepted" else 400
+        )
+        if outcome == "accepted":
+            assert (await respond(second=times["first"])).status_code == 400
+            assert (await respond(zone="../etc")).status_code == 400
+            assert (await respond(first="2020-01-01T09:30")).status_code == 400
+            pair = await asyncio.gather(respond(), respond())
+            assert sorted(r.status_code for r in pair) == [200, 400]
+            assert (await respond("decline")).status_code == 400
+            proposal = (await inbox()).json()["items"][0]["review"]["schedule"]
+            assert proposal["state"] == "proposed" and datetime.fromisoformat(
+                proposal["first"]
+            ) == first - timedelta(hours=1)
+
+            async def book(actor="hr", **extra):
+                args = {
+                    "application_id": item["id"],
+                    "listing_id": pub["listing"],
+                    "version": 5,
+                    "confirmed": True,
+                    "chosen": proposal["first"],
+                }
+                return await schedule_api(
+                    actor, "book", "applications", **(args | extra)
+                )
+
+            assert (await book("owner")).status_code == 403
+            assert (await book(organisation_id=str(companies[1]))).status_code == 403
+            assert (
+                await book(chosen=(first + timedelta(minutes=15)).isoformat())
+            ).status_code == 403
+            assert (await book(confirmed=False)).status_code == 400
+            assert (await book()).json()["schedule"]["state"] == "confirmed"
+            assert (await book()).status_code == 403
+            status = await respond("status")
+            assert "Interview confirmed" in status.text and code not in status.text
         if mailpit:
             async with httpx.AsyncClient(base_url=mailpit, trust_env=False) as client:
                 matches = [
@@ -813,9 +867,10 @@ async def test_interview_review(
                 message = (
                     await client.get(f"/api/v1/message/{matches[0]['ID']}")
                 ).json()
-                assert message["Text"].strip() == updated["invitation"]
+                assert message["Text"].strip().splitlines() == sent[1][1].splitlines()
                 assert "Private evidence" not in message["Text"]
         held = (await change(5, "hold")).json()
+        assert (await respond("status")).status_code == 400
         assert held["stage"] == "hold" and held["deliveries"][0]["outcome"] == outcome
 
         assert (await call("owner", "withdraw", **ref)).status_code == 200
@@ -837,3 +892,166 @@ async def test_interview_review(
                 text("SELECT 1 FROM candidate_reviews WHERE application_id=:id"),
                 {"id": item["id"]},
             )
+
+
+def test_interview_timezone():
+    from easehr.modules.organisations.interviews import local_slot
+
+    for wall in ("2026-03-08T02:30", "2026-11-01T01:30"):
+        with pytest.raises(ValueError):
+            local_slot(wall, "America/New_York")
+    assert local_slot("2026-12-08T12:00", "Asia/Kathmandu") == datetime(
+        2026, 12, 8, 6, 15, tzinfo=UTC
+    )
+
+
+async def test_interview_conflict(
+    vacancy_review, schedule_api, account, monkeypatch, attendance_api
+):
+    import runpy
+    import secrets
+    from pathlib import Path
+
+    import httpx
+
+    monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
+    portal = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
+    )["app"]
+    portal.state.sessions = account[2]
+    call, _ = vacancy_review
+    ref = reference((await call("hr", "submit", **posting())).json()["items"][0])
+    assert (await call("owner", "approve", **ref)).status_code == 200
+    pub = (
+        await call(
+            "owner",
+            "publish",
+            **ref,
+            country="NG",
+            confirmed=True,
+            cv_mode="none",
+            note_required=False,
+        )
+    ).json()["items"][0]["publication"]
+    listing = pub["listing"]
+    path = f"/careers/{pub['company']}/{listing}"
+    codes = []
+
+    async def deliver(email, code):
+        codes.append(code.get_secret_value())
+
+    async def invite(email, body):
+        codes.append(body.splitlines()[-1])
+        return "accepted"
+
+    portal.state.send_code = deliver
+    monkeypatch.setattr(
+        attendance_api._transport.app.state, "interview_sender", invite, raising=False
+    )
+
+    async def hr(action, **fields):
+        return await schedule_api(
+            "hr", action, "applications", listing_id=listing, **fields
+        )
+
+    origin = "http://127.0.0.1:8001"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=portal),
+        base_url=origin,
+        headers={"origin": origin},
+    ) as api:
+
+        async def candidate():
+            email = f"{uuid4().hex}@example.com"
+            assert (
+                await api.post(path + "/code", files={"email": (None, email)})
+            ).status_code == 200
+            fields = {
+                "name": "Practice",
+                "email": email,
+                "code": codes[-1],
+                "consent": "yes",
+            }
+            assert (
+                await api.post(
+                    path + "/apply", files={k: (None, v) for k, v in fields.items()}
+                )
+            ).status_code == 200
+            item = next(
+                r for r in (await hr("list")).json()["items"] if r["email"] == email
+            )
+            common = {"application_id": item["id"]}
+            assert (
+                await hr(
+                    "review",
+                    **common,
+                    version=0,
+                    stage="reviewed",
+                    content={"note": "Practice"},
+                )
+            ).status_code == 200
+            draft = (
+                await hr(
+                    "review",
+                    **common,
+                    version=1,
+                    stage="draft",
+                    content={"note": "Practice", "invitation": "Please reply."},
+                )
+            ).json()
+            approved = (
+                await hr(
+                    "approve",
+                    **common,
+                    version=2,
+                    confirmed=True,
+                    receipt=draft["receipt"],
+                )
+            ).json()
+            assert (
+                await hr(
+                    "send",
+                    **common,
+                    version=3,
+                    attempt=1,
+                    receipt=approved["receipt"],
+                    confirmed=True,
+                )
+            ).status_code == 200
+            return item["id"], codes[-1]
+
+        one, other, decline = await candidate(), await candidate(), await candidate()
+        answer = {"choice": "decline", "code": decline[1]}
+        assert (
+            await api.post(
+                "/interviews", data=answer, headers={"origin": "https://example.org"}
+            )
+        ).status_code == 403
+        assert (
+            "Invitation declined" in (await api.post("/interviews", data=answer)).text
+        )
+        assert (await api.post("/interviews", data=answer)).status_code == 400
+        start = (datetime.now(UTC) + timedelta(days=1)).replace(second=0, microsecond=0)
+        for (_, code), offset in [(one, 0), (other, 10)]:
+            data = {
+                "choice": "accept",
+                "code": code,
+                "zone": "UTC",
+                "first": (start + timedelta(minutes=offset)).strftime("%Y-%m-%dT%H:%M"),
+                "second": (start + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+            }
+            assert (await api.post("/interviews", data=data)).status_code == 200
+
+        async def book(item, offset):
+            return await hr(
+                "book",
+                application_id=item[0],
+                version=3,
+                confirmed=True,
+                chosen=(start + timedelta(minutes=offset)).isoformat(),
+            )
+
+        pair = await asyncio.gather(book(one, 0), book(other, 10))
+        assert sum(r.json().get("conflict", False) for r in pair) == 1
+        loser = one if pair[0].json().get("conflict") else other
+        assert (await book(loser, 60)).json()["schedule"]["state"] == "confirmed"

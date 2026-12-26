@@ -2,12 +2,21 @@
 
 import base64
 import unicodedata
+from datetime import UTC, datetime
 from hashlib import sha256
-from secrets import token_bytes
+from secrets import token_bytes, token_urlsafe
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import text
 
 from easehr.modules.organisations.workforce import Company
@@ -150,12 +159,91 @@ async def claim(db, sid, request, box, key_tag):
 
 async def deliver(sessions, sender, token, email, invitation):
     # The claim is durable. An interruption here must never release a retry.
+    code = token_urlsafe(18)
+    footer = (
+        "\n\nReply within 7 days or check your interview status at http://127.0.0.1:8001/interviews\nKeep this private code safe.\n"
+        + code
+    )
     try:
-        outcome = await sender(email, invitation)
+        outcome = await sender(email, invitation + footer)
     except OSError:
         outcome = "unknown"
     async with sessions.begin() as db:
         return await db.scalar(
-            text("SELECT public.finish_interview(:token,:result)"),
-            {"token": token, "result": outcome},
+            text("SELECT public.complete_invitation(:token,:result,:digest)"),
+            {
+                "token": token,
+                "result": outcome,
+                "digest": sha256(code.encode()).digest(),
+            },
+        )
+
+
+class Book(Change):
+    action: Literal["book"]
+    chosen: AwareDatetime
+    confirmed: bool
+
+    @field_validator("confirmed")
+    @classmethod
+    def confirm(cls, value):
+        if not value:
+            raise ValueError("Check the time before booking")
+        return value
+
+
+async def book(db, sid, request):
+    return await db.scalar(
+        text("SELECT public.book_interview(:sid,:org,:listing,:app,:rev,:chosen)"),
+        {
+            "sid": sid,
+            "org": request.organisation_id,
+            "listing": request.listing_id,
+            "app": request.application_id,
+            "rev": request.version,
+            "chosen": request.chosen,
+        },
+    )
+
+
+ZONES = sorted(available_timezones() - {"localtime", "Factory"})
+
+
+def local_slot(value, zone):
+    if zone not in ZONES or len(value) != 16:
+        raise ValueError("Choose a time zone and time")
+    wall = datetime.strptime(value, "%Y-%m-%dT%H:%M")
+    local = wall.replace(tzinfo=ZoneInfo(zone))
+    if local.utcoffset() != local.replace(fold=1).utcoffset():
+        raise ValueError("Choose a time outside a daylight saving transition")
+    return local.astimezone(UTC)
+
+
+class Reply(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", hide_input_in_errors=True, str_strip_whitespace=True
+    )
+    code: str = Field(pattern=r"^[a-zA-Z0-9_-]{24}$", repr=False)
+    choice: Literal["accept", "decline", "status"]
+    first: str = ""
+    second: str = ""
+    zone: str = ""
+
+
+async def reply(sessions, fields):
+    response = Reply.model_validate(fields)
+    first = second = None
+    if response.choice == "accept":
+        first = local_slot(response.first, response.zone)
+        second = local_slot(response.second, response.zone)
+    async with sessions.begin() as db:
+        return await db.scalar(
+            text("SELECT public.reply_interview(:digest,:choice,:zone,:first,:second)"),
+            {
+                "digest": sha256(response.code.encode()).digest(),
+                "choice": response.choice,
+                "zone": response.zone,
+                "first": first,
+                "second": second,
+            },
         )

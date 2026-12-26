@@ -994,3 +994,21 @@ class InterviewDelivery(Base):
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InterviewSchedule(Base):
+    __tablename__ = "interview_schedules"
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("candidate_applications.id", ondelete="CASCADE"), primary_key=True
+    )
+    proof: Mapped[bytes] = mapped_column(unique=True)
+    review_version: Mapped[int]
+    reviewer_id: Mapped[UUID]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(Text, server_default="waiting")
+    zone: Mapped[str | None] = mapped_column(Text)
+    first_slot: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    second_slot: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
