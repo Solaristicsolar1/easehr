@@ -655,3 +655,50 @@
   font-size: 1.125rem;
   margin: 0 0 12px;
 }
+
+.interview {
+  margin-block: 18px;
+  color: var(--body);
+}
+.interview h5 {
+  margin: 18px 0 6px;
+  font-size: 1rem;
+}
+.interview .invitationBody {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.interview summary {
+  cursor: pointer;
+  padding-block: 12px;
+  color: var(--accent);
+}
+.interview ol {
+  padding-inline-start: 20px;
+  line-height: 1.7;
+  font-size: 0.875rem;
+}
+.interview .inline {
+  flex-wrap: wrap;
+}
+.interview textarea {
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.vacancyReview section.policyConfirm {
+  padding: 0 0 0 14px;
+  min-height: 0;
+}
+.vacancyReview .cvEvidence,
+.vacancyReview .interview {
+  min-height: 0;
+}
+.vacancyReview .interview {
+  padding: 0;
+  display: block;
+}
+.interview .reportBody {
+  margin-block: 6px 14px;
+}

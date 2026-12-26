@@ -957,3 +957,17 @@ class CandidateObject(Base):
     organisation_id: Mapped[UUID]
     digest: Mapped[bytes]
     retry_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CandidateReview(Base):
+    __tablename__ = "candidate_reviews"
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("candidate_applications.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(primary_key=True)
+    reviewer_id: Mapped[UUID]
+    stage: Mapped[str] = mapped_column(Text)
+    sealed: Mapped[bytes]
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

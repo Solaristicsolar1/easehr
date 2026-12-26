@@ -435,6 +435,8 @@ export function Vacancies({
                     <Applicants
                       org={company.id}
                       listing={row.publication.listing}
+                      title={content.title}
+                      withdrawn={status === "withdrawn"}
                       session={session}
                       lock={lock}
                     />

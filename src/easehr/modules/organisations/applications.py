@@ -30,7 +30,7 @@ from easehr.core.config import EnvironmentSettings
 from easehr.core.integration_config import StorageSettings
 from easehr.integrations.r2 import DocumentStore
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
-from easehr.modules.organisations import cv_evidence, documents
+from easehr.modules.organisations import cv_evidence, documents, interviews
 from easehr.modules.organisations.workforce import Company
 
 
@@ -315,7 +315,10 @@ class Evidence(Company):
 
 
 INPUT = TypeAdapter(
-    Annotated[Inbox | Download | Evidence, Field(discriminator="action")]
+    Annotated[
+        Inbox | Download | Evidence | interviews.Save | interviews.Approve,
+        Field(discriminator="action"),
+    ]
 )
 
 
@@ -333,9 +336,13 @@ async def review(service, cookie, body, sid, store):
             identity = await authenticate(db, cookie)
             if not identity or identity[0].id != sid:
                 raise SessionChanged
+            if isinstance(request, interviews.Change):
+                return await interviews.record(db, sid, request, box, tag(secret))
             return await db.scalar(
                 text(
-                    "SELECT public.cv_evidence(:sid,:org,:listing,:app)"
+                    "SELECT public.review_inbox(:sid,:org,:listing,:cursor)"
+                    if isinstance(request, Inbox)
+                    else "SELECT public.cv_evidence(:sid,:org,:listing,:app)"
                     if isinstance(request, Evidence)
                     else "SELECT public.review_candidates(:sid,:org,:listing,:app,:cursor)"
                 ),
@@ -348,12 +355,14 @@ async def review(service, cookie, body, sid, store):
                 },
             )
 
-    result = await fetch()
-    if not result:
-        return None
     try:
+        result = await fetch()
+        if not result or isinstance(request, interviews.Change):
+            return result
         if isinstance(request, Inbox):
             for row in result["items"]:
+                if row["review"]:
+                    interviews.open_review(box, UUID(row["id"]), row["review"])
                 sealed = base64.b64decode(row.pop("details"))
                 raw = box.decrypt(
                     sealed[:12], sealed[12:], UUID(row["id"]).bytes + b"details"

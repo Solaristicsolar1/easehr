@@ -567,3 +567,184 @@ async def test_candidate_intake(
             )
         await applications.cleanup(account[2], store if remote else None)
         assert not objects
+
+
+async def test_interview_review(
+    vacancy_review, schedule_api, account, companies, monkeypatch
+):
+    import runpy
+    import secrets
+    from pathlib import Path
+
+    import httpx
+
+    from easehr.modules.organisations import applications
+
+    monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
+    portal = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
+    )["app"]
+    portal.state.sessions = account[2]
+    call, _ = vacancy_review
+    ref = reference((await call("hr", "submit", **posting())).json()["items"][0])
+    assert (await call("owner", "approve", **ref)).status_code == 200
+    pub = (
+        await call(
+            "owner",
+            "publish",
+            **ref,
+            country="NG",
+            confirmed=True,
+            cv_mode="none",
+            note_required=False,
+        )
+    ).json()["items"][0]["publication"]
+    path = f"/careers/{pub['company']}/{pub['listing']}"
+    codes = []
+
+    async def deliver(email, code):
+        codes.append(code.get_secret_value())
+
+    portal.state.send_code = deliver
+
+    async def inbox():
+        return await schedule_api(
+            "hr", "list", "applications", listing_id=pub["listing"]
+        )
+
+    origin = "http://127.0.0.1:8001"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=portal),
+        base_url=origin,
+        headers={"origin": origin},
+    ) as api:
+        address = "practice@example.com"
+        assert (
+            await api.post(path + "/code", files={"email": (None, address)})
+        ).status_code == 200
+        fields = {
+            "name": "Sample Ada",
+            "email": address,
+            "code": codes[0],
+            "consent": "yes",
+        }
+        assert (
+            await api.post(
+                path + "/apply", files={k: (None, v) for k, v in fields.items()}
+            )
+        ).status_code == 200
+        item = (await inbox()).json()["items"][0]
+
+        async def change(version, stage="reviewed", actor="hr", **extra):
+            fields = {
+                "application_id": item["id"],
+                "listing_id": pub["listing"],
+                "version": version,
+            }
+            if stage == "approved":
+                return await schedule_api(
+                    actor,
+                    "approve",
+                    "applications",
+                    **(fields | {"confirmed": True} | extra),
+                )
+            return await schedule_api(
+                actor,
+                "review",
+                "applications",
+                **(
+                    fields
+                    | {"stage": stage, "content": {"note": "Private evidence"}}
+                    | extra
+                ),
+            )
+
+        assert item["review"] is None
+        for actor in ("owner", "manager", "self", "security", "weak"):
+            assert (await change(0, actor=actor)).status_code == 403
+        assert (await change(0, organisation_id=str(companies[1]))).status_code == 403
+        assert (await change(0, listing_id=str(uuid4()))).status_code == 403
+        assert (await change(0, application_id=str(uuid4()))).status_code == 403
+        assert (await change(0, content={"note": "  "})).status_code != 200
+        draft = {"note": "Private evidence", "invitation": "Please choose a time."}
+        assert (await change(0, "draft", content=draft)).status_code == 403
+        assert (await change(0, "approved", receipt="0" * 64)).status_code == 403
+        assert (await change(0, "hold")).status_code == 200
+        assert (await change(1, "draft", content=draft)).status_code == 403
+        assert (await change(1)).status_code == 200
+        replies = await asyncio.gather(
+            change(2, "draft", content=draft), change(2, "draft", content=draft)
+        )
+        assert sorted(r.status_code for r in replies) == [200, 403]
+        old = next(r.json()["receipt"] for r in replies if r.status_code == 200)
+        updated = draft | {"invitation": "Please send two available times."}
+        new = (await change(3, "draft", content=updated)).json()
+        assert (await change(3, "approved", receipt=old)).status_code == 403
+        assert (await change(4, "approved", receipt=old)).status_code == 403
+        assert (
+            await change(4, "approved", receipt=new["receipt"], confirmed=False)
+        ).status_code != 200
+        assert (
+            await change(4, "approved", receipt=new["receipt"], content=draft)
+        ).status_code != 200
+        async with account[1].begin() as db:
+            await db.execute(
+                text("""UPDATE login_sessions SET created_at=now()-interval '6 minutes'
+                WHERE user_id=(SELECT m.user_id FROM memberships m JOIN careers_listings l
+                ON l.reviewer_id=m.id WHERE l.listing_id=:listing)"""),
+                {"listing": pub["listing"]},
+            )
+        assert (await change(4, "approved", receipt=new["receipt"])).status_code == 403
+        async with account[1].begin() as db:
+            await db.execute(
+                text("""UPDATE login_sessions SET created_at=last_seen
+                WHERE user_id=(SELECT m.user_id FROM memberships m JOIN careers_listings l
+                ON l.reviewer_id=m.id WHERE l.listing_id=:listing)"""),
+                {"listing": pub["listing"]},
+            )
+        approved = await change(4, "approved", receipt=new["receipt"])
+        assert approved.status_code == 200
+        assert (await change(4, "approved", receipt=new["receipt"])).status_code == 403
+        saved_review = (await inbox()).json()["items"][0]["review"]
+        assert saved_review == approved.json()
+        assert (
+            saved_review["content"] == updated and saved_review["stage"] == "approved"
+        )
+        assert [h["stage"] for h in saved_review["history"]] == [
+            "approved",
+            "draft",
+            "draft",
+            "reviewed",
+            "hold",
+        ]
+        async with account[1].begin() as db:
+            rows = (
+                await db.execute(
+                    text(
+                        "SELECT sealed,reviewer_id FROM candidate_reviews WHERE application_id=:id ORDER BY version"
+                    ),
+                    {"id": item["id"]},
+                )
+            ).all()
+            assert len(rows) == 5 and rows[-1].sealed == rows[-2].sealed
+            assert all(
+                b"Private evidence" not in r.sealed and b"Please" not in r.sealed
+                for r in rows
+            )
+        assert (await change(5, "hold")).json()["stage"] == "hold"
+
+        assert (await call("owner", "withdraw", **ref)).status_code == 200
+        assert (await change(6)).status_code == 403
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE candidate_applications SET submitted_at=now()-interval '91 days' WHERE id=:id"
+                ),
+                {"id": item["id"]},
+            )
+        await applications.cleanup(account[2], None)
+        async with account[1].begin() as db:
+            assert not await db.scalar(
+                text("SELECT 1 FROM candidate_reviews WHERE application_id=:id"),
+                {"id": item["id"]},
+            )

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { companyRequest } from "./company";
 import { AccessError } from "./account";
+import { Interview, type Review } from "./interview";
 import { Button } from "./ui";
 
 type Applicant = {
@@ -10,6 +11,7 @@ type Applicant = {
   note: string;
   submitted_at: string;
   has_cv: boolean;
+  review: Review | null;
 };
 
 type Evidence = {
@@ -98,11 +100,15 @@ function EvidenceReview({ report }: { report: Evidence }) {
 export function Applicants({
   org,
   listing,
+  title,
+  withdrawn,
   session,
   lock,
 }: {
   org: string;
   listing: string;
+  title: string;
+  withdrawn: boolean;
   session: string;
   lock: () => void;
 }) {
@@ -112,6 +118,34 @@ export function Applicants({
   const [notice, setNotice] = useState("");
   const [report, setReport] = useState<{ id: string; data: Evidence }>();
   const [reading, setReading] = useState<string>();
+  async function save(item: Applicant, change: object) {
+    setNotice("");
+    setBusy(true);
+    try {
+      const response = await companyRequest(session, "applications", {
+        organisation_id: org,
+        listing_id: listing,
+        application_id: item.id,
+        version: item.review?.version ?? 0,
+        ...change,
+      });
+      const review: Review = await response.json();
+      setItems((previous) =>
+        previous?.map((row) => (row.id === item.id ? { ...row, review } : row)),
+      );
+    } catch (error) {
+      setReport(undefined);
+      setItems(undefined);
+      setNext(undefined);
+      if (error instanceof AccessError && error.status === 401) lock();
+      else
+        setNotice(
+          "Could not confirm the change. Reopen applications to check the latest version. Changes need a passkey sign-in within five minutes.",
+        );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function load(application?: string, after?: string, evidence = false) {
     if (!application || evidence) setReport(undefined);
     setReading(evidence ? application : undefined);
@@ -163,7 +197,10 @@ export function Applicants({
   return (
     <section aria-label="Private applications" className="policyConfirm">
       <h4>Private applications</h4>
-      <p>Assigned to you · Last 90 days</p>
+      <p>
+        Assigned to you · Last 90 days. Sign in with a passkey within five
+        minutes of saving a change.
+      </p>
       <div className="inline">
         <Button disabled={busy} onClick={() => load()}>
           {items ? "Refresh applications" : "Review applications"}
@@ -218,6 +255,15 @@ export function Applicants({
             </div>
           )}
           {report?.id === item.id && <EvidenceReview report={report.data} />}
+          <Interview
+            key={item.review?.version ?? 0}
+            name={item.name}
+            title={title}
+            review={item.review}
+            busy={busy}
+            withdrawn={withdrawn}
+            save={(change) => save(item, change)}
+          />
         </div>
       ))}
       {next && (

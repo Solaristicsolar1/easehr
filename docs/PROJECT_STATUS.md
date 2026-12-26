@@ -133,7 +133,8 @@ commit and CI before continuing.
   Owners choose requirements. The assigned HR author can review encrypted submissions.
 - **Completed** — [6.12E.4 candidate email codes and optional cleanup](EASEHR_ENGINEERING_PROGRESS_63.md).
 - **Completed** — [6.12E.5 local CV evidence review](EASEHR_ENGINEERING_PROGRESS_64.md).
-- **Next** — Add a private HR review record with explicit approval before any interview invitation.
+- **Completed** — [6.12E.6 private reviews and interview approvals](EASEHR_ENGINEERING_PROGRESS_65.md).
+- **Next** — Add a separate send step for approved drafts in Mailpit with duplicate prevention and delivery history.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
