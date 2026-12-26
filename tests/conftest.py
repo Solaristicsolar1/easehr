@@ -613,3 +613,23 @@ def policy_provider(monkeypatch, companies, draft_provider):
 
     monkeypatch.setattr(policy_answers, "generate_json", fake)
     return calls
+
+
+@pytest.fixture
+async def vacancy_review(schedule_api, attendance_api, companies, account, monkeypatch):
+    key = SecretStr(secrets.token_hex(32))
+    monkeypatch.setattr(
+        attendance_api._transport.app.state, "document_key", key, raising=False
+    )
+
+    async def call(role, action="list", **fields):
+        return await schedule_api(role, action, "vacancies", **fields)
+
+    try:
+        yield call, key
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM vacancy_versions WHERE organisation_id=ANY(:ids)"),
+                {"ids": list(companies[:2])},
+            )

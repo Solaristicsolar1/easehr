@@ -236,6 +236,7 @@ export async function companyRequest(
     | "cases"
     | "attendance"
     | "attendance-keys"
+    | "vacancies"
     | "vacancy-draft"
     | "file-access"
     | "policies"

@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/agent-activity` branch through migration
-`0050_agent_activity`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/vacancy-review` branch through migration
+`0051_vacancy_review`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/agent-activity
-git pull --ff-only origin feat/agent-activity
+git switch feat/vacancy-review
+git pull --ff-only origin feat/vacancy-review
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/agent-activity https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/vacancy-review https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -133,7 +133,7 @@ The installer may ask for sudo to add Ubuntu system libraries.
 
 ```bash
 uv run --locked playwright install --with-deps chromium
-EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "agent_activity or contract_reminder_queue or policy_library or policy_supervisor or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
+EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "vacancy or agent_tools or agent_activity or contract_reminder_queue or policy_library or policy_supervisor or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
 ```
 
 The real encoder check skips if the model is absent. For the full suite
@@ -225,7 +225,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0050_agent_activity
+Expect runtime, migrator and mailer OK, then 0051_vacancy_review
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -308,6 +308,8 @@ keys, use step 4 and the separate preview in step 9.
   [official duties](EASEHR_ENGINEERING_PROGRESS_37.md) and
   [practice clocking](EASEHR_ENGINEERING_PROGRESS_41.md). Clocking
   requires a separate approved attendance key and a planned shift.
+- Try [private vacancy review](EASEHR_ENGINEERING_PROGRESS_60.md) as HR and Root Owner.
+  Choose **Write a vacancy** to practice without Gemini.
 - Live [Gemini drafting](EASEHR_ENGINEERING_PROGRESS_43.md) and
   [private R2 storage](EASEHR_ENGINEERING_PROGRESS_46.md) are optional.
   Keep keys in your own private terminal and check costs first.

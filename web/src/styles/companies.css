@@ -595,3 +595,23 @@
   gap: 6px;
   min-height: 44px;
 }
+.vacancyReview article ul {
+  margin: 6px 0 18px;
+  padding-inline-start: 20px;
+  line-height: 1.6;
+}
+.vacancyReview form,
+.vacancyReview label:not(.reportCheck) {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.vacancyReview textarea,
+.vacancyReview input:not([type="checkbox"]),
+.vacancyReview select {
+  width: 100%;
+  min-width: 0;
+}
+.vacancyReview [role="status"] {
+  margin-top: 16px;
+}

@@ -123,6 +123,11 @@ commit and CI before continuing.
   pending versions and signer access. Publication still requires a human.
 - **Completed** — [6.12C.7 Agent Activity Centre](EASEHR_ENGINEERING_PROGRESS_59.md).
   HR and Root Owners can open a private briefing of their current review queues.
+- **Completed** — [6.12E.1 private vacancy review](EASEHR_ENGINEERING_PROGRESS_60.md).
+  HR can submit a manual or edited AI draft. The Root Owner can return,
+  approve or withdraw an exact version. Approval never publishes a vacancy.
+- **Next** — 6.12E.2 company careers portal and explicit publication.
+  Keep private reviews separate from public listings. Check expiry and withdrawal.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

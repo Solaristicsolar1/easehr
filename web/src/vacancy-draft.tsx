@@ -1,3 +1,4 @@
+import { Vacancies } from "./vacancies";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { AccessError } from "./account";
@@ -6,7 +7,7 @@ import { Button } from "./ui";
 
 const sample =
   "Hire a remote Python developer to maintain APIs for a farm inventory app. They should know Python and PostgreSQL.";
-type Draft = {
+export type Draft = {
   title: string;
   summary: string;
   responsibilities: string[];
@@ -100,96 +101,109 @@ export function VacancyDraft({
     }
   }
   return (
-    <section className="surface orgPanel vacancy" aria-label="Vacancy drafting">
-      <div className="split">
-        <h2>Draft a vacancy</h2>
-        <Sparkles size={20} aria-hidden />
-      </div>
-      <p>
-        Describe the role at {company.name}. Gemini receives the brief you
-        enter. Leave out real names, CVs and internal details.
-      </p>
-      <fieldset disabled={busy}>
-        <label>
-          Job brief
-          <textarea
-            rows={5}
-            maxLength={1500}
-            value={brief}
-            onChange={(e) => change(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <div className="split">
-          <button
-            type="button"
-            className="link"
-            disabled={!!brief}
-            onClick={() => change(sample)}
-          >
-            Use example
-          </button>
-          <span>{brief.length} / 1,500</span>
-        </div>
-        <label className="reportCheck">
-          <input
-            type="checkbox"
-            checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
-          />
-          I confirm this brief is fictional and can be sent to Gemini.
-        </label>
-        <Button
-          className="solid draftAction"
-          disabled={!confirmed || brief.trim().length < 15}
-          onClick={generate}
+    <>
+      {company.role === "hr" && (
+        <section
+          className="surface orgPanel vacancy"
+          aria-label="Vacancy drafting"
         >
-          {busy ? "Drafting…" : "Generate draft"}
-        </Button>
-        {brief && (
-          <button className="link" type="button" onClick={() => change("")}>
-            Clear brief and draft
-          </button>
-        )}
-      </fieldset>
-      {notice && <p role="status">{notice}</p>}
-      {draft && (
-        <article aria-label="Private preview">
-          <h3>{draft.title}</h3>
-          <p>{draft.summary}</p>
-          <h4>Responsibilities</h4>
-          <ul>
-            {draft.responsibilities.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
-          <h4>Requirements</h4>
-          {draft.requirements.length ? (
-            <ul>
-              {draft.requirements.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-          ) : (
-            <p>None supplied.</p>
-          )}
-          {draft.questions.length > 0 && (
-            <>
-              <h4>Questions for HR</h4>
+          <div className="split">
+            <h2>Draft a vacancy</h2>
+            <Sparkles size={20} aria-hidden />
+          </div>
+          <p>
+            Describe the role at {company.name}. Gemini receives the brief you
+            enter. Leave out real names, CVs and internal details.
+          </p>
+          <fieldset disabled={busy}>
+            <label>
+              Job brief
+              <textarea
+                rows={5}
+                maxLength={1500}
+                value={brief}
+                onChange={(e) => change(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <div className="split">
+              <button
+                type="button"
+                className="link"
+                disabled={!!brief}
+                onClick={() => change(sample)}
+              >
+                Use example
+              </button>
+              <span>{brief.length} / 1,500</span>
+            </div>
+            <label className="reportCheck">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              I confirm this brief is fictional and can be sent to Gemini.
+            </label>
+            <Button
+              className="solid draftAction"
+              disabled={!confirmed || brief.trim().length < 15}
+              onClick={generate}
+            >
+              {busy ? "Drafting…" : "Generate draft"}
+            </Button>
+            {brief && (
+              <button className="link" type="button" onClick={() => change("")}>
+                Clear brief and draft
+              </button>
+            )}
+          </fieldset>
+          {notice && <p role="status">{notice}</p>}
+          {draft && (
+            <article aria-label="Private preview">
+              <h3>{draft.title}</h3>
+              <p>{draft.summary}</p>
+              <h4>Responsibilities</h4>
               <ul>
-                {draft.questions.map((line, i) => (
+                {draft.responsibilities.map((line, i) => (
                   <li key={i}>{line}</li>
                 ))}
               </ul>
-            </>
+              <h4>Requirements</h4>
+              {draft.requirements.length ? (
+                <ul>
+                  {draft.requirements.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>None supplied.</p>
+              )}
+              {draft.questions.length > 0 && (
+                <>
+                  <h4>Questions for HR</h4>
+                  <ul>
+                    {draft.questions.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p>
+                Check every detail against your brief and company policy.
+                Leaving this company view clears the preview.
+              </p>
+            </article>
           )}
-          <p>
-            Check every detail against your brief and company policy. Leaving
-            this company view clears the preview.
-          </p>
-        </article>
+        </section>
       )}
-    </section>
+      <Vacancies
+        company={company}
+        session={session}
+        lock={lock}
+        draft={draft}
+      />
+    </>
   );
 }

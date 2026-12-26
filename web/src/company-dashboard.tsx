@@ -83,9 +83,9 @@ export function CompanyOverview({
           lock={lock}
         />
       )}
-      {company.role === "hr" && company.scope === "directory" && (
+      {canManage && company.role !== "admin" && (
         <VacancyDraft
-          key={company.id + session}
+          key={"vacancy-" + company.id + session + company.role}
           company={company}
           session={session}
           lock={lock}

@@ -56,6 +56,7 @@ from easehr.modules.organisations import (
     schedules,
     site_access,
     team_calendar,
+    vacancies,
     vacancy_drafts,
     workforce,
 )
@@ -457,6 +458,15 @@ async def dispatch(
                 if path == "/leave-summary":
                     result = leave.summary(result)
                 return JSONResponse(result, headers=HEADERS)
+        if path == "/vacancies":
+            result = await vacancies.operate(
+                service,
+                previous,
+                data,
+                getattr(request.app.state, "document_key", None),
+                expected_session,
+            )
+            return JSONResponse(result, headers=HEADERS) if result else denied()
         if path == "/policies":
             result = await policies.operate(
                 service,

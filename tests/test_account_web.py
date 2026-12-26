@@ -1202,7 +1202,13 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
             )
 
 
-async def test_vacancy_preview(screen, workforce, draft_provider):
+async def test_vacancy_preview(
+    screen, workforce, draft_provider, vacancy_review, server, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    monkeypatch.setattr(server.state, "document_key", vacancy_review[1], raising=False)
+
     async def open_company(role):
         await screen.context.add_cookies(
             [
@@ -1234,6 +1240,28 @@ async def test_vacancy_preview(screen, workforce, draft_provider):
     await expect(panel.get_by_role("heading", name="Python developer")).to_be_visible()
     await expect(panel.get_by_text("What is the closing date?")).to_be_visible()
     assert len(draft_provider) == 1
+    queue = screen.get_by_role("region", name="Vacancy reviews")
+    await queue.get_by_text("Edit generated draft").click()
+    await expect(queue.get_by_label("Job title")).to_have_value("Python developer")
+    await queue.get_by_label("Work location", exact=False).fill("Lagos")
+    await queue.get_by_label("Engagement type").select_option("permanent")
+    await queue.get_by_label("Work arrangement").select_option("remote")
+    await queue.get_by_label("Closing date", exact=False).fill(
+        str(datetime.now(UTC).date() + timedelta(days=20))
+    )
+    await queue.get_by_role("checkbox").check()
+    await queue.get_by_text("Submit vacancy").click()
+    await expect(queue.get_by_text("Awaiting approval", exact=True)).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await open_company("owner")
+    await queue.get_by_text("Open reviews").click()
+    await queue.get_by_text("Review versions").click()
+    await expect(queue).to_contain_text("Maintain APIs.")
+    await expect(queue).not_to_contain_text("What is the closing date?")
+    await queue.get_by_text("Approve privately", exact=True).click()
+    await queue.get_by_text("Confirm decision").click()
+    await expect(queue.get_by_text("Approved privately", exact=True)).to_be_visible()
+    await open_company("hr")
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await screen.get_by_role("button", name="All companies").click()
     await expect(panel).to_have_count(0)
@@ -1680,3 +1708,57 @@ async def test_policy_supervisor_mobile(
     await panel.get_by_text("Review impact", exact=True).click()
     await expect(panel.get_by_role("region", name="Policy impact")).to_be_visible()
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+async def test_vacancy_manual_review(
+    screen, workforce, vacancy_review, server, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    monkeypatch.delenv("EASEHR_GEMINI_API_KEY", raising=False)
+    call, key = vacancy_review
+    monkeypatch.setattr(server.state, "document_key", key, raising=False)
+    await screen.context.add_cookies(
+        [
+            {
+                "name": COOKIE,
+                "value": workforce[-1]["hr"],
+                "url": "https://localhost/",
+                "secure": True,
+                "httpOnly": True,
+                "sameSite": "Strict",
+            }
+        ]
+    )
+    await screen.goto(ORIGIN + "/companies")
+    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    queue = screen.get_by_role("region", name="Vacancy reviews")
+    await queue.get_by_role("button", name="Write a vacancy").click()
+    await queue.get_by_label("Job title").fill("Farm supervisor")
+    await queue.get_by_label("Role summary").fill("Support our farm team.")
+    await queue.get_by_label("Work location", exact=False).fill("Kano")
+    await queue.get_by_label("Engagement type").select_option("fixed")
+    await queue.get_by_label("Work arrangement").select_option("onsite")
+    await queue.get_by_label("Closing date", exact=False).fill(
+        str(datetime.now(UTC).date() + timedelta(days=30))
+    )
+    await queue.get_by_label("Responsibilities").fill("Plan shifts.\nKeep records.")
+    await queue.get_by_role("checkbox").check()
+    await queue.get_by_text("Submit vacancy").click()
+    await expect(queue.get_by_text("Awaiting approval", exact=True)).to_be_visible()
+    row = (await call("owner")).json()["items"][0]
+    assert row["content"]["responsibilities"] == ["Plan shifts.", "Keep records."]
+    ref = {k: row[k] for k in ("vacancy_id", "receipt", "version")}
+    assert (await call("owner", "return", reason="criteria", **ref)).status_code == 200
+    await queue.get_by_text("All vacancies").click()
+    await queue.get_by_text("Review versions").click()
+    await queue.get_by_text("Revise vacancy").click()
+    await expect(queue.get_by_label("Job title")).to_have_value("Farm supervisor")
+    await queue.get_by_label("Requirements (optional)").fill(
+        "Shift planning experience."
+    )
+    await queue.get_by_role("checkbox").check()
+    await queue.get_by_text("Submit vacancy").click()
+    await expect(queue.get_by_text("Awaiting approval", exact=True)).to_be_visible()
+    await expect(queue.get_by_role("article")).to_have_count(2)
+    assert (await call("owner")).json()["items"][0]["version"] == 2
