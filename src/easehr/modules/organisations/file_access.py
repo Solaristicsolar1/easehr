@@ -19,6 +19,7 @@ class Configure(Company):
     version: Revision
     policies: bool
     policy_search: bool
+    policy_monitor: bool = False
     policy_ai: bool = False
     cvs: bool
     photos: bool
@@ -27,7 +28,8 @@ class Configure(Company):
     @model_validator(mode="after")
     def check_parent(self) -> Self:
         if (
-            (self.policy_ai and not self.policy_search)
+            (self.policy_monitor and not self.policies)
+            or (self.policy_ai and not self.policy_search)
             or (self.policy_search and not self.policies)
             or (self.directory_photos and not self.photos)
         ):
@@ -49,8 +51,8 @@ class Read(Company):
 
 
 INPUT = TypeAdapter(Annotated[View | Configure | Read, Field(discriminator="action")])
-QUERY = """SELECT public.file_preferences(:sid,:company,:action,:version,:policies,:policy_search,
-    :cvs,:photos,:directory_photos,:kind,:file_id,:application_id,:policy_ai)"""
+QUERY = """SELECT public.monitor_preferences(:sid,:company,:action,:version,:policies,:policy_search,
+    :cvs,:photos,:directory_photos,:kind,:file_id,:application_id,:policy_ai,:policy_monitor)"""
 
 
 def parameters(data):
@@ -63,6 +65,7 @@ def parameters(data):
             "policies",
             "policy_search",
             "policy_ai",
+            "policy_monitor",
             "cvs",
             "photos",
             "directory_photos",

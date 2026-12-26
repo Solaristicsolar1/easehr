@@ -351,6 +351,17 @@ async def operate(service, cookie, body, key, expected_session):
             ] and await embeddings.available(db)
         if isinstance(request, Impact):
             result = await policy_impact.analyse(db, result)
+        if request.action in {"list", "history", "submit", "restore"} and result.get(
+            "workflow"
+        ):
+            activity = await db.scalar(
+                text("SELECT public.policy_activity(:sid,:org)"),
+                {"sid": expected_session, "org": org},
+            )
+            if activity is not None:
+                for row in result["items"]:
+                    if row["status"] == "pending":
+                        row["supervisor"] = activity.get(row["file_id"])
         if isinstance(request, Receipts):
             result.pop("items")
         identity[0].last_seen = max(identity[0].last_seen, identity[2])

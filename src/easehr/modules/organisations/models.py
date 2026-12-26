@@ -755,6 +755,7 @@ class FileRule(Base):
     )
     policies: Mapped[bool]
     policy_search: Mapped[bool]
+    policy_monitor: Mapped[bool] = mapped_column(server_default=text("false"))
     policy_ai: Mapped[bool] = mapped_column(server_default=text("false"))
     cvs: Mapped[bool]
     photos: Mapped[bool]
@@ -784,6 +785,9 @@ class FileScope(Base):
 
 
 class PolicyVersion(Base):
+    guidance: Mapped[str | None] = mapped_column(Text)
+    guided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    guidance_revision: Mapped[int | None]
     review_route: Mapped[str] = mapped_column(Text, server_default=text("'owner'"))
     endorsed_by: Mapped[UUID | None]
     endorsed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

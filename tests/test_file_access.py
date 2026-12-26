@@ -10,6 +10,7 @@ ON = {
     "policies": True,
     "policy_search": True,
     "policy_ai": False,
+    "policy_monitor": False,
     "cvs": True,
     "photos": True,
     "directory_photos": True,
@@ -79,6 +80,7 @@ async def test_owner_rules(access, companies, account, mfa):
         assert (await access(role, "configure", version=0, **ON)).status_code == 403
     for invalid in (
         {"policies": False},
+        {"policies": False, "policy_search": False, "policy_monitor": True},
         {"photos": False},
         {"photos": 1},
         {"role": "root_owner"},

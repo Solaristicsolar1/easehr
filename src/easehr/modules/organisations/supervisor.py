@@ -6,7 +6,15 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy import text
 
 
+class PolicySignals(TypedDict):
+    late: bool
+    overlap: bool
+    invalid: bool
+    security: bool
+
+
 class Routing(TypedDict):
+    policy: NotRequired[PolicySignals]
     urgent: NotRequired[bool]
     eligible: NotRequired[bool]
     days_left: NotRequired[int]
@@ -20,7 +28,11 @@ class State(Routing, Result):
     pass
 
 
-def supervise(state: Routing) -> Literal["hold", "escalate", "routine", "contract"]:
+def supervise(
+    state: Routing,
+) -> Literal["hold", "escalate", "routine", "contract", "policy_checks"]:
+    if "policy" in state:
+        return "policy_checks"
     if "days_left" in state:
         return "contract"
     if not state["eligible"]:
@@ -35,13 +47,25 @@ def contract_review(state: Routing) -> Result:
     return {"destination": "overdue" if days < 0 else "upcoming"}
 
 
+def policy_checks(state: Routing) -> Result:
+    flags = state["policy"]
+    if flags["late"]:
+        return {"destination": "dates"}
+    if flags["overlap"]:
+        return {"destination": "overlap"}
+    if flags["invalid"]:
+        return {"destination": "signer"}
+    return {"destination": "security" if flags["security"] else "owner"}
+
+
 builder = StateGraph(State, input_schema=Routing, output_schema=Result)
+builder.add_node("policy_checks", policy_checks)
 builder.add_node("contract", contract_review)
 builder.add_node("hold", lambda _: {"destination": "held"})
 builder.add_node("escalate", lambda _: {"destination": "priority"})
 builder.add_node("routine", lambda _: {"destination": "review"})
 builder.add_conditional_edges(START, supervise)
-for route in ("hold", "escalate", "routine", "contract"):
+for route in ("hold", "escalate", "routine", "contract", "policy_checks"):
     builder.add_edge(route, END)
 supervisor = builder.compile()
 
@@ -71,4 +95,23 @@ async def route_contract(sessions) -> bool:
         return await db.scalar(
             text("SELECT public.route_contract(:ticket,:destination)"),
             {"ticket": job.ticket, "destination": result["destination"]},
+        )
+
+
+async def route_policy(sessions) -> bool:
+    """Claim one changed draft. Send only four flags to the local specialist."""
+    async with sessions.begin() as db:
+        job = (
+            await db.execute(text("SELECT * FROM public.next_policy_event()"))
+        ).one_or_none()
+        if job is None:
+            return False
+        result = await supervisor.ainvoke({"policy": job.flags})
+        return await db.scalar(
+            text("SELECT public.guide_policy(:ticket,:rev,:destination)"),
+            {
+                "ticket": job.ticket,
+                "rev": job.rev,
+                "destination": result["destination"],
+            },
         )

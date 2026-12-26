@@ -7,6 +7,10 @@ import { Button } from "./ui";
 const options = [
   ["policies", "Company policies"],
   [
+    "policy_monitor",
+    "Let the local supervisor check pending policies and recommend the next reviewer",
+  ],
+  [
     "policy_search",
     "Allow keyword and local semantic search of eligible policies",
   ],
@@ -40,6 +44,7 @@ export function FileAccess({
   function toggle(key: Choice, enabled: boolean) {
     if (!draft) return;
     const next = { ...draft, [key]: enabled };
+    if (!next.policies) next.policy_monitor = false;
     if (!next.policies) next.policy_search = false;
     if (!next.policy_search) next.policy_ai = false;
     if (!next.photos) next.directory_photos = false;
@@ -95,10 +100,12 @@ export function FileAccess({
           <>
             {options.map(([key, label]) => {
               const child =
+                key === "policy_monitor" ||
                 key === "policy_search" ||
                 key === "policy_ai" ||
                 key === "directory_photos";
               if (
+                (key === "policy_monitor" && !draft.policies) ||
                 (key === "policy_search" && !draft.policies) ||
                 (key === "policy_ai" && !draft.policy_search) ||
                 (key === "directory_photos" && !draft.photos)

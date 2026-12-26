@@ -1250,16 +1250,21 @@ async def test_file_access_dashboard(screen, workforce, account, companies):
         )
         await expect(search).to_have_count(0)
         await policies.check()
+        monitor = panel.get_by_label("Let the local supervisor", exact=False)
+        await monitor.check()
         await search.check()
         await policies.uncheck()
         await expect(search).to_have_count(0)
         await policies.check()
+        await expect(monitor).not_to_be_checked()
+        await monitor.check()
         await expect(search).not_to_be_checked()
         await panel.get_by_label("Private profile photos").check()
         await panel.get_by_role("button", name="Save file permissions").click()
         await expect(panel.get_by_text("File permissions saved.")).to_be_visible()
         await open_rules()
         await expect(policies).to_be_checked()
+        await expect(monitor).to_be_checked()
         await expect(search).not_to_be_checked()
         await expect(panel.get_by_label("Private profile photos")).to_be_checked()
         assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -1599,3 +1604,47 @@ async def test_policy_answers_mobile(
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await panel.get_by_text("Open source", exact=True).click()
     await expect(panel.locator("mark")).to_have_text("Close the garden gate.")
+
+
+async def test_policy_supervisor_mobile(
+    mobile_library, policy_library, account, schedule_api, screen
+):
+    from easehr.modules.organisations.supervisor import route_policy
+
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    assert (
+        await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            version=1,
+            policies=True,
+            policy_monitor=True,
+            policy_search=False,
+            cvs=False,
+            photos=False,
+            directory_photos=False,
+        )
+    ).status_code == 200
+    assert (
+        await call(
+            "hr",
+            "submit",
+            version=1,
+            content={"title": "Garden", "body": "Close the gate."},
+        )
+    ).status_code == 200
+    await open_as("owner")
+    await expect(
+        panel.get_by_text("Awaiting a local worker", exact=False)
+    ).to_be_visible()
+    assert await route_policy(account[2])
+    await panel.get_by_text("Refresh policies").click()
+    await expect(
+        panel.get_by_text("The Root Owner should check", exact=False)
+    ).to_be_visible()
+    await panel.get_by_text("View versions").click()
+    await panel.get_by_text("Review impact", exact=True).click()
+    await expect(panel.get_by_role("region", name="Policy impact")).to_be_visible()
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

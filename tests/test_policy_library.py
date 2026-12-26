@@ -787,3 +787,146 @@ async def test_policy_impact_gap_and_offline_fallback(monkeypatch):
     draft["starts_on"] = current["expires_on"]
     adjacent = await policy_impact.analyse(None, result)
     assert not any("gap" in check for check in adjacent["checks"])
+
+
+async def test_policy_supervisor(policy_library, account, companies, schedule_api):
+    import asyncio
+
+    from easehr.modules.organisations.supervisor import route_policy
+
+    call, enable, _ = policy_library
+    await enable()
+    await enable(org=companies[1])
+    runtime = account[2]
+
+    async def monitor(version, enabled):
+        result = await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            version=version,
+            policies=True,
+            policy_search=False,
+            policy_monitor=enabled,
+            cvs=False,
+            photos=False,
+            directory_photos=False,
+        )
+        assert result.json()["policy_monitor"] is enabled
+
+    async def advice():
+        row = (await call("hr")).json()["items"][0]
+        assert row["status"] == "pending"
+        return row["supervisor"]
+
+    assert (
+        await call("owner", "workflow", version=0, route="security")
+    ).status_code == 200
+    draft = (await call("hr", "submit", version=1, content=CONTENT)).json()["items"][0]
+    assert "supervisor" not in draft
+    assert not await route_policy(runtime)
+    await monitor(1, True)
+    assert await advice() is None
+    async with runtime.begin() as db:
+        job = (await db.execute(text("SELECT * FROM public.next_policy_event()"))).one()
+        assert set(job.flags) == {"security", "invalid", "late", "overlap"}
+        assert all(isinstance(value, bool) for value in job.flags.values())
+        assert not await db.scalar(
+            text("SELECT public.guide_policy(:ticket,:rev,'owner')"),
+            {"ticket": job.ticket, "rev": job.rev},
+        )
+    assert sum(await asyncio.gather(route_policy(runtime), route_policy(runtime))) == 1
+    first = await advice()
+    assert first["next"] == "security"
+    assert not await route_policy(runtime)
+    assert await advice() == first
+    assert (await call("owner", organisation_id=str(companies[1]))).json()[
+        "items"
+    ] == []
+    assert "supervisor" not in (await call("security", "queue")).json()["items"][0]
+    assert (await call("owner", "approve", **ref(draft))).status_code == 403
+    assert (await call("security", "endorse", **ref(draft))).status_code == 200
+    assert await advice() is None
+    assert await route_policy(runtime)
+    assert (await advice())["next"] == "owner"
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE memberships SET security_reviewer=false WHERE organisation_id=:org AND role='admin'"
+            ),
+            {"org": companies[0]},
+        )
+    assert await advice() is None
+    assert await route_policy(runtime)
+    assert (await advice())["next"] == "signer"
+    assert (await call("owner", "approve", **ref(draft))).status_code == 403
+    await monitor(2, False)
+    assert "supervisor" not in (await call("hr")).json()["items"][0]
+    assert not await route_policy(runtime)
+    await monitor(3, True)
+    assert await advice() is None
+    assert (await call("owner", "return", **ref(draft))).status_code == 200
+    assert not await route_policy(runtime)
+
+
+async def test_policy_supervisor_retry_budget(monkeypatch, caplog):
+    from easehr.modules.organisations import deadlines
+
+    delays = []
+
+    async def unavailable(sessions):
+        raise OSError("private event")
+
+    async def sleep(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(deadlines, "route_policy", unavailable)
+    monkeypatch.setattr(deadlines.asyncio, "sleep", sleep)
+    await deadlines.monitor_policies(None)
+    assert delays == [2, 4, 8, 16]
+    assert "Policy monitoring paused" in caplog.text
+    assert "private event" not in caplog.text
+
+
+async def test_policy_supervisor_conflict(policy_library, account, schedule_api):
+    from easehr.modules.organisations.supervisor import route_policy, supervisor
+
+    call, _, _ = policy_library
+    assert (
+        await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            version=0,
+            policies=True,
+            policy_search=False,
+            policy_monitor=True,
+            cvs=False,
+            photos=False,
+            directory_photos=False,
+        )
+    ).status_code == 200
+
+    async def submit():
+        return (
+            await call(
+                "hr", "submit", version=1, content=CONTENT, audience={"topic": "GATE"}
+            )
+        ).json()["items"][0]
+
+    first = await submit()
+    second = await submit()
+    assert (await call("owner", "approve", **ref(first))).status_code == 200
+    assert await route_policy(account[2])
+
+    async def next_step():
+        history = (await call("hr", "history", policy_id=second["policy_id"])).json()
+        return history["items"][0]["supervisor"]
+
+    assert (await next_step())["next"] == "overlap"
+    assert (await call("owner", "withdraw", **ref(first))).status_code == 200
+    assert await next_step() is None
+    assert await route_policy(account[2])
+    assert (await next_step())["next"] == "owner"
+    flags = {"late": True, "overlap": True, "invalid": False, "security": False}
+    assert await supervisor.ainvoke({"policy": flags}) == {"destination": "dates"}

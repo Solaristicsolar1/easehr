@@ -217,7 +217,20 @@ type Receipt = {
   paused: boolean;
   acknowledged_at: string | null;
 };
+const recommendations = {
+  dates:
+    "The proposed dates have passed. Return this draft to HR for new dates.",
+  overlap:
+    "Another policy overlaps this one. Ask HR to check the audience and dates.",
+  signer:
+    "The previous reviewer no longer qualifies. Return this draft for a fresh review.",
+  security:
+    "An independent security reviewer needs to check this draft before the Root Owner decides.",
+  owner:
+    "The Root Owner should check the impact before deciding whether to publish.",
+};
 type Version = {
+  supervisor?: { next: keyof typeof recommendations; at: string } | null;
   acknowledged_at?: string | null;
   review_route?: Route;
   endorsed_at?: string;
@@ -769,12 +782,35 @@ export function Policies({
                     {new Date(date).toLocaleDateString()}
                   </p>
                   <p>{describe(item.audience)}</p>
-                  {item.review_route && status === "pending" && (
-                    <p>
-                      {waiting
-                        ? "Waiting for security review"
-                        : "Ready for Root Owner review"}
-                    </p>
+                  {item.supervisor !== undefined ? (
+                    <div className="policyAnswer">
+                      <strong>Policy supervisor</strong>
+                      {item.supervisor ? (
+                        <>
+                          <p>{recommendations[item.supervisor.next]}</p>
+                          <small>
+                            Recommendation updated{" "}
+                            <time dateTime={item.supervisor.at}>
+                              {new Date(item.supervisor.at).toLocaleString()}
+                            </time>
+                          </small>
+                        </>
+                      ) : (
+                        <p>
+                          Awaiting a local worker check. Refresh the library or
+                          continue with manual review.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    item.review_route &&
+                    status === "pending" && (
+                      <p>
+                        {waiting
+                          ? "Waiting for security review"
+                          : "Ready for Root Owner review"}
+                      </p>
+                    )
                   )}
                   {item.endorsed_at && (
                     <p>

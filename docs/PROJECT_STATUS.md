@@ -118,6 +118,9 @@ commit and CI before continuing.
   HR and Root Owners can compare a pending policy to the current rule,
   check coverage counts and review optional local model suggestions.
   Keep employee records, CVs and photos outside policy search.
+- **Completed** — [6.12C.6 local policy event supervision](EASEHR_ENGINEERING_PROGRESS_58.md).
+  Owners can enable automatic review recommendations. The worker rechecks
+  pending versions and signer access. Publication still requires a human.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
