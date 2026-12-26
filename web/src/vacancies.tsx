@@ -1,3 +1,4 @@
+import { Applicants } from "./applicants";
 import { useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { AccessError } from "./account";
@@ -47,6 +48,9 @@ type Row = {
     company: string;
     listing: string;
     published_at: string;
+    assigned: boolean;
+    mode: "none" | "optional" | "required" | null;
+    note_required: boolean;
     country: string;
   };
   submitted_at: string;
@@ -154,7 +158,7 @@ export function Vacancies({
       setNotice(
         error instanceof AccessError && error.status === 400
           ? "Check the fields. Use plain text without links, contact details or markup."
-          : "Could not confirm this request. Check access, dates and the latest version before retrying. A fresh passkey sign-in may be needed.",
+          : "Could not confirm this request. Check access, dates and the latest version. Intake needs an application key and CV uploads need file permission. A fresh passkey sign-in may be needed.",
       );
     } finally {
       setBusy(false);
@@ -411,6 +415,30 @@ export function Vacancies({
                       )}
                     </p>
                   )}
+                  {row.publication && (
+                    <p>
+                      {row.publication.mode
+                        ? "Intake settings · " +
+                          {
+                            none: "No CV",
+                            optional: "Optional CV",
+                            required: "Required CV",
+                          }[row.publication.mode] +
+                          " · " +
+                          (row.publication.note_required
+                            ? "Note required"
+                            : "Note optional")
+                        : "Applications closed"}
+                    </p>
+                  )}
+                  {hr && history && row.publication?.assigned && (
+                    <Applicants
+                      org={company.id}
+                      listing={row.publication.listing}
+                      session={session}
+                      lock={lock}
+                    />
+                  )}
                   {row.reason && (
                     <p>Requested change · {reasons[row.reason]}</p>
                   )}
@@ -471,6 +499,9 @@ export function Vacancies({
                               ...(decision.action === "publish"
                                 ? {
                                     confirmed: form.has("confirmed"),
+                                    cv_mode: form.get("cv_mode") || null,
+                                    note_required:
+                                      form.get("note_required") === "yes",
                                     country: String(
                                       form.get("country"),
                                     ).toUpperCase(),
@@ -490,8 +521,10 @@ export function Vacancies({
                             <>
                               <p>
                                 Anyone who can reach the careers server can read
-                                this job and the company name. Applications are
-                                closed in this demo.
+                                this job and the company name. Only the HR
+                                author can review applications. CV uploads
+                                require company CV permissions and a running
+                                scanner.
                               </p>
                               <label>
                                 Country code (two letters)
@@ -502,6 +535,26 @@ export function Vacancies({
                                   maxLength={2}
                                   placeholder="NG"
                                 />
+                              </label>
+                              <label>
+                                Application settings
+                                <select name="cv_mode" defaultValue="">
+                                  <option value="">Applications closed</option>
+                                  <option value="none">
+                                    Accept applications without CVs
+                                  </option>
+                                  <option value="optional">
+                                    Accept an optional CV
+                                  </option>
+                                  <option value="required">Require a CV</option>
+                                </select>
+                              </label>
+                              <label>
+                                Candidate note
+                                <select name="note_required" defaultValue="no">
+                                  <option value="no">Optional</option>
+                                  <option value="yes">Required</option>
+                                </select>
                               </label>
                               <label className="reportCheck">
                                 <input

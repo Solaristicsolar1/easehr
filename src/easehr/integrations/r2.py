@@ -30,7 +30,12 @@ def configured(environment: str):
 
 
 class DocumentStore:
-    def __init__(self, settings: StorageSettings, *, transport=None):
+    def __init__(
+        self, settings: StorageSettings, *, transport=None, category="employee-pdf"
+    ):
+        if category not in {"employee-pdf", "candidate-cv"}:
+            raise ValueError("Unknown storage category")
+        self._category = category
         self.companies = settings.r2_document_companies
         self._transport = transport
         self._root = f"https://{settings.r2_account_id}.r2.cloudflarestorage.com/{settings.r2_bucket_name}"
@@ -78,8 +83,8 @@ class DocumentStore:
             return None
         if company not in self.companies or not isinstance(document, UUID):
             return None
-        prefix = sha256(b"employee-pdf:" + company.bytes).hexdigest()
-        url = f"{self._root}/employee-pdf/v1/{prefix}/{document.hex}"
+        prefix = sha256(self._category.encode() + b":" + company.bytes).hexdigest()
+        url = f"{self._root}/{self._category}/v1/{prefix}/{document.hex}"
         headers = {"Accept-Encoding": "identity"}
         if match is not None:
             headers["If-Match"] = match

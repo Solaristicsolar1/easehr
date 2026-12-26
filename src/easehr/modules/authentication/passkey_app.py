@@ -39,6 +39,7 @@ from easehr.modules.authentication.sessions import (
 )
 from easehr.modules.authentication.verification_api import _csp_hash
 from easehr.modules.organisations import (
+    applications,
     attendance,
     attendance_keys,
     complaints,
@@ -101,6 +102,7 @@ async def lifespan(app: FastAPI):
         mailer = LocalSmtpTransport(LocalEmailSettings())
         app.state.case_key = settings.case_key
         app.state.document_key = settings.document_key
+        app.state.cv_store = applications.cv_store()
         app.state.document_store = r2.configured(settings.environment)
         app.state.onboard = mailer.onboard
         app.state.ownership_notice = mailer.notify_ownership
@@ -458,6 +460,26 @@ async def dispatch(
                 if path == "/leave-summary":
                     result = leave.summary(result)
                 return JSONResponse(result, headers=HEADERS)
+        if path == "/applications":
+            result = await applications.review(
+                service,
+                previous,
+                data,
+                expected_session,
+                getattr(request.app.state, "cv_store", None),
+            )
+            if isinstance(result, bytes):
+                return Response(
+                    result,
+                    media_type="application/octet-stream",
+                    headers={
+                        **HEADERS,
+                        "Content-Disposition": 'attachment; filename="candidate-cv.pdf"',
+                        "Content-Security-Policy": "default-src 'none'; sandbox",
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
+            return JSONResponse(result, headers=HEADERS) if result else denied()
         if path == "/vacancies":
             result = await vacancies.operate(
                 service,

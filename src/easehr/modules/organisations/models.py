@@ -919,3 +919,23 @@ class CareersListing(Base):
     country: Mapped[str] = mapped_column(Text)
     closes_on: Mapped[date]
     posting: Mapped[dict] = mapped_column(JSONB)
+    cv_mode: Mapped[str | None] = mapped_column(Text)
+    note_required: Mapped[bool] = mapped_column(server_default=text("false"))
+    reviewer_id: Mapped[UUID | None]
+    reviewer_epoch: Mapped[UUID | None]
+    intake_tag: Mapped[bytes | None]
+
+
+class CandidateApplication(Base):
+    __tablename__ = "candidate_applications"
+    __table_args__ = (UniqueConstraint("listing_id", "email_tag"),)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    listing_id: Mapped[UUID] = mapped_column(
+        ForeignKey("careers_listings.listing_id", ondelete="CASCADE")
+    )
+    email_tag: Mapped[bytes]
+    details: Mapped[bytes]
+    cv: Mapped[bytes | None]
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

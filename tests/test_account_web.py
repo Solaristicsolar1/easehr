@@ -1262,7 +1262,10 @@ async def test_vacancy_preview(
     await queue.get_by_text("Approve privately", exact=True).click()
     await queue.get_by_text("Confirm decision").click()
     await expect(queue.get_by_text("Approved privately", exact=True)).to_be_visible()
+    monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
     await queue.get_by_text("Publish to careers", exact=True).click()
+    await queue.get_by_label("Application settings").select_option("none")
+    await queue.get_by_label("Candidate note").select_option("yes")
     await queue.get_by_label("Country code", exact=False).fill("NG")
     await queue.get_by_role("checkbox").check()
     await queue.get_by_text("Confirm decision").click()
@@ -1277,7 +1280,13 @@ async def test_vacancy_preview(
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=portal)) as public:
 
         async def visit(route):
-            reply = await public.get(route.request.url)
+            req = route.request
+            reply = await public.request(
+                req.method,
+                req.url,
+                headers=await req.all_headers(),
+                content=req.post_data_buffer,
+            )
             await route.fulfill(
                 status=reply.status_code,
                 headers=dict(reply.headers),
@@ -1299,8 +1308,23 @@ async def test_vacancy_preview(
         assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
         await screen.get_by_text("All openings", exact=False).click()
         await expect(screen).to_have_url(company_url)
+        await screen.goto(job_url)
+        await screen.get_by_label("Full name").fill("Practice Ada")
+        await screen.get_by_label("Email address").fill("practice@example.com")
+        await screen.get_by_label("Why are you interested?", exact=False).fill(
+            "Building useful tools."
+        )
+        await screen.get_by_role("checkbox").check()
+        await screen.get_by_text("Submit application", exact=True).click()
+        await expect(screen.get_by_text("Thank you for applying")).to_be_visible()
         await screen.unroute("http://127.0.0.1:8001/**", visit)
     await open_company("hr")
+    await queue.get_by_text("Open reviews").click()
+    await queue.get_by_text("Review versions").click()
+    await queue.get_by_text("Review applications").click()
+    await expect(queue.get_by_text("Practice Ada")).to_be_visible()
+    await queue.get_by_text("Hide applications").click()
+    await expect(queue.get_by_text("Practice Ada")).to_have_count(0)
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await screen.get_by_role("button", name="All companies").click()
     await expect(panel).to_have_count(0)

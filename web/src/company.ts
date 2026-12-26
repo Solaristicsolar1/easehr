@@ -236,6 +236,7 @@ export async function companyRequest(
     | "cases"
     | "attendance"
     | "attendance-keys"
+    | "applications"
     | "vacancies"
     | "vacancy-draft"
     | "file-access"
@@ -252,6 +253,7 @@ export async function companyRequest(
   signal?: AbortSignal,
 ) {
   const timeout = AbortSignal.timeout(
+    action === "applications" ||
     action === "vacancy-draft" ||
       (action === "policies" &&
         (data as { action?: string }).action === "answer")

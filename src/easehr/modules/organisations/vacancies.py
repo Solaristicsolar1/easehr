@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 from sqlalchemy import text
 
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
+from easehr.modules.organisations import applications
 from easehr.modules.organisations.vacancy_drafts import Line
 from easehr.modules.organisations.workforce import Company
 
@@ -81,6 +82,8 @@ class Publish(Decision):
     action: Literal["publish"]
     country: str = Field(pattern=r"^[A-Z]{2}$")
     confirmed: bool
+    cv_mode: Literal["none", "optional", "required"] | None = None
+    note_required: bool = False
 
     @field_validator("country")
     @classmethod
@@ -197,9 +200,12 @@ async def operate(service, cookie, body, key, sid):
             ):
                 return None
             # Never take public copy from the browser. Use the authenticated version.
+            secret = applications.key() if request.cv_mode else None
+            if request.cv_mode and not secret:
+                return None
             published = await db.scalar(
                 text(
-                    """SELECT public.publish_vacancy(:sid,:org,:job,:rev,:token,:closing,:region,CAST(:content AS jsonb))"""
+                    """SELECT public.publish_for_intake(:sid,:org,:job,:rev,:token,:closing,:region,CAST(:content AS jsonb),:mode,:note,:tag)"""
                 ),
                 {
                     "sid": sid,
@@ -209,6 +215,9 @@ async def operate(service, cookie, body, key, sid):
                     "token": receipt,
                     "closing": date.fromisoformat(current["closes_on"]),
                     "region": request.country,
+                    "mode": request.cv_mode,
+                    "note": request.note_required,
+                    "tag": applications.tag(secret) if secret else None,
                     "content": json.dumps(current["content"]),
                 },
             )
@@ -221,7 +230,7 @@ async def operate(service, cookie, body, key, sid):
         ]
         if tokens:
             links = await db.scalar(
-                text("SELECT public.careers_links(:sid,:org,:tokens)"),
+                text("SELECT public.application_links(:sid,:org,:tokens)"),
                 {"sid": sid, "org": org, "tokens": tokens},
             )
             if links is None:

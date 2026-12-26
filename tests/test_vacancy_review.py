@@ -249,3 +249,204 @@ async def test_vacancy_public_expiry(vacancy_review, account):
                 "SELECT has_table_privilege(current_user,'careers_listings','SELECT,UPDATE,INSERT,DELETE')"
             )
         )
+
+
+@pytest.mark.parametrize("remote", [True, False])
+async def test_candidate_intake(
+    vacancy_review,
+    account,
+    companies,
+    schedule_api,
+    attendance_api,
+    monkeypatch,
+    remote,
+):
+    import runpy
+    import secrets
+    from pathlib import Path
+
+    import httpx
+
+    from easehr.core.integration_config import StorageSettings
+    from easehr.integrations.r2 import DocumentStore
+    from easehr.modules.organisations import documents
+
+    monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
+    portal = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
+    )["app"]
+    portal.state.sessions = account[2]
+    pdf = runpy.run_path(str(Path(__file__).with_name("test_documents.py")))["sample"]()
+    objects = {}
+
+    def handle(request):
+        path = request.url.path
+        assert path.startswith("/private-demo/candidate-cv/v1/")
+        if request.method == "PUT":
+            assert pdf not in request.content
+            objects[path] = request.content
+            return httpx.Response(200)
+        return httpx.Response(200, content=objects[path])
+
+    if remote:
+        store = DocumentStore(
+            StorageSettings(
+                r2_document_companies={companies[0]},
+                r2_account_id=secrets.token_hex(16),
+                r2_access_key_id=secrets.token_hex(16),
+                r2_secret_access_key=secrets.token_hex(32),
+                r2_bucket_name="private-demo",
+            ),
+            transport=httpx.MockTransport(handle),
+            category="candidate-cv",
+        )
+        portal.state.cv_store = store
+        monkeypatch.setattr(
+            attendance_api._transport.app.state, "cv_store", store, raising=False
+        )
+
+    call, _ = vacancy_review
+    row = (await call("hr", "submit", **posting())).json()["items"][0]
+    ref = reference(row)
+    assert (await call("owner", "approve", **ref)).status_code == 200
+
+    async def publish():
+        return await call(
+            "owner",
+            "publish",
+            **ref,
+            country="NG",
+            confirmed=True,
+            cv_mode="required",
+            note_required=True,
+        )
+
+    assert (await publish()).status_code == 403
+
+    async def permission(version, cvs):
+        assert (
+            await schedule_api(
+                "owner",
+                "configure",
+                "file-access",
+                version=version,
+                cvs=cvs,
+                policies=False,
+                policy_search=False,
+                photos=False,
+                directory_photos=False,
+            )
+        ).status_code == 200
+
+    await permission(0, True)
+    pub = (await publish()).json()["items"][0]["publication"]
+    path = f"/careers/{pub['company']}/{pub['listing']}"
+
+    async def inbox(actor="hr", **extra):
+        return await schedule_api(
+            actor, "list", "applications", listing_id=pub["listing"], **extra
+        )
+
+    async def download(id):
+        return await schedule_api(
+            "hr",
+            "download",
+            "applications",
+            listing_id=pub["listing"],
+            application_id=id,
+        )
+
+    origin = "http://127.0.0.1:8001"
+    clean = False
+
+    async def scan(data):
+        assert data == pdf
+        return clean
+
+    monkeypatch.setattr(documents, "scan", scan)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=portal), base_url=origin
+    ) as api:
+
+        async def apply(file=pdf, source=origin, **fields):
+            body = {
+                "name": "Demo Ada",
+                "email": "Ada@example.com",
+                "note": "I enjoy Python.",
+                "consent": "yes",
+            } | fields
+            files = {k: (None, v) for k, v in body.items()}
+            if file is not None:
+                files["cv"] = ("hidden.pdf", file, "application/pdf")
+            return await api.post(
+                path + "/apply", headers={"origin": source}, files=files
+            )
+
+        assert "Submit application" in (await api.get(path)).text
+        assert (await apply(source="https://example.com")).status_code == 403
+        for result in (
+            await apply(None),
+            await apply(b"bad"),
+            await apply(note=""),
+            await apply(consent="no"),
+            await apply(),
+            await apply(reviewer="me"),
+        ):
+            assert result.status_code == 400
+        assert not objects
+        clean = True
+        if remote:
+
+            async def unavailable(*args):
+                return False
+
+            with monkeypatch.context() as patch:
+                patch.setattr(DocumentStore, "put", unavailable)
+                assert (await apply()).status_code == 503
+                assert not (await inbox()).json()["items"]
+        a, b = await asyncio.gather(apply(), apply(email="ada@example.com"))
+        assert a.status_code == b.status_code == 200 and a.text == b.text
+        assert "Ada" not in a.text and "Ada" not in (await api.get(path)).text
+        assert len(objects) == int(remote)
+        for actor in ("owner", "self", "security", "weak", "manager"):
+            assert (await inbox(actor)).status_code == 403
+        assert (await inbox(organisation_id=str(companies[1]))).status_code == 403
+        response = await inbox()
+        assert response.headers["cache-control"] == "no-store"
+        (item,) = response.json()["items"]
+        assert item["name"] == "Demo Ada" and item["has_cv"]
+        assert "details" not in item
+        assert (await download(item["id"])).content == pdf
+        assert (await download(str(uuid4()))).status_code == 403
+        async with account[1].begin() as db:
+            saved = (
+                await db.execute(
+                    text("SELECT details,cv FROM candidate_applications WHERE id=:id"),
+                    {"id": item["id"]},
+                )
+            ).one()
+            assert (
+                b"Demo Ada" not in saved.details
+                and b"@example.com" not in saved.details
+            )
+            assert pdf not in saved.cv
+
+        async def revoke(data):
+            await permission(1, False)
+            return True
+
+        monkeypatch.setattr(documents, "scan", revoke)
+        assert (await download(item["id"])).status_code == 403
+        assert not (await inbox()).json()["items"][0]["has_cv"]
+        assert (await apply(email="new@example.com")).status_code == 400
+        await permission(2, True)
+        assert (await call("owner", "withdraw", **ref)).status_code == 200
+        assert (await apply(email="new@example.com")).status_code == 400
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE memberships SET site_epoch=gen_random_uuid() WHERE role='hr' AND organisation_id=:org"
+                ),
+                {"org": companies[0]},
+            )
+        assert (await inbox()).status_code == 403

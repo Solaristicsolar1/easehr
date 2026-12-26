@@ -10,7 +10,10 @@
 <body>
 <header><div class="bar"><strong>Ease<span>HR</span></strong><span>Careers</span></div></header>
 <main>
-{% if error %}
+{% if received %}
+<h1>Thank you for applying</h1>
+<p>We keep one application per email address for this job. If you applied before, your first submission stays on file.</p>
+{% elif error %}
 <h1>{{ error }}</h1><p>Check the link or ask the employer for current openings.</p>
 {% elif job %}
 <a class="back" href="{{ path }}">← All openings at {{ company }}</a>
@@ -27,6 +30,22 @@
 <ul>{% for item in job.content.requirements %}<li>{{ item }}</li>{% endfor %}</ul>
 {% endif %}
 </article>
+{% if intake %}
+<form action="{{ path }}/{{ job.id }}/apply" method="post" enctype="multipart/form-data" autocomplete="off">
+<h2>Apply for this role</h2>
+<p>Use fictional details only. The assigned HR reviewer can read your submission for 90 days.</p>
+<label>Full name<input name="name" maxlength="100" required></label>
+<label>Email address<input name="email" type="email" maxlength="254" required></label>
+<label>Why are you interested?{% if not intake.note %} (optional){% endif %}
+<textarea name="note" rows="4" maxlength="1000" {% if intake.note %}required{% endif %}></textarea></label>
+{% if intake.mode != "none" %}
+<label>CV (PDF{% if intake.mode == "optional" %}, optional{% endif %})<input type="file" name="cv" accept="application/pdf" {% if intake.mode == "required" %}required{% endif %}></label>
+<small>Up to 2 MiB. Use a simple PDF without links, forms or passwords. Files must pass a malware scan.</small>
+{% endif %}
+<label class="check"><input name="consent" type="checkbox" value="yes" required>I agree to share these fictional details with {{ company }} for this application.</label>
+<button type="submit">Submit application</button>
+</form>
+{% else %}<p>Applications are closed for this role.</p>{% endif %}
 {% else %}
 <p class="eyebrow">Careers at</p>
 <h1>{{ company }}</h1>
@@ -41,7 +60,7 @@
 {% endfor %}
 {% if more %}<a class="more" href="{{ path }}?after={{ jobs[-1].id }}">More openings →</a>{% endif %}
 {% endif %}
-<footer>Practice portal · These fictional roles do not accept applications.</footer>
+<footer>Practice portal · Fictional roles only. Do not send real personal information.</footer>
 </main>
 </body>
 </html>

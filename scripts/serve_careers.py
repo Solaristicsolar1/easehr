@@ -1,5 +1,6 @@
 """Candidate-facing demo. No account routes, session cookies or document keys."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
@@ -10,9 +11,11 @@ from fastapi.responses import HTMLResponse, Response
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.formparsers import MultiPartException
 
 from easehr.core.config import Settings
 from easehr.database.session import create_database_engine, create_session_factory
+from easehr.modules.organisations import applications
 
 ROOT = Path(__file__).resolve().parent / "careers"
 TEMPLATE = Environment(loader=FileSystemLoader(ROOT), autoescape=True).get_template(
@@ -35,6 +38,8 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Local careers demo only")
     engine = create_database_engine(settings.database_url)
     try:
+        app.state.cv_store = applications.cv_store()
+        applications.key()
         app.state.sessions = create_session_factory(engine)
         yield
     finally:
@@ -56,9 +61,9 @@ async def boundary(request: Request, call_next):
     response.headers.update(
         {
             "Cache-Control": "no-store",
-            "Content-Security-Policy": "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+            "Content-Security-Policy": "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
             "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
+            "Referrer-Policy": "same-origin",
             "X-Robots-Tag": "noindex, nofollow",
         }
     )
@@ -129,6 +134,13 @@ async def page(
                 text("SELECT public.careers_page(:company,:listing,:cursor)"),
                 {"company": company, "listing": listing, "cursor": after},
             )
+        intake = (
+            await applications.gate(
+                request.app.state.sessions, company, listing, applications.key()
+            )
+            if data and listing
+            else None
+        )
     except (SQLAlchemyError, OSError):
         return HTMLResponse(
             TEMPLATE.render(error="Please try again later."), status_code=503
@@ -142,6 +154,7 @@ async def page(
     return HTMLResponse(
         TEMPLATE.render(
             company=data["company"],
+            intake=intake,
             path=f"/careers/{company}",
             jobs=jobs,
             job=jobs[0] if listing else None,
@@ -150,4 +163,34 @@ async def page(
             modes=MODES,
             terms=TERMS,
         )
+    )
+
+
+@app.post("/careers/{company:uuid}/{listing:uuid}/apply")
+async def apply(request: Request, company: UUID, listing: UUID):
+    if (
+        request.headers.get("origin") != f"http://{HOST}"
+        or request.url.query
+        or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+        or not request.headers.get("content-type", "").startswith(
+            "multipart/form-data;"
+        )
+    ):
+        return Response(status_code=403)
+    try:
+        async with asyncio.timeout(30):
+            if await applications.submit(request, company, listing):
+                return HTMLResponse(TEMPLATE.render(received=True))
+    except (MultiPartException, ValueError):
+        pass
+    except (OSError, SQLAlchemyError):
+        return HTMLResponse(
+            TEMPLATE.render(error="Application service unavailable. Try again later."),
+            status_code=503,
+        )
+    return HTMLResponse(
+        TEMPLATE.render(
+            error="Unable to accept this application. Check the listing, details and PDF or try again later."
+        ),
+        status_code=400,
     )

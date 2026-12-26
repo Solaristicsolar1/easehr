@@ -630,6 +630,16 @@ async def vacancy_review(schedule_api, attendance_api, companies, account, monke
     finally:
         async with account[1].begin() as db:
             await db.execute(
+                text(
+                    "DELETE FROM file_scopes WHERE kind='cv' AND organisation_id=ANY(:ids)"
+                ),
+                {"ids": list(companies[:2])},
+            )
+            await db.execute(
+                text("DELETE FROM file_rules WHERE organisation_id=ANY(:ids)"),
+                {"ids": list(companies[:2])},
+            )
+            await db.execute(
                 text("DELETE FROM vacancy_versions WHERE organisation_id=ANY(:ids)"),
                 {"ids": list(companies[:2])},
             )
