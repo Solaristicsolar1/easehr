@@ -50,7 +50,7 @@
 <textarea name="note" rows="4" maxlength="1000" {% if intake.note %}required{% endif %}></textarea></label>
 {% if intake.mode != "none" %}
 <label>CV (PDF{% if intake.mode == "optional" %}, optional{% endif %})<input type="file" name="cv" accept="application/pdf" {% if intake.mode == "required" %}required{% endif %}></label>
-<small>Up to 2 MiB. Use a simple PDF without links, forms or passwords. Files must pass a malware scan.</small>
+<small>Up to 2 MiB. Use a simple PDF without links, forms or passwords. Files must pass a malware scan. HR can use local AI to find passages related to this job. A person reviews the evidence.</small>
 {% endif %}
 <label class="check"><input name="consent" type="checkbox" value="yes" required>I agree to share these fictional details with {{ company }} for this application.</label>
 <button type="submit">Submit application</button>

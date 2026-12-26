@@ -132,7 +132,8 @@ commit and CI before continuing.
 - **Completed** — [6.12E.3 local candidate intake](EASEHR_ENGINEERING_PROGRESS_62.md).
   Owners choose requirements. The assigned HR author can review encrypted submissions.
 - **Completed** — [6.12E.4 candidate email codes and optional cleanup](EASEHR_ENGINEERING_PROGRESS_63.md).
-- **Next** — Scope a recruitment agent that extracts job-related evidence from fictional CVs for HR review.
+- **Completed** — [6.12E.5 local CV evidence review](EASEHR_ENGINEERING_PROGRESS_64.md).
+- **Next** — Add a private HR review record with explicit approval before any interview invitation.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

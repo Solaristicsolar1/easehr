@@ -1204,7 +1204,15 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
 
 
 async def test_vacancy_preview(
-    screen, workforce, draft_provider, vacancy_review, server, monkeypatch, account
+    screen,
+    workforce,
+    draft_provider,
+    vacancy_review,
+    server,
+    monkeypatch,
+    account,
+    schedule_api,
+    practice_cv,
 ):
     from datetime import UTC, datetime, timedelta
 
@@ -1264,7 +1272,26 @@ async def test_vacancy_preview(
     await expect(queue.get_by_text("Approved privately", exact=True)).to_be_visible()
     monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
     await queue.get_by_text("Publish to careers", exact=True).click()
-    await queue.get_by_label("Application settings").select_option("none")
+    from easehr.modules.organisations import documents
+
+    async def scan(pdf):
+        return pdf == practice_cv
+
+    monkeypatch.setattr(documents, "scan", scan)
+    assert (
+        await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            version=0,
+            cvs=True,
+            policies=False,
+            policy_search=False,
+            photos=False,
+            directory_photos=False,
+        )
+    ).status_code == 200
+    await queue.get_by_label("Application settings").select_option("optional")
     await queue.get_by_label("Candidate note").select_option("yes")
     await queue.get_by_label("Country code", exact=False).fill("NG")
     await queue.get_by_role("checkbox").check()
@@ -1327,11 +1354,41 @@ async def test_vacancy_preview(
         await screen.get_by_text("Submit application", exact=True).click()
         await expect(screen.get_by_text("Thank you for applying")).to_be_visible()
         await screen.unroute("http://127.0.0.1:8001/**", visit)
+        headers = {"origin": "http://127.0.0.1:8001"}
+        email = "practice2@example.com"
+        assert (
+            await public.post(
+                job_url + "/code", headers=headers, files={"email": (None, email)}
+            )
+        ).status_code == 200
+        submission = {
+            "email": email,
+            "code": codes[-1],
+            "name": "Demo Dee",
+            "note": "Practice",
+            "consent": "yes",
+        }
+        files = {k: (None, v) for k, v in submission.items()}
+        files["cv"] = ("practice.pdf", practice_cv, "application/pdf")
+        assert (
+            await public.post(job_url + "/apply", headers=headers, files=files)
+        ).status_code == 200
     await open_company("hr")
     await queue.get_by_text("Open reviews").click()
     await queue.get_by_text("Review versions").click()
     await queue.get_by_text("Review applications").click()
     await expect(queue.get_by_text("Practice Ada")).to_be_visible()
+    await queue.get_by_text("Find CV evidence").click()
+    evidence = queue.get_by_role("region", name="CV evidence")
+    await expect(evidence).to_contain_text(
+        "Built inventory tools with Python.", timeout=15000
+    )
+    await expect(evidence).not_to_contain_text("Interview notes")
+    await evidence.get_by_role("checkbox").check()
+    await expect(evidence).to_contain_text("Interview notes")
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await queue.get_by_text("Hide evidence").click()
+    await expect(evidence).to_have_count(0)
     await queue.get_by_text("Hide applications").click()
     await expect(queue.get_by_text("Practice Ada")).to_have_count(0)
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")

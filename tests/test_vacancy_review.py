@@ -253,6 +253,7 @@ async def test_vacancy_public_expiry(vacancy_review, account):
 
 @pytest.mark.parametrize("remote", [True, False])
 async def test_candidate_intake(
+    practice_cv,
     vacancy_review,
     account,
     companies,
@@ -276,7 +277,7 @@ async def test_candidate_intake(
         str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
     )["app"]
     portal.state.sessions = account[2]
-    pdf = runpy.run_path(str(Path(__file__).with_name("test_documents.py")))["sample"]()
+    pdf = practice_cv
     objects = {}
 
     def handle(request):
@@ -460,6 +461,33 @@ async def test_candidate_intake(
         (item,) = response.json()["items"]
         assert item["name"] == "Demo Ada" and item["has_cv"]
         assert "details" not in item
+
+        async def evidence(actor="hr", **fields):
+            params = {
+                "listing_id": pub["listing"],
+                "application_id": item["id"],
+            } | fields
+            return await schedule_api(actor, "evidence", "applications", **params)
+
+        for actor in ("owner", "manager", "self", "weak", "security"):
+            assert (await evidence(actor)).status_code == 403
+        assert (await evidence(organisation_id=str(companies[1]))).status_code == 403
+        assert (await evidence(listing_id=str(uuid4()))).status_code == 403
+        assert (await evidence(application_id=str(uuid4()))).status_code == 403
+        assert (await evidence(requirements=["Fake"])).status_code != 200
+        report = await evidence()
+        assert report.headers["cache-control"] == "no-store"
+        assert report.json()["items"] == [
+            {
+                "requirement": "Python",
+                "source": {
+                    "kind": "terms",
+                    "page": 1,
+                    "quote": "Built inventory tools with Python.",
+                },
+            }
+        ]
+        assert "Ada" not in report.text and "rank me" not in report.text
         assert (await download(item["id"])).content == pdf
         assert (await download(str(uuid4()))).status_code == 403
         async with account[1].begin() as db:
@@ -475,15 +503,26 @@ async def test_candidate_intake(
             )
             assert pdf not in saved.cv
 
-        async def revoke(data):
+        from easehr.modules.organisations import cv_evidence
+
+        async def revoke_after_read(pdf, requirements):
             await permission(1, False)
+            return {"mode": "manual", "items": []}
+
+        with monkeypatch.context() as patch:
+            patch.setattr(cv_evidence, "coordinate", revoke_after_read)
+            assert (await evidence()).status_code == 403
+        await permission(2, True)
+
+        async def revoke(data):
+            await permission(3, False)
             return True
 
         monkeypatch.setattr(documents, "scan", revoke)
         assert (await download(item["id"])).status_code == 403
         assert not (await inbox()).json()["items"][0]["has_cv"]
         assert (await apply(email="new@example.com")).status_code == 400
-        await permission(2, True)
+        await permission(4, True)
         assert (await call("owner", "withdraw", **ref)).status_code == 200
         assert (await apply(email="new@example.com")).status_code == 400
         async with account[1].begin() as db:

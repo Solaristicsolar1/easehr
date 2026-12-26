@@ -30,7 +30,7 @@ from easehr.core.config import EnvironmentSettings
 from easehr.core.integration_config import StorageSettings
 from easehr.integrations.r2 import DocumentStore
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
-from easehr.modules.organisations import documents
+from easehr.modules.organisations import cv_evidence, documents
 from easehr.modules.organisations.workforce import Company
 
 
@@ -308,7 +308,15 @@ class Download(Company):
     application_id: UUID
 
 
-INPUT = TypeAdapter(Annotated[Inbox | Download, Field(discriminator="action")])
+class Evidence(Company):
+    action: Literal["evidence"]
+    listing_id: UUID
+    application_id: UUID
+
+
+INPUT = TypeAdapter(
+    Annotated[Inbox | Download | Evidence, Field(discriminator="action")]
+)
 
 
 async def review(service, cookie, body, sid, store):
@@ -327,7 +335,9 @@ async def review(service, cookie, body, sid, store):
                 raise SessionChanged
             return await db.scalar(
                 text(
-                    "SELECT public.review_candidates(:sid,:org,:listing,:app,:cursor)"
+                    "SELECT public.cv_evidence(:sid,:org,:listing,:app)"
+                    if isinstance(request, Evidence)
+                    else "SELECT public.review_candidates(:sid,:org,:listing,:app,:cursor)"
                 ),
                 {
                     "sid": sid,
@@ -367,6 +377,9 @@ async def review(service, cookie, body, sid, store):
             and await documents.scan(raw)
             and await fetch() == result
         ):
+            if isinstance(request, Evidence):
+                report = await cv_evidence.coordinate(raw, result["requirements"])
+                return report if await fetch() == result else None
             return raw
     except InvalidTag:
         raise OSError("Application integrity check failed") from None

@@ -526,6 +526,7 @@
 .policyAnswer strong {
   color: light-dark(var(--ai-700), var(--dark-ai));
 }
+.vacancyReview .action.draftAction:enabled,
 .policyAnswer .action.draftAction:enabled {
   color: light-dark(var(--neutral-0), var(--dark-bg));
   background: light-dark(var(--ai-600), var(--dark-ai));
@@ -614,4 +615,43 @@
 }
 .vacancyReview [role="status"] {
   margin-top: 16px;
+}
+
+.cvEvidence h5 {
+  font-size: 1rem;
+  line-height: 1.4;
+  margin: 0;
+}
+.cvEvidence blockquote {
+  margin: 12px 0;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid light-dark(var(--ai-500), var(--dark-ai));
+  line-height: 1.6;
+  unicode-bidi: isolate;
+}
+.cvEvidence label.reportCheck {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding-block: 16px 6px;
+  cursor: pointer;
+}
+.cvEvidence input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.cvEvidence li {
+  margin-block: 10px;
+}
+.cvEvidence p {
+  margin-bottom: 8px;
+}
+.cvEvidence .policyItem {
+  padding-top: 14px;
+}
+.cvEvidence h4 {
+  font-size: 1.125rem;
+  margin: 0 0 12px;
 }
