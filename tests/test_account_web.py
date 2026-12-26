@@ -1543,3 +1543,53 @@ async def test_policy_vectors_mobile(
     await panel.get_by_text("Find passages").click()
     await panel.get_by_text("Open source", exact=True).click()
     await expect(panel.locator("mark")).to_have_text("Twenty days.")
+
+
+async def test_policy_answers_mobile(
+    mobile_library, policy_library, policy_provider, schedule_api, screen
+):
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    assert (
+        await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            version=1,
+            policies=True,
+            policy_search=True,
+            policy_ai=True,
+            cvs=False,
+            photos=False,
+            directory_photos=False,
+        )
+    ).status_code == 200
+    item = (
+        await call(
+            "hr",
+            "submit",
+            version=1,
+            content={"title": "Gate", "body": "Close the garden gate."},
+        )
+    ).json()["items"][0]
+    assert (
+        await call(
+            "owner",
+            "approve",
+            **{k: item[k] for k in ("file_id", "policy_id", "version")},
+        )
+    ).status_code == 200
+    await open_as("self")
+    await panel.get_by_text("Search policies", exact=True).click()
+    await panel.get_by_label("Policy keywords").fill("garden")
+    await panel.get_by_text("Find passages").click()
+    button = panel.get_by_text("Get a cited answer")
+    await expect(button).to_be_disabled()
+    assert not policy_provider
+    await panel.get_by_label("I reviewed this fictional content", exact=False).check()
+    await button.click()
+    await expect(panel.get_by_text("AI-selected policy answer")).to_be_visible()
+    assert len(policy_provider) == 1
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await panel.get_by_text("Open source", exact=True).click()
+    await expect(panel.locator("mark")).to_have_text("Close the garden gate.")

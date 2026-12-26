@@ -19,14 +19,17 @@ class Configure(Company):
     version: Revision
     policies: bool
     policy_search: bool
+    policy_ai: bool = False
     cvs: bool
     photos: bool
     directory_photos: bool
 
     @model_validator(mode="after")
     def check_parent(self) -> Self:
-        if (self.policy_search and not self.policies) or (
-            self.directory_photos and not self.photos
+        if (
+            (self.policy_ai and not self.policy_search)
+            or (self.policy_search and not self.policies)
+            or (self.directory_photos and not self.photos)
         ):
             raise ValueError("Enable the file category first")
         return self
@@ -46,8 +49,8 @@ class Read(Company):
 
 
 INPUT = TypeAdapter(Annotated[View | Configure | Read, Field(discriminator="action")])
-QUERY = """SELECT public.file_access(:sid,:company,:action,:version,:policies,:policy_search,
-    :cvs,:photos,:directory_photos,:kind,:file_id,:application_id)"""
+QUERY = """SELECT public.file_preferences(:sid,:company,:action,:version,:policies,:policy_search,
+    :cvs,:photos,:directory_photos,:kind,:file_id,:application_id,:policy_ai)"""
 
 
 def parameters(data):
@@ -59,6 +62,7 @@ def parameters(data):
             "version",
             "policies",
             "policy_search",
+            "policy_ai",
             "cvs",
             "photos",
             "directory_photos",

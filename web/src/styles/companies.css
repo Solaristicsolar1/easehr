@@ -514,3 +514,19 @@
   color: var(--primary-900);
   font-weight: 600;
 }
+.policyAnswer {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  background: light-dark(var(--ai-50), var(--dark-surface-raised));
+  color: var(--body);
+}
+.policyAnswer h3,
+.policyAnswer strong {
+  color: light-dark(var(--ai-700), var(--dark-ai));
+}
+.policyAnswer .action.draftAction:enabled {
+  color: light-dark(var(--neutral-0), var(--dark-bg));
+  background: light-dark(var(--ai-600), var(--dark-ai));
+}

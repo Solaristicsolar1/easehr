@@ -9,6 +9,7 @@ pytestmark = pytest.mark.anyio
 ON = {
     "policies": True,
     "policy_search": True,
+    "policy_ai": False,
     "cvs": True,
     "photos": True,
     "directory_photos": True,

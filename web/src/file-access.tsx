@@ -10,6 +10,10 @@ const options = [
     "policy_search",
     "Allow keyword and local semantic search of eligible policies",
   ],
+  [
+    "policy_ai",
+    "Allow Gemini to review fictional questions and policy excerpts after reader confirmation",
+  ],
   ["cvs", "Candidate CVs for assigned HR reviewers"],
   ["photos", "Private profile photos"],
   ["directory_photos", "Show photos people choose to share in the directory"],
@@ -37,6 +41,7 @@ export function FileAccess({
     if (!draft) return;
     const next = { ...draft, [key]: enabled };
     if (!next.policies) next.policy_search = false;
+    if (!next.policy_search) next.policy_ai = false;
     if (!next.photos) next.directory_photos = false;
     setDraft(next);
     setNotice("");
@@ -81,17 +86,21 @@ export function FileAccess({
       </div>
       <p>
         Enable the policy library for {company.name}. Policy search runs
-        locally. CVs, profile photos and AI answers are future features.
-        Existing employee documents keep their current rules.
+        locally. Optional AI answers send selected text to Google and may use
+        paid quota. Enable only for a fictional practice company. Existing
+        employee documents keep their current rules.
       </p>
       <fieldset disabled={busy} aria-busy={busy}>
         {draft ? (
           <>
             {options.map(([key, label]) => {
               const child =
-                key === "policy_search" || key === "directory_photos";
+                key === "policy_search" ||
+                key === "policy_ai" ||
+                key === "directory_photos";
               if (
                 (key === "policy_search" && !draft.policies) ||
+                (key === "policy_ai" && !draft.policy_search) ||
                 (key === "directory_photos" && !draft.photos)
               )
                 return null;

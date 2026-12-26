@@ -52,6 +52,7 @@ from easehr.modules.organisations import (
     onboarding,
     partial_leave,
     policies,
+    policy_answers,
     schedules,
     site_access,
     team_calendar,
@@ -546,6 +547,8 @@ async def dispatch(
             target = Revoke.model_validate_json(data).id if path == "/revoke" else None
             async with service.sessions.begin() as db:
                 return session_response(await manage(db, previous, path[1:], target))
+    except policy_answers.Limited:
+        return denied(429)
     except SessionChanged:
         return denied(401)
     except (ValidationError, json.JSONDecodeError):

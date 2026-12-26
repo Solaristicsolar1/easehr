@@ -250,7 +250,11 @@ export async function companyRequest(
   signal?: AbortSignal,
 ) {
   const timeout = AbortSignal.timeout(
-    action === "vacancy-draft" ? 70000 : 20000,
+    action === "vacancy-draft" ||
+      (action === "policies" &&
+        (data as { action?: string }).action === "answer")
+      ? 70000
+      : 20000,
   );
   const response = await fetch("/api/v1/companies/" + action, {
     method: "POST",

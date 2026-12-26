@@ -755,6 +755,7 @@ class FileRule(Base):
     )
     policies: Mapped[bool]
     policy_search: Mapped[bool]
+    policy_ai: Mapped[bool] = mapped_column(server_default=text("false"))
     cvs: Mapped[bool]
     photos: Mapped[bool]
     directory_photos: Mapped[bool]

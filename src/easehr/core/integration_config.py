@@ -36,6 +36,9 @@ class ServiceSettings(EnvironmentSettings):
 
 
 class AISettings(ServiceSettings):
+    ai_policy_companies: frozenset[UUID] = Field(
+        default_factory=frozenset, repr=False, exclude=True, max_length=100
+    )
     ai_provider: Literal["gemini"]
     ai_draft_companies: frozenset[UUID] = Field(
         default_factory=frozenset, repr=False, exclude=True, max_length=100

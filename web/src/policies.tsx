@@ -179,6 +179,7 @@ export function Policies({
   }>();
   const [workflow, setWorkflow] = useState<{ route: Route; version: number }>();
   const [semanticAvailable, setSemanticAvailable] = useState(false);
+  const [canAnswer, setCanAnswer] = useState(false);
   const [canSearch, setCanSearch] = useState(false);
   const [searching, setSearching] = useState(false);
   const [canReview, setCanReview] = useState(false);
@@ -270,6 +271,7 @@ export function Policies({
         setNotice("Acknowledgement saved for this version.");
       setWorkflow(data.workflow);
       setCanReview(data.can_review);
+      setCanAnswer(data.can_answer === true);
       setCanSearch(data.can_search === true);
       setSemanticAvailable(data.can_search_semantically === true);
       setQueue(action === "queue");
@@ -348,6 +350,7 @@ export function Policies({
       <fieldset disabled={busy} aria-busy={busy}>
         {searching ? (
           <PolicySearch
+            canAnswer={canAnswer}
             semanticAvailable={semanticAvailable}
             org={company.id}
             session={session}

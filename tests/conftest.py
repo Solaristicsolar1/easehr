@@ -596,3 +596,20 @@ async def policy_library(schedule_api, attendance_api, companies, account, monke
                     text(f"DELETE FROM {table} WHERE organisation_id=ANY(:ids)"),
                     {"ids": list(companies[:3])},
                 )
+
+
+@pytest.fixture
+def policy_provider(monkeypatch, companies, draft_provider):
+    import json
+
+    from easehr.modules.organisations import policy_answers
+
+    monkeypatch.setenv("EASEHR_AI_POLICY_COMPANIES", json.dumps([str(companies[0])]))
+    calls = []
+
+    async def fake(settings, payload):
+        calls.append(payload)
+        return {"source": 1, "sentence": "Close the garden gate."}
+
+    monkeypatch.setattr(policy_answers, "generate_json", fake)
+    return calls

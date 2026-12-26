@@ -23,7 +23,7 @@ from pydantic import (
 from sqlalchemy import text
 
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
-from easehr.modules.organisations import embeddings
+from easehr.modules.organisations import embeddings, policy_answers
 from easehr.modules.organisations.file_access import can_retrieve_policy
 from easehr.modules.organisations.passages import Search, Source, retrieve
 from easehr.modules.organisations.workforce import Company
@@ -161,6 +161,7 @@ INPUT = TypeAdapter(
     Annotated[
         Listing
         | Search
+        | policy_answers.Ask
         | Source
         | Profile
         | Assign
@@ -195,6 +196,16 @@ async def operate(service, cookie, body, key, expected_session):
     if key is None or expected_session is None:
         return None
     org = request.organisation_id
+    if isinstance(request, policy_answers.Ask):
+
+        async def search(query):
+            return await operate(
+                service, cookie, query.model_dump_json(), key, expected_session
+            )
+
+        return await policy_answers.answer(
+            service, cookie, expected_session, request, search
+        )
     cipher = AESGCM(
         HKDF(
             algorithm=hashes.SHA256(),
@@ -325,6 +336,9 @@ async def operate(service, cookie, body, key, expected_session):
                     {"sid": expected_session, "org": org},
                 )
             )
+            result["can_answer"] = result[
+                "can_search"
+            ] and await policy_answers.enabled(db, expected_session, org)
             result["can_search_semantically"] = result[
                 "can_search"
             ] and await embeddings.available(db)

@@ -112,7 +112,9 @@ commit and CI before continuing.
   Search eligible current policy text by keyword and reopen the exact source.
 - **Completed** — [6.12C.3 local embeddings and pgvector](EASEHR_ENGINEERING_PROGRESS_55.md).
   Optional English semantic search scores authorised passages in each request.
-- **Next** — 6.12C.4 grounded answers, then 6.12C.5 agent-assisted change
+- **Completed** — [6.12C.4 cited policy answers](EASEHR_ENGINEERING_PROGRESS_56.md).
+  Optional Gemini selection of a verified quote for fictional development data.
+- **Next** — 6.12C.5 agent-assisted change
   and impact analysis. Keep employee records,
   CVs and photos outside policy search.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with

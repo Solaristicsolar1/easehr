@@ -23,6 +23,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Reminders and employee policy acknowledgements](docs/EASEHR_ENGINEERING_PROGRESS_53.md)
 - [Search current policies and verify exact citations](docs/EASEHR_ENGINEERING_PROGRESS_54.md)
 - [Search by meaning with a local model and pgvector](docs/EASEHR_ENGINEERING_PROGRESS_55.md)
+- [Try a cited policy answer with Gemini](docs/EASEHR_ENGINEERING_PROGRESS_56.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)
