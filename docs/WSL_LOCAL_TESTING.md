@@ -1,6 +1,6 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/policy-passages` branch through migration
+Use this guide for the `feat/policy-vectors` branch through migration
 `0046_policy_sources`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
@@ -70,7 +70,7 @@ uv python install 3.12
 
 No separate installation of PostgreSQL, Mailpit, Python pip packages,
 FastAPI, LangGraph, Next.js, Redis, Celery, pgvector or an AI model is
-needed. Docker supplies PostgreSQL 16 and Mailpit. The lockfiles supply
+needed. Docker supplies PostgreSQL 16 with pgvector and Mailpit. The lockfiles supply
 the Python and web packages. ClamAV is optional for manual PDF tests.
 
 ## 3. Get the right branch
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/policy-passages
-git pull --ff-only origin feat/policy-passages
+git switch feat/policy-vectors
+git pull --ff-only origin feat/policy-vectors
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/policy-passages https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/policy-vectors https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -119,6 +119,13 @@ You do not need to activate .venv or run a second Node server.
 If uv rejects the lockfile, update uv with its original installer.
 The repository CI uses uv 0.13.9. Do not regenerate the lockfile to fix setup.
 
+To try optional local semantic search, run the following once. It downloads
+a verified English model of about 30 MB. Keyword search works without it.
+
+```bash
+uv run --locked python scripts/install_policy_model.py
+```
+
 ## 4. Run the tests without keys
 
 Playwright needs Linux browser files even if Windows has Chrome.
@@ -126,10 +133,10 @@ The installer may ask for sudo to add Ubuntu system libraries.
 
 ```bash
 uv run --locked playwright install --with-deps chromium
-EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
+EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
 ```
 
-At the lifecycle checkpoint this selected 14 tests. For the full suite
+The real encoder check skips if the model is absent. For the full suite
 run the next command separately. It can take several minutes.
 
 ```bash
@@ -166,7 +173,7 @@ With the original .env and original volume present, start the services
 and make a database backup outside Git before migrating.
 
 ```bash
-docker compose up -d --wait postgres mailpit
+docker compose start postgres
 umask 077
 mkdir -p ~/easehr-backups
 backup="$HOME/easehr-backups/easehr-$(date +%Y%m%d-%H%M%S).dump"
@@ -176,7 +183,17 @@ docker compose exec -T postgres pg_dump -U easehr_app -d easehr -Fc > "$backup" 
 ```
 
 Stop if the backup fails. Keep the matching private files separately
-in secure storage. Skip B and continue with step 6.
+in secure storage. After verifying the backup, switch the PostgreSQL 16
+container to the pgvector image with the same existing volume. Enable
+the extension once using the database administrator.
+
+```bash
+docker compose up -d --wait postgres mailpit
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U easehr_app -d easehr -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;'
+```
+
+Skip B and continue with step 6. If the old container is missing, restore
+or back up the existing volume before switching images.
 
 ### B. Brand-new installation only
 
@@ -292,8 +309,8 @@ keys, use step 4 and the separate preview in step 9.
 - Live [Gemini drafting](EASEHR_ENGINEERING_PROGRESS_43.md) and
   [private R2 storage](EASEHR_ENGINEERING_PROGRESS_46.md) are optional.
   Keep keys in your own private terminal and check costs first.
-  Stay on the passages branch. AI policy questions and vector search
-  are still planned. Enabling the search setting does not add them.
+  Stay on the vectors branch. Try [search by meaning](EASEHR_ENGINEERING_PROGRESS_55.md).
+  Generated policy answers are still planned.
 
 ## 10. Stop, restart and troubleshoot
 

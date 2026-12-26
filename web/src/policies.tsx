@@ -178,6 +178,7 @@ export function Policies({
     epoch: string;
   }>();
   const [workflow, setWorkflow] = useState<{ route: Route; version: number }>();
+  const [semanticAvailable, setSemanticAvailable] = useState(false);
   const [canSearch, setCanSearch] = useState(false);
   const [searching, setSearching] = useState(false);
   const [canReview, setCanReview] = useState(false);
@@ -270,6 +271,7 @@ export function Policies({
       setWorkflow(data.workflow);
       setCanReview(data.can_review);
       setCanSearch(data.can_search === true);
+      setSemanticAvailable(data.can_search_semantically === true);
       setQueue(action === "queue");
       setItems(
         ["decline", "endorse"].includes(action) ? undefined : data.items,
@@ -346,6 +348,7 @@ export function Policies({
       <fieldset disabled={busy} aria-busy={busy}>
         {searching ? (
           <PolicySearch
+            semanticAvailable={semanticAvailable}
             org={company.id}
             session={session}
             lock={lock}

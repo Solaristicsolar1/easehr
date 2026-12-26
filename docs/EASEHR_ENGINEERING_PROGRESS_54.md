@@ -11,7 +11,7 @@ Follow the [WSL guide](WSL_LOCAL_TESTING.md). Use fictional accounts and
 a fresh passkey sign-in. The sample dashboard uses separate demo data.
 
 1. As Root Owner, open **Review file permissions**. Enable **Company
-   policies** and **Allow keyword search of eligible policies**. Save.
+   policies** and **Allow keyword and local semantic search of eligible policies**. Save.
 2. As HR, submit a policy called **Office access** with the text
    “Use the garden gate. Close it behind you.” Leave the dates and
    audience blank. Complete the company's approval steps.

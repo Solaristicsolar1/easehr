@@ -179,6 +179,8 @@ printf '%s\n' \
     -U "$admin" \
     -d "$database" \
     -c '
+      CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+
       CREATE ROLE easehr_runtime
         LOGIN
         NOSUPERUSER

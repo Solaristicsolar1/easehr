@@ -110,9 +110,10 @@ commit and CI before continuing.
   In-app reminders pause for approved leave. HR can check current receipts.
 - **Completed** — [6.12C.2 policy passages and citations](EASEHR_ENGINEERING_PROGRESS_54.md).
   Search eligible current policy text by keyword and reopen the exact source.
-- **Next** — 6.12C.3 embeddings and pgvector.
-- **Retrieval roadmap** — 6.12C.4 grounded answers,
-  6.12C.5 agent-assisted change and impact analysis. Keep employee records,
+- **Completed** — [6.12C.3 local embeddings and pgvector](EASEHR_ENGINEERING_PROGRESS_55.md).
+  Optional English semantic search scores authorised passages in each request.
+- **Next** — 6.12C.4 grounded answers, then 6.12C.5 agent-assisted change
+  and impact analysis. Keep employee records,
   CVs and photos outside policy search.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.

@@ -23,6 +23,7 @@ from pydantic import (
 from sqlalchemy import text
 
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
+from easehr.modules.organisations import embeddings
 from easehr.modules.organisations.file_access import can_retrieve_policy
 from easehr.modules.organisations.passages import Search, Source, retrieve
 from easehr.modules.organisations.workforce import Company
@@ -300,7 +301,14 @@ async def operate(service, cookie, body, key, expected_session):
                 raise PolicyIntegrityError from None
             row["content"] = Content.model_validate_json(data).model_dump()
         if isinstance(request, (Search, Source)):
-            result = retrieve(request, result["items"])
+            if isinstance(request, Search) and request.semantic:
+                if not await embeddings.available(db):
+                    return None
+                result = await embeddings.semantic_search(
+                    db, request.query, result["items"]
+                )
+            else:
+                result = retrieve(request, result["items"])
             if result is None:
                 return None
             # Recheck the selected files immediately before releasing any quotes.
@@ -317,6 +325,9 @@ async def operate(service, cookie, body, key, expected_session):
                     {"sid": expected_session, "org": org},
                 )
             )
+            result["can_search_semantically"] = result[
+                "can_search"
+            ] and await embeddings.available(db)
         if isinstance(request, Receipts):
             result.pop("items")
         identity[0].last_seen = max(identity[0].last_seen, identity[2])

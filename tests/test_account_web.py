@@ -1245,7 +1245,9 @@ async def test_file_access_dashboard(screen, workforce, account, companies):
     try:
         await open_rules()
         policies = panel.get_by_label("Company policies", exact=True)
-        search = panel.get_by_label("Allow keyword search", exact=False)
+        search = panel.get_by_label(
+            "Allow keyword and local semantic search", exact=False
+        )
         await expect(search).to_have_count(0)
         await policies.check()
         await search.check()
@@ -1504,3 +1506,40 @@ async def test_policy_library_search_mobile(screen, mobile_library, policy_libra
         panel.get_by_text("Search or source unavailable", exact=False)
     ).to_be_visible()
     await expect(panel.get_by_text("Use the garden gate.")).to_have_count(0)
+
+
+async def test_policy_vectors_mobile(
+    mobile_library, policy_library, monkeypatch, tmp_path
+):
+    import json
+
+    from easehr.modules.organisations import embeddings
+
+    monkeypatch.setattr(embeddings, "DIRECTORY", tmp_path)
+    monkeypatch.setattr(
+        embeddings, "encode", lambda texts: [json.dumps([1] + [0] * 255)] * len(texts)
+    )
+    panel, open_as = mobile_library
+    call, _, _ = policy_library
+    row = (
+        await call(
+            "hr",
+            "submit",
+            version=1,
+            content={"title": "Annual leave", "body": "Twenty days."},
+        )
+    ).json()["items"][0]
+    assert (
+        await call(
+            "owner",
+            "approve",
+            **{k: row[k] for k in ("policy_id", "version", "file_id")},
+        )
+    ).status_code == 200
+    await open_as("self")
+    await panel.get_by_text("Search policies", exact=True).click()
+    await panel.get_by_label("Search by meaning").check()
+    await panel.get_by_label("Policy question").fill("vacation")
+    await panel.get_by_text("Find passages").click()
+    await panel.get_by_text("Open source", exact=True).click()
+    await expect(panel.locator("mark")).to_have_text("Twenty days.")

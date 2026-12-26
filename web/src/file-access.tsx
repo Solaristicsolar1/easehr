@@ -6,7 +6,10 @@ import { Button } from "./ui";
 
 const options = [
   ["policies", "Company policies"],
-  ["policy_search", "Allow keyword search of eligible policies"],
+  [
+    "policy_search",
+    "Allow keyword and local semantic search of eligible policies",
+  ],
   ["cvs", "Candidate CVs for assigned HR reviewers"],
   ["photos", "Private profile photos"],
   ["directory_photos", "Show photos people choose to share in the directory"],
@@ -77,7 +80,7 @@ export function FileAccess({
         <FolderLock size={20} aria-hidden />
       </div>
       <p>
-        Enable the policy library for {company.name}. Keyword search runs
+        Enable the policy library for {company.name}. Policy search runs
         locally. CVs, profile photos and AI answers are future features.
         Existing employee documents keep their current rules.
       </p>

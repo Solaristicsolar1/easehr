@@ -43,3 +43,6 @@ web/.next/
 web/out/
 web/next-env.d.ts
 web/*.tsbuildinfo
+
+# Verified local policy encoder weights
+.models/

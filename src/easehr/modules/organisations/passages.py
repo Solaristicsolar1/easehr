@@ -20,6 +20,7 @@ def terms(value: str) -> set[str]:
 
 class Search(Company):
     action: Literal["search"]
+    semantic: bool = False
     query: str = Field(min_length=1, max_length=160, repr=False)
 
     @field_validator("query")
@@ -54,16 +55,13 @@ def spans(body: str) -> Iterator[tuple[int, int]]:
         start = end
 
 
-def retrieve(request: Search | Source, rows: list[dict]) -> dict | None:
-    """Use only server-derived references. A source must match a complete passage."""
-    wanted = terms(request.query) if isinstance(request, Search) else set()
-    matches = []
+def passages(rows: list[dict]) -> Iterator[dict]:
+    """Both search methods cite the same slices of the original authenticated text."""
     for row in rows:
         title, body = row["content"]["title"], row["content"]["body"]
-        title_hits = wanted & terms(title)
         for start, end in spans(body):
             citation = {"file_id": row["file_id"], "start": start, "end": end}
-            passage = {
+            yield {
                 "policy_id": row["policy_id"],
                 "title": title,
                 "version": row["version"],
@@ -72,6 +70,18 @@ def retrieve(request: Search | Source, rows: list[dict]) -> dict | None:
                 "first_line": body.count("\n", 0, start) + 1,
                 "last_line": body.count("\n", 0, end - 1) + 1,
             }
+
+
+def retrieve(request: Search | Source, rows: list[dict]) -> dict | None:
+    """Use only server-derived references. A source must match a complete passage."""
+    wanted = terms(request.query) if isinstance(request, Search) else set()
+    matches = []
+    for row in rows:
+        title, body = row["content"]["title"], row["content"]["body"]
+        title_hits = wanted & terms(title)
+        for passage in passages([row]):
+            start = passage["citation"]["start"]
+            end = passage["citation"]["end"]
             if isinstance(request, Source):
                 if (str(request.file_id), request.start, request.end) == (
                     row["file_id"],

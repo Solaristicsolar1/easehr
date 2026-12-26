@@ -30,16 +30,19 @@ function Reference({ hit }: { hit: Hit }) {
 }
 
 export function PolicySearch({
+  semanticAvailable,
   org,
   session,
   lock,
   close,
 }: {
+  semanticAvailable: boolean;
   org: string;
   session: string;
   lock: () => void;
   close: () => void;
 }) {
+  const [semantic, setSemantic] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Hit[]>();
   const [source, setSource] = useState<Source>();
@@ -55,7 +58,7 @@ export function PolicySearch({
         organisation_id: org,
         ...(citation
           ? { action: "source", ...citation }
-          : { action: "search", query: query.trim() }),
+          : { action: "search", query: query.trim(), semantic }),
       });
       const data = await response.json();
       if (citation) setSource(data);
@@ -91,14 +94,18 @@ export function PolicySearch({
         }}
       >
         <label>
-          Policy keywords
+          {semantic ? "Policy question" : "Policy keywords"}
           <input
             type="search"
             value={query}
             required
             maxLength={160}
             autoComplete="off"
-            placeholder="e.g. annual leave"
+            placeholder={
+              semantic
+                ? "How many vacation days can I take?"
+                : "e.g. annual leave"
+            }
             onChange={(e) => {
               setQuery(e.target.value);
               setSource(undefined);
@@ -107,9 +114,26 @@ export function PolicySearch({
             }}
           />
         </label>
+        {semanticAvailable && (
+          <label className="fileChoice">
+            <input
+              type="checkbox"
+              checked={semantic}
+              onChange={(event) => {
+                setSemantic(event.target.checked);
+                setSource(undefined);
+                setResults(undefined);
+                setNotice("");
+              }}
+            />
+            Search by meaning
+          </label>
+        )}
         <p>
-          Search current policies that apply to you. Up to five passages can
-          match any of your words. Leave out personal details.
+          {semantic
+            ? "Find related English passages using a local model. Check the source before relying on a match."
+            : "Search current policies that apply to you. Up to five passages can match any of your words."}{" "}
+          Leave out personal details.
         </p>
         <Button
           type="submit"
