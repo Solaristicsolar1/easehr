@@ -1,3 +1,4 @@
+import { AgentActivity } from "./agent-activity";
 import { Policies } from "./policies";
 import { FileAccess } from "./file-access";
 import { VacancyDraft } from "./vacancy-draft";
@@ -59,6 +60,14 @@ export function CompanyOverview({
       company.scope === "roles");
   return (
     <div className="dashboardDetails">
+      {canManage && company.role !== "admin" && (
+        <AgentActivity
+          key={"activity-" + company.id + session + company.role}
+          company={company}
+          session={session}
+          lock={lock}
+        />
+      )}
       <Policies
         members={members}
         key={"policies-" + company.id + session}
@@ -443,7 +452,9 @@ function ContractPanel({
   return (
     <section className="surface orgPanel">
       <div className="split">
-        <h2>Contract review</h2>
+        <h2 id="contract-review" tabIndex={-1}>
+          Contract review
+        </h2>
         <button
           className="link"
           onClick={() => {

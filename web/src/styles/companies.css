@@ -554,3 +554,44 @@
   border-inline-start: 3px solid
     light-dark(var(--primary-600), var(--dark-primary));
 }
+.agentActivity .split svg {
+  color: light-dark(var(--ai-700), var(--dark-ai));
+  flex-shrink: 0;
+}
+.briefLead {
+  margin: 18px 0 4px;
+  padding: 14px 16px;
+  border-inline-start: 3px solid light-dark(var(--ai-600), var(--dark-ai));
+  background: light-dark(var(--ai-50), var(--dark-surface-raised));
+  color: var(--body);
+}
+.agentActivity small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.briefQueue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.briefQueue > div {
+  flex: 1 1 240px;
+}
+.briefQueue h3 {
+  font-size: 1rem;
+  margin: 0 0 6px;
+}
+.briefQueue p {
+  line-height: 1.6;
+}
+.briefQueue .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}

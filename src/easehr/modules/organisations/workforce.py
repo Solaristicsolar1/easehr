@@ -62,6 +62,10 @@ class AgreementRequest(BaseModel):
     operation: AgreementHistory | AgreementRecord = Field(discriminator="action")
 
 
+class Briefing(Company):
+    action: Literal["briefing"]
+
+
 class ContractQueue(Company):
     after_date: date | None = None
     after_member: UUID | None = None

@@ -346,13 +346,30 @@ async def test_contract_reminder_queue(
                 json={"organisation_id": str(company)},
             )
 
+        async def briefing(role, company=org):
+            return await api.post(
+                "/api/v1/companies/agent-activity",
+                headers=await headers(role),
+                json={"organisation_id": str(company), "action": "briefing"},
+            )
+
         await record(0, 31)
         assert not await route_contract(runtime)
         await record(1, 30)
+        assert (await briefing("hr")).json()["contracts"] == {
+            "overdue": 0,
+            "upcoming": 0,
+        }
         assert sorted(
             await asyncio.gather(route_contract(runtime), route_contract(runtime))
         ) == [False, True]
         assert (await queue("owner")).json()["items"] == []
+        assert (await briefing("owner")).json()["contracts"] == {"overdue": 0}
+        assert (await briefing("hr")).json()["contracts"] == {
+            "overdue": 0,
+            "upcoming": 1,
+        }
+        assert (await briefing("hr", blue)).status_code == 403
         assert (await queue("hr")).json()["items"][0]["stage"] == "upcoming"
         for role in ("self", "manager", "weak", "security"):
             assert (await queue(role)).status_code == 403
@@ -367,6 +384,7 @@ async def test_contract_reminder_queue(
         assert await route_contract(runtime)
         assert not await route_contract(runtime)
         assert (await queue("owner")).json()["items"][0]["stage"] == "overdue"
+        assert (await briefing("owner")).json()["contracts"] == {"overdue": 1}
         await screen.context.add_cookies(
             [
                 {
@@ -390,6 +408,10 @@ async def test_contract_reminder_queue(
             screen.get_by_role("heading", name="Ada · Agreement history")
         ).to_be_visible()
         await record(3, None)
+        assert (await briefing("hr")).json()["contracts"] == {
+            "overdue": 0,
+            "upcoming": 0,
+        }
         assert (await queue("hr")).json()["items"] == []
         assert (await queue("owner")).json()["items"] == []
         assert (await workforce[0]("self")).json()["state"] == "active"
@@ -1639,7 +1661,17 @@ async def test_policy_supervisor_mobile(
     await expect(
         panel.get_by_text("Awaiting a local worker", exact=False)
     ).to_be_visible()
+    centre = screen.get_by_role("region", name="Agent Activity Centre")
+    await centre.get_by_text("Open morning briefing").click()
+    await expect(centre).to_contain_text("1 awaiting a worker check")
+    await expect(centre).not_to_contain_text("Garden")
     assert await route_policy(account[2])
+    await centre.get_by_text("Refresh briefing").click()
+    await expect(centre).to_contain_text("1 for Root Owner review")
+    await centre.get_by_role("button", name="Go to Policy recommendations").click()
+    await expect(panel.get_by_role("heading", name="Policy library")).to_be_focused()
+    await centre.get_by_text("Hide briefing").click()
+    await expect(centre).not_to_contain_text("Root Owner review")
     await panel.get_by_text("Refresh policies").click()
     await expect(
         panel.get_by_text("The Root Owner should check", exact=False)

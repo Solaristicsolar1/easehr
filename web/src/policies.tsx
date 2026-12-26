@@ -443,7 +443,9 @@ export function Policies({
       aria-label="Policy library"
     >
       <div className="split">
-        <h2>Policy library</h2>
+        <h2 id="policy-library" tabIndex={-1}>
+          Policy library
+        </h2>
         <BookOpen size={20} aria-hidden />
       </div>
       <p>

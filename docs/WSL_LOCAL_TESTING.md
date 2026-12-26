@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/event-supervisor` branch through migration
-`0049_policy_supervisor`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/agent-activity` branch through migration
+`0050_agent_activity`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/event-supervisor
-git pull --ff-only origin feat/event-supervisor
+git switch feat/agent-activity
+git pull --ff-only origin feat/agent-activity
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/event-supervisor https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/agent-activity https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -133,7 +133,7 @@ The installer may ask for sudo to add Ubuntu system libraries.
 
 ```bash
 uv run --locked playwright install --with-deps chromium
-EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or policy_supervisor or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
+EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "agent_activity or contract_reminder_queue or policy_library or policy_supervisor or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
 ```
 
 The real encoder check skips if the model is absent. For the full suite
@@ -225,7 +225,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0049_policy_supervisor
+Expect runtime, migrator and mailer OK, then 0050_agent_activity
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -288,6 +288,7 @@ keys, use step 4 and the separate preview in step 9.
    Check [reminders and acknowledgements](EASEHR_ENGINEERING_PROGRESS_53.md).
    Try [keyword search and source citations](EASEHR_ENGINEERING_PROGRESS_54.md).
    Start the [local supervisor](EASEHR_ENGINEERING_PROGRESS_58.md) to monitor pending policies.
+   Open the [Agent Activity Centre](EASEHR_ENGINEERING_PROGRESS_59.md) for a morning briefing.
    Dates use UTC. Keep the current branch throughout these older guides.
 
 ## 9. Explore the rest

@@ -121,6 +121,8 @@ commit and CI before continuing.
 - **Completed** — [6.12C.6 local policy event supervision](EASEHR_ENGINEERING_PROGRESS_58.md).
   Owners can enable automatic review recommendations. The worker rechecks
   pending versions and signer access. Publication still requires a human.
+- **Completed** — [6.12C.7 Agent Activity Centre](EASEHR_ENGINEERING_PROGRESS_59.md).
+  HR and Root Owners can open a private briefing of their current review queues.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
@@ -144,8 +146,7 @@ and the onboarding handoff. Keep hiring and access decisions with
 authorised people. Test that one company cannot access another's
 records, search results, agent state or publishing connections.
 The local account server still requires localhost. Do not expose it
-to pilot users. Track the morning briefing and agent activity view
-alongside the remaining work.
+to pilot users. Worker health monitoring and a full activity history remain open.
 
 Keep the [worker and agent requirements](EASEHR_AGENTIC_ARCHITECTURE.md)
 when planning these milestones. Build one working flow at a time. For each,

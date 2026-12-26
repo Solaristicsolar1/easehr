@@ -291,6 +291,7 @@ async def dispatch(
             "/agreements",
             "/agreement-history",
             "/contract-queue",
+            "/agent-activity",
             "/attendance",
             "/attendance-keys",
             "/clock",
@@ -359,6 +360,18 @@ async def dispatch(
             elif path == "/attendance":
                 company, params = attendance.parameters(data)
                 query = text(attendance.QUERY)
+            elif path == "/agent-activity":
+                if expected_session is None:
+                    return denied(401)
+                company = workforce.Briefing.model_validate_json(data).organisation_id
+                params = {
+                    "cases": getattr(request.app.state, "case_key", None) is not None,
+                    "policies": getattr(request.app.state, "document_key", None)
+                    is not None,
+                }
+                query = text(
+                    "SELECT public.agent_activity(:sid,:company,:cases,:policies)"
+                )
             elif path == "/contract-queue":
                 queue = workforce.ContractQueue.model_validate_json(data)
                 company = queue.organisation_id

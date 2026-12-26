@@ -825,7 +825,15 @@ async def test_policy_supervisor(policy_library, account, companies, schedule_ap
     draft = (await call("hr", "submit", version=1, content=CONTENT)).json()["items"][0]
     assert "supervisor" not in draft
     assert not await route_policy(runtime)
+
+    async def briefing():
+        result = await schedule_api("hr", "briefing", "agent-activity")
+        assert result.status_code == 200
+        return result.json().get("policies")
+
+    assert await briefing() is None
     await monitor(1, True)
+    assert (await briefing()) == {"waiting": 1, "owner": 0, "security": 0, "blocked": 0}
     assert await advice() is None
     async with runtime.begin() as db:
         job = (await db.execute(text("SELECT * FROM public.next_policy_event()"))).one()
@@ -838,6 +846,7 @@ async def test_policy_supervisor(policy_library, account, companies, schedule_ap
     assert sum(await asyncio.gather(route_policy(runtime), route_policy(runtime))) == 1
     first = await advice()
     assert first["next"] == "security"
+    assert (await briefing())["security"] == 1
     assert not await route_policy(runtime)
     assert await advice() == first
     assert (await call("owner", organisation_id=str(companies[1]))).json()[
@@ -849,6 +858,7 @@ async def test_policy_supervisor(policy_library, account, companies, schedule_ap
     assert await advice() is None
     assert await route_policy(runtime)
     assert (await advice())["next"] == "owner"
+    assert (await briefing())["owner"] == 1
     async with account[1].begin() as db:
         await db.execute(
             text(
@@ -859,8 +869,10 @@ async def test_policy_supervisor(policy_library, account, companies, schedule_ap
     assert await advice() is None
     assert await route_policy(runtime)
     assert (await advice())["next"] == "signer"
+    assert (await briefing())["blocked"] == 1
     assert (await call("owner", "approve", **ref(draft))).status_code == 403
     await monitor(2, False)
+    assert await briefing() is None
     assert "supervisor" not in (await call("hr")).json()["items"][0]
     assert not await route_policy(runtime)
     await monitor(3, True)

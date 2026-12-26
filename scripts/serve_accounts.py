@@ -74,6 +74,7 @@ COMPANY_ACTIONS = {
     "document-revoke": "/documents/revoke",
     "leave-summary": "/leave-summary",
     "agreement-history": "/agreement-history",
+    "agent-activity": "/agent-activity",
     "contract-queue": "/contract-queue",
     "attendance": "/attendance",
     "attendance-keys": "/attendance-keys",

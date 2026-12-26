@@ -176,3 +176,58 @@ async def test_case_browser(reports, account):
             )
         finally:
             await browser.close()
+
+
+async def test_agent_activity(
+    reports, schedule_api, account, attendance_api, monkeypatch, companies
+):
+    call, _, _ = reports
+
+    async def brief(role, **fields):
+        return await schedule_api(role, "briefing", "agent-activity", **fields)
+
+    for role in ("manager", "self", "security", "weak"):
+        assert (await brief(role)).status_code == 403
+    assert (await brief("hr", organisation_id=str(companies[1]))).status_code == 403
+    assert (await brief("hr", reviewer="other")).status_code == 400
+    assert "reports" not in (await brief("hr")).json()
+    monkeypatch.setattr(
+        attendance_api._transport.app.state,
+        "case_key",
+        SecretStr(secrets.token_hex(32)),
+        raising=False,
+    )
+    reviewers = (await call("self", "options")).json()["reviewers"]
+    hr = next(r["id"] for r in reviewers if r["role"] == "hr")
+    other = next(r["id"] for r in reviewers if r["role"] == "admin")
+
+    async def submit(target):
+        return (
+            await call(
+                "self",
+                "submit",
+                reviewer=target,
+                urgent=True,
+                message="fictional private details",
+                independent=True,
+            )
+        ).json()
+
+    ticket = await submit(hr)
+    await submit(other)
+    assert (await brief("hr")).json()["reports"] == {"priority": 0, "routine": 0}
+    assert await route_one(account[2])
+    assert await route_one(account[2])
+    response = await brief("hr")
+    assert response.headers["cache-control"] == "no-store"
+    assert set(response.json()) == {"as_of", "contracts", "reports"}
+    assert response.json()["reports"] == {"priority": 1, "routine": 0}
+    assert "reports" not in (await brief("owner")).json()
+    assert (
+        "reports"
+        not in (await brief("owner", organisation_id=str(companies[1]))).json()
+    )
+    assert (await call("hr", "ack", **ticket)).status_code == 403
+    assert (await call("hr", "read", **ticket)).status_code == 200
+    assert (await call("hr", "ack", **ticket)).status_code == 200
+    assert (await brief("hr")).json()["reports"] == {"priority": 0, "routine": 0}

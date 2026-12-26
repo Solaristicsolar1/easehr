@@ -64,7 +64,9 @@ export function PrivateReports({
   }
   return (
     <section className="surface orgPanel">
-      <h2>Confidential reports</h2>
+      <h2 id="private-reports" tabIndex={-1}>
+        Confidential reports
+      </h2>
       <p>
         For immediate danger, contact local emergency services now. This demo
         has no live emergency response.

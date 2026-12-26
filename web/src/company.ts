@@ -232,6 +232,7 @@ export async function companyRequest(
   action:
     | keyof Result
     | "document-download"
+    | "agent-activity"
     | "cases"
     | "attendance"
     | "attendance-keys"
