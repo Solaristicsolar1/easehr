@@ -1277,6 +1277,12 @@ async def test_vacancy_preview(
         str(Path(__file__).resolve().parents[1] / "scripts/serve_careers.py")
     )["app"]
     portal.state.sessions = account[2]
+    codes = []
+
+    async def deliver(email, code):
+        codes.append(code.get_secret_value())
+
+    portal.state.send_code = deliver
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=portal)) as public:
 
         async def visit(route):
@@ -1309,8 +1315,11 @@ async def test_vacancy_preview(
         await screen.get_by_text("All openings", exact=False).click()
         await expect(screen).to_have_url(company_url)
         await screen.goto(job_url)
-        await screen.get_by_label("Full name").fill("Practice Ada")
         await screen.get_by_label("Email address").fill("practice@example.com")
+        await screen.get_by_text("Send application code", exact=True).click()
+        await expect(screen.get_by_label("Application code")).to_be_visible()
+        await screen.get_by_label("Application code").fill(codes[-1])
+        await screen.get_by_label("Full name").fill("Practice Ada")
         await screen.get_by_label("Why are you interested?", exact=False).fill(
             "Building useful tools."
         )

@@ -135,16 +135,32 @@ class LocalSmtpTransport:
             body += f"\nExpires: {result['expires_at']}"
         await self._alert(recipient, body)
 
-    async def _alert(self, recipient: str, action: str) -> None:
+    async def candidate_code(self, recipient: str, code: SecretStr) -> None:
+        await self._alert(
+            recipient,
+            "Enter this code only on your EaseHR job application within 15 minutes. Never share it.\n\n"
+            + code.get_secret_value()
+            + "\n",
+            candidate=True,
+        )
+
+    async def _alert(self, recipient: str, action: str, *, candidate=False) -> None:
         address = validate_email(recipient, check_deliverability=False)
         message = EmailMessage()
-        message["Subject"] = "EaseHR account security alert"
+        message["Subject"] = (
+            "EaseHR application code" if candidate else "EaseHR account security alert"
+        )
         message["From"] = str(self._settings.mail_from)
         message["To"] = Address(username=address.local_part, domain=address.domain)
         message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)
         message["Message-ID"] = make_msgid("easehr", "example.com")
         message.set_content(
-            action + "\nIf this was unexpected, contact your administrator immediately."
+            action
+            + (
+                "\nIgnore this email if you did not request a code."
+                if candidate
+                else "\nIf this was unexpected, contact your administrator immediately."
+            )
         )
         await to_thread.run_sync(self._send, message, limiter=_LIMIT)
 

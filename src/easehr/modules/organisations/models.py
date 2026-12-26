@@ -939,3 +939,21 @@ class CandidateApplication(Base):
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class CandidateCode(Base):
+    __tablename__ = "candidate_codes"
+    proof: Mapped[bytes] = mapped_column(primary_key=True)
+    listing_id: Mapped[UUID] = mapped_column(
+        ForeignKey("careers_listings.listing_id", ondelete="CASCADE")
+    )
+    email_tag: Mapped[bytes]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CandidateObject(Base):
+    __tablename__ = "candidate_objects"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    organisation_id: Mapped[UUID]
+    digest: Mapped[bytes]
+    retry_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

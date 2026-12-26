@@ -1,7 +1,8 @@
 """Candidate-facing demo. No account routes, session cookies or document keys."""
 
 import asyncio
-from contextlib import asynccontextmanager
+import logging
+from contextlib import asynccontextmanager, suppress
 from html import escape
 from pathlib import Path
 from uuid import UUID
@@ -15,6 +16,8 @@ from starlette.formparsers import MultiPartException
 
 from easehr.core.config import Settings
 from easehr.database.session import create_database_engine, create_session_factory
+from easehr.integrations.email.config import LocalEmailSettings
+from easehr.integrations.email.smtp import LocalSmtpTransport
 from easehr.modules.organisations import applications
 
 ROOT = Path(__file__).resolve().parent / "careers"
@@ -31,6 +34,17 @@ TERMS = {
 HOST = "127.0.0.1:8001"
 
 
+async def retention(state):
+    while True:
+        try:
+            await applications.cleanup(state.sessions, state.cv_store)
+        except (SQLAlchemyError, OSError):
+            logging.getLogger(__name__).warning(
+                "Candidate cleanup failed. Retrying in one hour."
+            )
+        await asyncio.sleep(3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = Settings()
@@ -41,7 +55,19 @@ async def lifespan(app: FastAPI):
         app.state.cv_store = applications.cv_store()
         applications.key()
         app.state.sessions = create_session_factory(engine)
-        yield
+        app.state.send_code = LocalSmtpTransport(LocalEmailSettings()).candidate_code
+        worker = (
+            asyncio.create_task(retention(app.state))
+            if applications.IntakeSettings().candidate_cleanup
+            else None
+        )
+        try:
+            yield
+        finally:
+            if worker:
+                worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker
     finally:
         await engine.dispose()
 
@@ -155,6 +181,7 @@ async def page(
         TEMPLATE.render(
             company=data["company"],
             intake=intake,
+            recipient=getattr(request.state, "recipient", None),
             path=f"/careers/{company}",
             jobs=jobs,
             job=jobs[0] if listing else None,
@@ -166,6 +193,7 @@ async def page(
     )
 
 
+@app.post("/careers/{company:uuid}/{listing:uuid}/code")
 @app.post("/careers/{company:uuid}/{listing:uuid}/apply")
 async def apply(request: Request, company: UUID, listing: UUID):
     if (
@@ -179,6 +207,11 @@ async def apply(request: Request, company: UUID, listing: UUID):
         return Response(status_code=403)
     try:
         async with asyncio.timeout(30):
+            if request.url.path.endswith("/code"):
+                request.state.recipient = await applications.issue(
+                    request, company, listing
+                )
+                return await page(request, company, listing)
             if await applications.submit(request, company, listing):
                 return HTMLResponse(TEMPLATE.render(received=True))
     except (MultiPartException, ValueError):
@@ -190,7 +223,7 @@ async def apply(request: Request, company: UUID, listing: UUID):
         )
     return HTMLResponse(
         TEMPLATE.render(
-            error="Unable to accept this application. Check the listing, details and PDF or try again later."
+            error="Unable to accept this application. Return to the job to request a new code. Check your details and PDF before trying again."
         ),
         status_code=400,
     )

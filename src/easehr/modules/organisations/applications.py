@@ -4,7 +4,7 @@ import base64
 import hmac
 import unicodedata
 from hashlib import sha256
-from secrets import token_bytes
+from secrets import token_bytes, token_urlsafe
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -35,6 +35,7 @@ from easehr.modules.organisations.workforce import Company
 
 
 class IntakeSettings(EnvironmentSettings):
+    candidate_cleanup: bool = False
     application_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
     cv_r2_document_companies: frozenset[UUID] = Field(
         default_factory=frozenset, max_length=100
@@ -79,22 +80,25 @@ def cipher(secret, org, listing):
     )
 
 
-class Candidate(BaseModel):
+class Recipient(BaseModel):
     model_config = ConfigDict(
         strict=True,
         extra="forbid",
         str_strip_whitespace=True,
         hide_input_in_errors=True,
     )
-    name: str = Field(min_length=1, max_length=100, repr=False)
     email: str = Field(min_length=3, max_length=254, repr=False)
-    note: str = Field(default="", max_length=1000, repr=False)
-    consent: Literal["yes"]
 
     @field_validator("email")
     @classmethod
     def address(cls, value):
         return validate_email(value, check_deliverability=False).normalized
+
+
+class Candidate(Recipient):
+    name: str = Field(min_length=1, max_length=100, repr=False)
+    note: str = Field(default="", max_length=1000, repr=False)
+    consent: Literal["yes"]
 
     @field_validator("name", "note")
     @classmethod
@@ -105,27 +109,37 @@ class Candidate(BaseModel):
         return value
 
 
+class Submission(Candidate):
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{24}$", repr=False, exclude=True)
+
+
 class IntakeParser(MultiPartParser):
     # The whole stream is bounded below. Never spool the CV to a temporary file.
     spool_max_size = documents.MAX_BYTES + 16385
 
 
-async def parse(request):
+async def parse(request, *, recipient=False):
     async def bounded():
         total = 0
         async for chunk in request.stream():
             total += len(chunk)
-            if total > documents.MAX_BYTES + 16384:
+            if total > (2048 if recipient else documents.MAX_BYTES + 16384):
                 raise ValueError("Too large")
             yield chunk
 
     form = await IntakeParser(
-        request.headers, bounded(), max_files=1, max_fields=4, max_part_size=5000
+        request.headers,
+        bounded(),
+        max_files=0 if recipient else 1,
+        max_fields=1 if recipient else 5,
+        max_part_size=5000,
     ).parse()
     try:
         if len(form.multi_items()) != len(form):
             raise ValueError("Duplicate field")
         values = dict(form)
+        if recipient:
+            return Recipient.model_validate(values).email
         upload = values.pop("cv", None)
         raw = None
         if upload is not None:
@@ -135,7 +149,7 @@ async def parse(request):
                 if upload.content_type != "application/pdf":
                     raise ValueError("Expected PDF")
                 raw = await upload.read(documents.MAX_BYTES + 1)
-        return Candidate.model_validate(values), raw
+        return Submission.model_validate(values), raw
     finally:
         await form.close()
 
@@ -155,6 +169,61 @@ async def gate(sessions, company, listing, secret, reserve=False):
         )
 
 
+def credentials(secret, listing, email, code):
+    fingerprint = hmac.digest(
+        secret,
+        b"application-email:" + listing.bytes + email.casefold().encode(),
+        "sha256",
+    )
+    proof = hmac.digest(
+        secret,
+        b"candidate-proof:v1:" + listing.bytes + email.encode() + b"\0" + code.encode(),
+        "sha256",
+    )
+    return fingerprint, proof
+
+
+async def issue(request, company, listing):
+    secret = key()
+    if not secret:
+        return None
+    email = await parse(request, recipient=True)
+    code = token_urlsafe(18)
+    fingerprint, proof = credentials(secret, listing, email, code)
+    async with request.app.state.sessions.begin() as db:
+        allowed = await db.scalar(
+            text(
+                "SELECT public.issue_candidate_code(:company,:listing,:tag,:fingerprint,:proof)"
+            ),
+            {
+                "company": company,
+                "listing": listing,
+                "tag": tag(secret),
+                "fingerprint": fingerprint,
+                "proof": proof,
+            },
+        )
+    if allowed:
+        await request.app.state.send_code(email, SecretStr(code))
+    return email
+
+
+async def cleanup(sessions, store):
+    async with sessions.begin() as db:
+        batch = (
+            await db.execute(text("SELECT * FROM public.expire_candidates()"))
+        ).all()
+    for asset, company, digest in batch:
+        if store is None or company not in store.companies:
+            continue
+        if await store.remove_orphan(company, asset, digest) in {"removed", "missing"}:
+            async with sessions.begin() as db:
+                await db.execute(
+                    text("SELECT public.finish_candidate_cleanup(:id,:digest)"),
+                    {"id": asset, "digest": digest},
+                )
+
+
 async def submit(request, company, listing):
     sessions = request.app.state.sessions
     secret = key()
@@ -163,12 +232,6 @@ async def submit(request, company, listing):
         return False
     person, raw = await parse(request)
     if rules["note"] and not person.note or rules["mode"] == "required" and raw is None:
-        return False
-    if raw is not None and (
-        rules["mode"] == "none"
-        or not documents.valid_pdf(raw)
-        or not await documents.scan(raw)
-    ):
         return False
     org = UUID(rules["org"])
     app_id = uuid4()
@@ -180,18 +243,41 @@ async def submit(request, company, listing):
 
     details = encrypt(person.model_dump_json().encode(), b"details")
     cv = encrypt(raw, b"cv") if raw else None
-    fingerprint = hmac.digest(
-        secret,
-        b"application-email:" + listing.bytes + person.email.casefold().encode(),
-        "sha256",
-    )
     store = getattr(request.app.state, "cv_store", None)
     remote = cv is not None and store is not None and org in store.companies
     record = documents.REFERENCE + sha256(cv).digest() if remote else cv
+    fingerprint, proof = credentials(secret, listing, person.email, person.code)
+
+    async def prepare(checksum=None):
+        async with sessions.begin() as db:
+            return await db.scalar(
+                text(
+                    "SELECT public.prepare_candidate(:listing,:fingerprint,:proof,:id,:org,:checksum)"
+                ),
+                {
+                    "listing": listing,
+                    "fingerprint": fingerprint,
+                    "proof": proof,
+                    "id": app_id,
+                    "org": org,
+                    "checksum": checksum,
+                },
+            )
+
+    if not await prepare():
+        return False
+    if raw is not None and (
+        rules["mode"] == "none"
+        or not documents.valid_pdf(raw)
+        or not await documents.scan(raw)
+    ):
+        return False
+    if remote and not await prepare(sha256(cv).digest()):
+        return False
     async with sessions.begin() as db:
         outcome = await db.scalar(
             text(
-                """SELECT public.accept_candidate(:company,:listing,:tag,:id,:fingerprint,:details,:note,:cv)"""
+                """SELECT public.submit_verified(:company,:listing,:tag,:id,:fingerprint,:details,:note,:cv,:proof)"""
             ),
             {
                 "company": company,
@@ -202,6 +288,7 @@ async def submit(request, company, listing):
                 "details": details,
                 "note": bool(person.note),
                 "cv": record,
+                "proof": proof,
             },
         )
         if outcome == "accepted" and remote and not await store.put(org, app_id, cv):

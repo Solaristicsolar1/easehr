@@ -191,3 +191,26 @@ def test_mailpit_delivery(clean_env, monkeypatch):
 
     assert captured["Subject"] == "Verify your EaseHR email"
     assert token_present
+
+
+def test_candidate_mailpit_delivery(clean_env, monkeypatch):
+    url = os.getenv("EASEHR_TEST_MAILPIT_URL")
+    if not url:
+        pytest.skip("Requires isolated Mailpit")
+    monkeypatch.setenv("EASEHR_ENVIRONMENT", "testing")
+    monkeypatch.setenv("EASEHR_SMTP_PORT", os.environ["EASEHR_TEST_MAILPIT_PORT"])
+    recipient = f"{uuid4().hex}@example.com"
+    code = SecretStr(secrets.token_urlsafe(18))
+    asyncio.run(
+        LocalSmtpTransport(LocalEmailSettings()).candidate_code(recipient, code)
+    )
+    with httpx.Client(base_url=url, timeout=5) as client:
+        captured = next(
+            item
+            for item in client.get("/api/v1/messages").json()["messages"]
+            if any(address["Address"] == recipient for address in item["To"])
+        )
+        assert captured["Subject"] == "EaseHR application code"
+        body = client.get(f"/api/v1/message/{captured['ID']}").json()
+        delivered = code.get_secret_value() in body["Text"]
+        assert delivered

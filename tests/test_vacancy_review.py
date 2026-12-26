@@ -286,7 +286,15 @@ async def test_candidate_intake(
             assert pdf not in request.content
             objects[path] = request.content
             return httpx.Response(200)
-        return httpx.Response(200, content=objects[path])
+        if request.method == "DELETE":
+            assert request.headers["If-Match"] == '"' + 32 * "a" + '"'
+            del objects[path]
+            return httpx.Response(204)
+        if path not in objects:
+            return httpx.Response(404, headers={"x-amz-error-code": "NoSuchKey"})
+        return httpx.Response(
+            200, content=objects[path], headers={"etag": '"' + 32 * "a" + '"'}
+        )
 
     if remote:
         store = DocumentStore(
@@ -367,10 +375,29 @@ async def test_candidate_intake(
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=portal), base_url=origin
     ) as api:
+        codes = []
+
+        async def deliver(email, code):
+            codes.append(code.get_secret_value())
+
+        portal.state.send_code = deliver
+
+        async def issue(email="Ada@example.com"):
+            reply = await api.post(
+                path + "/code",
+                headers={"origin": origin},
+                files={"email": (None, email)},
+            )
+            assert reply.status_code == 200 and "Submit application" in reply.text
+            assert codes[-1] not in reply.text
+            return codes[-1]
+
+        code = await issue()
 
         async def apply(file=pdf, source=origin, **fields):
             body = {
                 "name": "Demo Ada",
+                "code": code,
                 "email": "Ada@example.com",
                 "note": "I enjoy Python.",
                 "consent": "yes",
@@ -382,9 +409,11 @@ async def test_candidate_intake(
                 path + "/apply", headers={"origin": source}, files=files
             )
 
-        assert "Submit application" in (await api.get(path)).text
+        assert "Send application code" in (await api.get(path)).text
         assert (await apply(source="https://example.com")).status_code == 403
         for result in (
+            await apply(code="z" * 24),
+            await apply(email="other@example.com"),
             await apply(None),
             await apply(b"bad"),
             await apply(note=""),
@@ -404,7 +433,22 @@ async def test_candidate_intake(
                 patch.setattr(DocumentStore, "put", unavailable)
                 assert (await apply()).status_code == 503
                 assert not (await inbox()).json()["items"]
-        a, b = await asyncio.gather(apply(), apply(email="ada@example.com"))
+        second = await issue("ada@example.com")
+        a, b = await asyncio.gather(
+            apply(), apply(email="ada@example.com", code=second)
+        )
+        assert (await apply()).status_code == 400
+        expired = await issue()
+        await issue()
+        assert len(codes) == 3
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE candidate_codes SET expires_at=now() WHERE listing_id=:listing"
+                ),
+                {"listing": pub["listing"]},
+            )
+        assert (await apply(code=expired)).status_code == 400
         assert a.status_code == b.status_code == 200 and a.text == b.text
         assert "Ada" not in a.text and "Ada" not in (await api.get(path)).text
         assert len(objects) == int(remote)
@@ -450,3 +494,37 @@ async def test_candidate_intake(
                 {"org": companies[0]},
             )
         assert (await inbox()).status_code == 403
+        from easehr.modules.organisations import applications
+
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE candidate_applications SET submitted_at=now()-interval '91 days' WHERE id=:id"
+                ),
+                {"id": item["id"]},
+            )
+            await db.execute(
+                text(
+                    "UPDATE candidate_objects SET retry_at=now() WHERE organisation_id=:org"
+                ),
+                {"org": companies[0]},
+            )
+        await applications.cleanup(account[2], None)
+        assert len(objects) == int(remote)
+        await applications.cleanup(account[2], store if remote else None)
+        async with account[1].begin() as db:
+            assert not await db.scalar(
+                text("SELECT 1 FROM candidate_applications WHERE id=:id"),
+                {"id": item["id"]},
+            )
+            assert not await db.scalar(
+                text("SELECT 1 FROM file_scopes WHERE file_id=:id"), {"id": item["id"]}
+            )
+            await db.execute(
+                text(
+                    "UPDATE candidate_objects SET retry_at=now() WHERE organisation_id=:org"
+                ),
+                {"org": companies[0]},
+            )
+        await applications.cleanup(account[2], store if remote else None)
+        assert not objects

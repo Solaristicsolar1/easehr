@@ -30,12 +30,22 @@
 <ul>{% for item in job.content.requirements %}<li>{{ item }}</li>{% endfor %}</ul>
 {% endif %}
 </article>
-{% if intake %}
+{% if intake and not recipient %}
+<form action="{{ path }}/{{ job.id }}/code" method="post" enctype="multipart/form-data" autocomplete="off">
+<h2>Apply for this role</h2>
+<p>Use a fictional email address. Check Mailpit for a code before sending your application.</p>
+<label>Email address<input name="email" type="email" maxlength="254" required></label>
+<button type="submit">Send application code</button>
+</form>
+{% elif intake %}
 <form action="{{ path }}/{{ job.id }}/apply" method="post" enctype="multipart/form-data" autocomplete="off">
 <h2>Apply for this role</h2>
 <p>Use fictional details only. The assigned HR reviewer can read your submission for 90 days.</p>
+<p>Check Mailpit for a code for {{ recipient }}. Codes expire in 15 minutes. You can request up to three per job every 15 minutes.</p>
+<a href="{{ path }}/{{ job.id }}">Change email or request a new code</a>
+<input type="hidden" name="email" value="{{ recipient }}">
+<label>Application code<input name="code" autocomplete="one-time-code" minlength="24" maxlength="24" required></label>
 <label>Full name<input name="name" maxlength="100" required></label>
-<label>Email address<input name="email" type="email" maxlength="254" required></label>
 <label>Why are you interested?{% if not intake.note %} (optional){% endif %}
 <textarea name="note" rows="4" maxlength="1000" {% if intake.note %}required{% endif %}></textarea></label>
 {% if intake.mode != "none" %}

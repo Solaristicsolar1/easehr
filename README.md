@@ -30,6 +30,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Submit, revise and approve a private vacancy](docs/EASEHR_ENGINEERING_PROGRESS_60.md)
 - [Publish an approved role on the local careers portal](docs/EASEHR_ENGINEERING_PROGRESS_61.md)
 - [Test candidate applications and the private HR inbox](docs/EASEHR_ENGINEERING_PROGRESS_62.md)
+- [Verify a candidate email and clean up expired applications](docs/EASEHR_ENGINEERING_PROGRESS_63.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

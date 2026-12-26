@@ -1,5 +1,7 @@
 # Phase 6.12E.3 — Apply for a job and review it privately
 
+> For current submissions use [email verification](EASEHR_ENGINEERING_PROGRESS_63.md). It replaces step 6 and the earlier email and retention limits below.
+
 Use made-up people and files only. A visitor can read a job and apply.
 Only the HR member who wrote that vacancy can open its inbox. Even the
 owner who published the job cannot read it through the inbox.

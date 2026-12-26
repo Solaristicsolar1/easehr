@@ -131,8 +131,8 @@ commit and CI before continuing.
   withdrawal and expiry. Practice job pages include JSON-LD with indexing off.
 - **Completed** — [6.12E.3 local candidate intake](EASEHR_ENGINEERING_PROGRESS_62.md).
   Owners choose requirements. The assigned HR author can review encrypted submissions.
-- **Next** — Verify candidate email ownership before reserving a place, then
-  automate retention and cleanup for database records and private CV objects.
+- **Completed** — [6.12E.4 candidate email codes and optional cleanup](EASEHR_ENGINEERING_PROGRESS_63.md).
+- **Next** — Scope a recruitment agent that extracts job-related evidence from fictional CVs for HR review.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)
