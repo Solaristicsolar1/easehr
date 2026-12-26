@@ -57,7 +57,8 @@ ClamAV to be ready. Enable candidate CVs in company file permissions.
 Publish a new role with **Require a CV**. Try a small fictional PDF
 (up to 2 MiB). Use **Download CV** as the author. EaseHr checks the PDF
 on entry and again before download. It checks access again after scanning.
-Turning CV permission off blocks downloads and pauses intake on CV listings.
+Turning CV permission off blocks downloads. Jobs requiring a CV pause intake.
+Jobs with optional CVs keep accepting applications without uploads.
 A scanner can miss threats. Keep PDF readers updated.
 
 Encrypted CVs stay in PostgreSQL by default. To practice with R2, set
