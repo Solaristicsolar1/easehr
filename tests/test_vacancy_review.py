@@ -569,16 +569,28 @@ async def test_candidate_intake(
         assert not objects
 
 
+@pytest.mark.parametrize("outcome", ["accepted", "unknown", "failed"])
 async def test_interview_review(
-    vacancy_review, schedule_api, account, companies, monkeypatch
+    vacancy_review,
+    schedule_api,
+    account,
+    companies,
+    monkeypatch,
+    attendance_api,
+    outcome,
 ):
+    import os
     import runpy
     import secrets
     from pathlib import Path
 
     import httpx
 
+    from easehr.integrations.email.config import LocalEmailSettings
+    from easehr.integrations.email.smtp import LocalSmtpTransport
     from easehr.modules.organisations import applications
+
+    mailpit = os.getenv("EASEHR_TEST_MAILPIT_URL") if outcome == "accepted" else None
 
     monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
     portal = runpy.run_path(
@@ -618,7 +630,7 @@ async def test_interview_review(
         base_url=origin,
         headers={"origin": origin},
     ) as api:
-        address = "practice@example.com"
+        address = f"{uuid4().hex}@example.com"
         assert (
             await api.post(path + "/code", files={"email": (None, address)})
         ).status_code == 200
@@ -731,7 +743,80 @@ async def test_interview_review(
                 b"Private evidence" not in r.sealed and b"Please" not in r.sealed
                 for r in rows
             )
-        assert (await change(5, "hold")).json()["stage"] == "hold"
+        sent = []
+
+        async def capture(recipient, body):
+            sent.append((recipient, body))
+            if len(sent) == 1:
+                return "failed"
+            if outcome == "unknown":
+                raise TimeoutError
+            if mailpit:
+                settings = LocalEmailSettings(
+                    environment="testing",
+                    smtp_port=int(os.environ["EASEHR_TEST_MAILPIT_PORT"]),
+                )
+                return await LocalSmtpTransport(settings).interview(recipient, body)
+            return outcome
+
+        monkeypatch.setattr(
+            attendance_api._transport.app.state,
+            "interview_sender",
+            capture,
+            raising=False,
+        )
+
+        async def send(attempt, actor="hr", **extra):
+            fields = {
+                "listing_id": pub["listing"],
+                "application_id": item["id"],
+                "version": 5,
+                "attempt": attempt,
+                "confirmed": True,
+                "receipt": saved_review["receipt"],
+            }
+            return await schedule_api(actor, "send", "applications", **(fields | extra))
+
+        assert (await send(1, "owner")).status_code == 403
+        assert (await send(1, organisation_id=str(companies[1]))).status_code == 403
+        assert (await send(1, version=4)).status_code == 403
+        assert (await send(1, receipt="0" * 64)).status_code == 403
+        assert (await send(1, confirmed=False)).status_code == 400
+        assert (await send(1, email="other@example.com")).status_code == 400
+        assert not sent
+        pair = await asyncio.gather(send(1), send(1))
+        assert sorted(r.status_code for r in pair) == [200, 403]
+        assert len(sent) == 1
+        assert (await send(1)).status_code == 403
+        reply = await send(2)
+        assert reply.status_code == 200
+        attempts = reply.json()["deliveries"]
+        assert [row["outcome"] for row in attempts] == [outcome, "failed"]
+        assert "claim" not in reply.text and "Private evidence" not in reply.text
+        assert (await inbox()).json()["items"][0]["review"]["deliveries"] == attempts
+        if outcome == "failed":
+            assert (await send(3)).status_code == 200
+            assert (await send(4)).status_code == 400
+        else:
+            assert (await send(3)).status_code == 403
+        assert sent == [(address, updated["invitation"])] * (
+            3 if outcome == "failed" else 2
+        )
+        if mailpit:
+            async with httpx.AsyncClient(base_url=mailpit, trust_env=False) as client:
+                matches = [
+                    m
+                    for m in (await client.get("/api/v1/messages")).json()["messages"]
+                    if any(r["Address"] == address for r in m["To"])
+                ]
+                assert len(matches) == 1
+                message = (
+                    await client.get(f"/api/v1/message/{matches[0]['ID']}")
+                ).json()
+                assert message["Text"].strip() == updated["invitation"]
+                assert "Private evidence" not in message["Text"]
+        held = (await change(5, "hold")).json()
+        assert held["stage"] == "hold" and held["deliveries"][0]["outcome"] == outcome
 
         assert (await call("owner", "withdraw", **ref)).status_code == 200
         assert (await change(6)).status_code == 403
@@ -744,6 +829,10 @@ async def test_interview_review(
             )
         await applications.cleanup(account[2], None)
         async with account[1].begin() as db:
+            assert not await db.scalar(
+                text("SELECT 1 FROM interview_deliveries WHERE application_id=:id"),
+                {"id": item["id"]},
+            )
             assert not await db.scalar(
                 text("SELECT 1 FROM candidate_reviews WHERE application_id=:id"),
                 {"id": item["id"]},

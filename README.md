@@ -33,6 +33,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Verify a candidate email and clean up expired applications](docs/EASEHR_ENGINEERING_PROGRESS_63.md)
 - [Find evidence in a fictional CV with the local LangGraph agent](docs/EASEHR_ENGINEERING_PROGRESS_64.md)
 - [Save a private review and approve an interview draft](docs/EASEHR_ENGINEERING_PROGRESS_65.md)
+- [Send an approved interview invitation to Mailpit](docs/EASEHR_ENGINEERING_PROGRESS_66.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

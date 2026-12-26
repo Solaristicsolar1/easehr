@@ -164,6 +164,46 @@ class LocalSmtpTransport:
         )
         await to_thread.run_sync(self._send, message, limiter=_LIMIT)
 
+    async def interview(self, recipient: str, invitation: str) -> str:
+        address = validate_email(recipient, check_deliverability=False)
+        if address.domain not in {"example.com", "example.org", "example.net"}:
+            raise ValueError("Practice recipient required")
+        message = EmailMessage()
+        message["Subject"] = "EaseHR practice interview invitation"
+        message["From"] = str(self._settings.mail_from)
+        message["To"] = Address(username=address.local_part, domain=address.domain)
+        message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)
+        message["Message-ID"] = make_msgid("easehr", "example.com")
+        message.set_content(invitation)
+        return await to_thread.run_sync(
+            self._interview_attempt, message, limiter=_LIMIT
+        )
+
+    def _interview_attempt(self, message: EmailMessage) -> str:
+        try:
+            client = smtplib.SMTP(
+                host=self._settings.smtp_host,
+                port=self._settings.smtp_port,
+                timeout=self._settings.smtp_timeout,
+            )
+        except OSError:
+            return "failed"
+        try:
+            client.send_message(message)
+            return "accepted"
+        except (
+            smtplib.SMTPRecipientsRefused,
+            smtplib.SMTPSenderRefused,
+            smtplib.SMTPHeloError,
+        ):
+            return "failed"
+        except smtplib.SMTPDataError as exc:
+            return "failed" if 400 <= exc.smtp_code < 600 else "unknown"
+        except OSError:
+            return "unknown"
+        finally:
+            client.close()
+
     def _send(self, message: EmailMessage) -> None:
         with smtplib.SMTP(
             host=self._settings.smtp_host,

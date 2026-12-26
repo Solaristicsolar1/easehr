@@ -214,3 +214,65 @@ def test_candidate_mailpit_delivery(clean_env, monkeypatch):
         body = client.get(f"/api/v1/message/{captured['ID']}").json()
         delivered = code.get_secret_value() in body["Text"]
         assert delivered
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("connect", "failed"),
+        ("refused", "failed"),
+        ("disconnect", "unknown"),
+        ("ok", "accepted"),
+    ],
+)
+def test_interview_smtp_outcome(clean_env, monkeypatch, scenario, expected):
+    import smtplib
+
+    class Capture:
+        def __init__(self, host, port, timeout):
+            assert host == "127.0.0.1"
+            if scenario == "connect":
+                raise ConnectionRefusedError
+
+        def send_message(self, message):
+            assert message["To"] == "ada@example.com"
+            assert message.get_content().strip() == "Please choose a time."
+            if scenario == "refused":
+                raise smtplib.SMTPDataError(550, b"rejected")
+            if scenario == "disconnect":
+                raise smtplib.SMTPServerDisconnected()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", Capture)
+    sender = LocalSmtpTransport(LocalEmailSettings()).interview
+    assert asyncio.run(sender("ada@example.com", "Please choose a time.")) == expected
+    with pytest.raises(ValueError):
+        asyncio.run(sender("ada@company.com", "Practice only"))
+
+
+def test_interview_mailpit(clean_env, monkeypatch):
+    url = os.getenv("EASEHR_TEST_MAILPIT_URL")
+    if not url:
+        pytest.skip("Requires isolated Mailpit")
+    monkeypatch.setenv("EASEHR_ENVIRONMENT", "testing")
+    monkeypatch.setenv("EASEHR_SMTP_PORT", os.environ["EASEHR_TEST_MAILPIT_PORT"])
+    recipient = f"{uuid4().hex}@example.com"
+    body = "Please send two available times."
+    assert (
+        asyncio.run(LocalSmtpTransport(LocalEmailSettings()).interview(recipient, body))
+        == "accepted"
+    )
+    with httpx.Client(base_url=url, timeout=5) as api:
+        captured = [
+            item
+            for item in api.get("/api/v1/messages").json()["messages"]
+            if any(a["Address"] == recipient for a in item["To"])
+        ]
+        assert len(captured) == 1
+        assert captured[0]["Subject"] == "EaseHR practice interview invitation"
+        assert (
+            api.get(f"/api/v1/message/{captured[0]['ID']}").json()["Text"].strip()
+            == body
+        )

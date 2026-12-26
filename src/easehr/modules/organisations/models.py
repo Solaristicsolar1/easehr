@@ -971,3 +971,26 @@ class CandidateReview(Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class InterviewDelivery(Base):
+    __tablename__ = "interview_deliveries"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["application_id", "review_version"],
+            ["candidate_reviews.application_id", "candidate_reviews.version"],
+            ondelete="CASCADE",
+        ),
+    )
+    application_id: Mapped[UUID] = mapped_column(primary_key=True)
+    attempt: Mapped[int] = mapped_column(primary_key=True)
+    review_version: Mapped[int]
+    reviewer_id: Mapped[UUID]
+    claim_id: Mapped[UUID] = mapped_column(
+        unique=True, server_default=func.gen_random_uuid()
+    )
+    outcome: Mapped[str] = mapped_column(Text, server_default="unknown")
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

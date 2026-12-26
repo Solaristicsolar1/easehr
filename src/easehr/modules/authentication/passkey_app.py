@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI):
         app.state.document_key = settings.document_key
         app.state.cv_store = applications.cv_store()
         app.state.document_store = r2.configured(settings.environment)
+        app.state.interview_sender = mailer.interview
         app.state.onboard = mailer.onboard
         app.state.ownership_notice = mailer.notify_ownership
         app.state.service = MfaService(
@@ -467,6 +468,7 @@ async def dispatch(
                 data,
                 expected_session,
                 getattr(request.app.state, "cv_store", None),
+                getattr(request.app.state, "interview_sender", None),
             )
             if isinstance(result, bytes):
                 return Response(

@@ -9,7 +9,19 @@ const stages = {
 };
 type Stage = keyof typeof stages;
 
+const deliveryLabels = {
+  accepted: "Accepted by Mailpit",
+  failed: "Send failed",
+  unknown: "Delivery unconfirmed",
+};
 export type Review = {
+  deliveries: {
+    attempt: number;
+    version: number;
+    outcome: keyof typeof deliveryLabels;
+    started_at: string;
+    finished_at: string | null;
+  }[];
   stage: Stage;
   version: number;
   receipt?: string;
@@ -20,6 +32,7 @@ export type Review = {
 export function Interview({
   review,
   name,
+  email,
   title,
   busy,
   withdrawn,
@@ -27,6 +40,7 @@ export function Interview({
 }: {
   review: Review | null;
   name: string;
+  email: string;
   title: string;
   busy: boolean;
   withdrawn: boolean;
@@ -34,6 +48,11 @@ export function Interview({
 }) {
   const [edit, setEdit] = useState<"note" | "draft" | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const last = review?.deliveries[0];
+  const eligible = /@example\.(com|org|net)$/i.test(email);
+  const canSend =
+    eligible && (!last || (last.outcome === "failed" && last.attempt < 3));
   const draft = review?.stage === "draft";
   const approved = review?.stage === "approved";
   const seed =
@@ -53,13 +72,43 @@ export function Interview({
           </p>
           {review.content.invitation && (
             <>
-              <h5>Interview invitation · Unsent</h5>
+              <h5>Interview invitation{!approved ? " · Unsent" : ""}</h5>
               <p className="reportBody invitationBody" dir="auto">
                 {review.content.invitation}
               </p>
             </>
           )}
         </>
+      )}
+      {last && review && (
+        <div className="mailpitHistory">
+          <p role="status">
+            <strong>{deliveryLabels[last.outcome]}</strong> · Version{" "}
+            {last.version}
+          </p>
+          <p>
+            {last.outcome === "accepted"
+              ? "Captured locally. Further sends are blocked."
+              : last.outcome === "unknown"
+                ? "Check Mailpit. Another send is blocked because the first may have arrived."
+                : last.attempt >= 3
+                  ? "Three attempts used. Further sends are blocked."
+                  : "Check that Mailpit is running before trying again."}
+          </p>
+          <details>
+            <summary>Delivery history</summary>
+            <ol>
+              {review.deliveries.map((d) => (
+                <li key={d.attempt}>
+                  {deliveryLabels[d.outcome]} · v{d.version} ·{" "}
+                  <time dateTime={d.started_at}>
+                    {new Date(d.started_at).toLocaleString()}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </div>
       )}
       {withdrawn ? (
         <p>This vacancy was withdrawn. Reviews are read-only.</p>
@@ -161,9 +210,49 @@ export function Interview({
             </label>
           )}
           {approved && (
-            <p role="status">
-              Approved for interview. No invitation has been sent.
-            </p>
+            <>
+              {!last && (
+                <p role="status">
+                  Approved for interview. No invitation has been sent.
+                </p>
+              )}
+              {!eligible && (
+                <p>
+                  Mailpit practice requires an address at example.com,
+                  example.org or example.net.
+                </p>
+              )}
+              {canSend && (
+                <div className="mailpitSend">
+                  <label className="reportCheck">
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={consent}
+                      onChange={(e) => setConsent(e.target.checked)}
+                    />
+                    <span>
+                      Send only the approved invitation to <bdi>{email}</bdi> in
+                      local Mailpit.
+                    </span>
+                  </label>
+                  <Button
+                    className="solid"
+                    disabled={busy || !consent}
+                    onClick={() =>
+                      save({
+                        action: "send",
+                        confirmed: consent,
+                        attempt: (last?.attempt ?? 0) + 1,
+                        receipt: review.receipt,
+                      })
+                    }
+                  >
+                    {last ? "Retry in Mailpit" : "Send to Mailpit"}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
           <div className="inline">
             {draft && (
@@ -195,6 +284,7 @@ export function Interview({
             <Button
               disabled={busy}
               onClick={() => {
+                setConsent(false);
                 setConfirmed(false);
                 setEdit("note");
               }}

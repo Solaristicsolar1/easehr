@@ -1405,10 +1405,37 @@ async def test_vacancy_preview(
     await review.get_by_role("checkbox").check()
     await approve.click()
     await expect(review).to_contain_text("No invitation has been sent.")
+    captured = []
+
+    async def capture(recipient, body):
+        captured.append((recipient, body))
+        return "accepted" if len(captured) == 2 else "failed"
+
+    monkeypatch.setattr(server.state, "interview_sender", capture, raising=False)
+    send = review.get_by_role("button", name="Send to Mailpit")
+    await expect(send).to_be_disabled()
+    await review.get_by_role("checkbox").check()
+    await send.click()
+    retry = review.get_by_role("button", name="Retry in Mailpit")
+    await expect(retry).to_be_disabled()
+    await review.get_by_role("checkbox").check()
+    await retry.click()
+    await expect(review).to_contain_text("Accepted by Mailpit")
+    assert (
+        captured
+        == [
+            ("practice@example.com", "Please share your availability for an interview.")
+        ]
+        * 2
+    )
+    await expect(send).to_have_count(0)
+    await expect(retry).to_have_count(0)
     await queue.get_by_text("Refresh applications").click()
     await expect(review).to_contain_text("Interview approved")
     await review.get_by_text("Review history").click()
     await expect(review.get_by_role("list")).to_contain_text("Interview draft")
+    await review.get_by_text("Delivery history").click()
+    await expect(review).to_contain_text("Send failed")
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await screen.set_viewport_size({"width": 1280, "height": 900})
     await screen.emulate_media(color_scheme="light")

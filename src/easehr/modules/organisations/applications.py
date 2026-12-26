@@ -296,6 +296,10 @@ async def submit(request, company, listing):
     return outcome in ("accepted", "duplicate")
 
 
+class InvalidRecipient(Exception):
+    pass
+
+
 class Inbox(Company):
     action: Literal["list"]
     listing_id: UUID
@@ -316,13 +320,18 @@ class Evidence(Company):
 
 INPUT = TypeAdapter(
     Annotated[
-        Inbox | Download | Evidence | interviews.Save | interviews.Approve,
+        Inbox
+        | Download
+        | Evidence
+        | interviews.Save
+        | interviews.Approve
+        | interviews.Send,
         Field(discriminator="action"),
     ]
 )
 
 
-async def review(service, cookie, body, sid, store):
+async def review(service, cookie, body, sid, store, sender=None):
     request = INPUT.validate_json(body)
     secret = key()
     if not secret or not sid:
@@ -336,6 +345,21 @@ async def review(service, cookie, body, sid, store):
             identity = await authenticate(db, cookie)
             if not identity or identity[0].id != sid:
                 raise SessionChanged
+            if isinstance(request, interviews.Send):
+                if sender is None:
+                    return None
+                claim = await interviews.claim(db, sid, request, box, tag(secret))
+                if not claim:
+                    return None
+                token, details, invitation = claim
+                email = Candidate.model_validate_json(details).email
+                if (
+                    email.rsplit("@", 1)[-1]
+                    not in {"example.com", "example.org", "example.net"}
+                    or not invitation
+                ):
+                    raise InvalidRecipient
+                return token, email, invitation
             if isinstance(request, interviews.Change):
                 return await interviews.record(db, sid, request, box, tag(secret))
             return await db.scalar(
@@ -357,6 +381,8 @@ async def review(service, cookie, body, sid, store):
 
     try:
         result = await fetch()
+        if result and isinstance(request, interviews.Send):
+            return await interviews.deliver(service.sessions, sender, *result)
         if not result or isinstance(request, interviews.Change):
             return result
         if isinstance(request, Inbox):
@@ -390,6 +416,8 @@ async def review(service, cookie, body, sid, store):
                 report = await cv_evidence.coordinate(raw, result["requirements"])
                 return report if await fetch() == result else None
             return raw
+    except InvalidRecipient:
+        return None
     except InvalidTag:
         raise OSError("Application integrity check failed") from None
     return None

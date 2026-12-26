@@ -78,7 +78,7 @@ def open_review(box, app_id, row):
         stage = "draft"
         version -= 1
     sealed = base64.b64decode(row.pop("sealed"))
-    if row["stage"] == "draft":
+    if row["stage"] in {"draft", "approved"}:
         row["receipt"] = sha256(sealed).hexdigest()
     raw = box.decrypt(sealed[:12], sealed[12:], binding(app_id, version, stage))
     row["content"] = Content.model_validate_json(raw).model_dump()
@@ -115,3 +115,47 @@ async def record(db, sid, request, box, key_tag):
         },
     )
     return open_review(box, request.application_id, result) if result else None
+
+
+class Send(Approve):
+    action: Literal["send"]
+    attempt: int = Field(ge=1, le=3)
+
+
+async def claim(db, sid, request, box, key_tag):
+    row = await db.scalar(
+        text(
+            "SELECT public.claim_interview(:sid,:org,:listing,:app,:version,:attempt,:receipt,:key_tag)"
+        ),
+        {
+            "sid": sid,
+            "org": request.organisation_id,
+            "listing": request.listing_id,
+            "app": request.application_id,
+            "version": request.version,
+            "attempt": request.attempt,
+            "receipt": bytes.fromhex(request.receipt),
+            "key_tag": key_tag,
+        },
+    )
+    if not row:
+        return None
+    sealed = base64.b64decode(row.pop("details"))
+    details = box.decrypt(
+        sealed[:12], sealed[12:], request.application_id.bytes + b"details"
+    )
+    content = open_review(box, request.application_id, row)["content"]
+    return UUID(row["claim"]), details, content["invitation"]
+
+
+async def deliver(sessions, sender, token, email, invitation):
+    # The claim is durable. An interruption here must never release a retry.
+    try:
+        outcome = await sender(email, invitation)
+    except OSError:
+        outcome = "unknown"
+    async with sessions.begin() as db:
+        return await db.scalar(
+            text("SELECT public.finish_interview(:token,:result)"),
+            {"token": token, "result": outcome},
+        )

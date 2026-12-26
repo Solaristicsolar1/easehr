@@ -702,3 +702,19 @@
 .interview .reportBody {
   margin-block: 6px 14px;
 }
+.interview .mailpitHistory,
+.interview .mailpitSend {
+  border-block-start: 1px solid var(--line);
+  margin-block: 16px;
+  padding-block-start: 12px;
+}
+.interview .mailpitHistory p {
+  margin-block: 6px;
+}
+.interview .mailpitSend label {
+  margin-top: 0;
+}
+.interview .mailpitSend span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

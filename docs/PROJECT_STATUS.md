@@ -134,7 +134,8 @@ commit and CI before continuing.
 - **Completed** — [6.12E.4 candidate email codes and optional cleanup](EASEHR_ENGINEERING_PROGRESS_63.md).
 - **Completed** — [6.12E.5 local CV evidence review](EASEHR_ENGINEERING_PROGRESS_64.md).
 - **Completed** — [6.12E.6 private reviews and interview approvals](EASEHR_ENGINEERING_PROGRESS_65.md).
-- **Next** — Add a separate send step for approved drafts in Mailpit with duplicate prevention and delivery history.
+- **Completed** — [6.12E.7 Mailpit interview delivery and retry history](EASEHR_ENGINEERING_PROGRESS_66.md).
+- **Next** — Let fictional candidates respond to an invitation and propose interview times for HR confirmation.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

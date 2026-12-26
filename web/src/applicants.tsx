@@ -129,7 +129,11 @@ export function Applicants({
         version: item.review?.version ?? 0,
         ...change,
       });
-      const review: Review = await response.json();
+      const data = await response.json();
+      const review: Review =
+        item.review && "action" in change && change.action === "send"
+          ? { ...item.review, deliveries: data.deliveries }
+          : data;
       setItems((previous) =>
         previous?.map((row) => (row.id === item.id ? { ...row, review } : row)),
       );
@@ -256,7 +260,8 @@ export function Applicants({
           )}
           {report?.id === item.id && <EvidenceReview report={report.data} />}
           <Interview
-            key={item.review?.version ?? 0}
+            key={`${item.review?.version ?? 0}-${item.review?.deliveries.length ?? 0}`}
+            email={item.email}
             name={item.name}
             title={title}
             review={item.review}
