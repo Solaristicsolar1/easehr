@@ -530,3 +530,27 @@
   color: light-dark(var(--neutral-0), var(--dark-bg));
   background: light-dark(var(--ai-600), var(--dark-ai));
 }
+.impactReview {
+  margin-block: 18px;
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 16px;
+}
+.impactReview h4,
+.impactReview h5 {
+  font-size: 1rem;
+  margin: 18px 0 6px;
+}
+.impactReview del,
+.impactReview ins {
+  display: block;
+  white-space: pre-wrap;
+  padding: 8px 12px;
+  margin-block: 4px;
+  background: light-dark(var(--neutral-50), var(--dark-surface-raised));
+  text-decoration: none;
+}
+.impactReview ins {
+  background: light-dark(var(--primary-50), var(--dark-surface-raised));
+  border-inline-start: 3px solid
+    light-dark(var(--primary-600), var(--dark-primary));
+}

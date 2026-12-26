@@ -682,3 +682,108 @@ async def test_policy_library_receipt_integrity(policy_library, account):
             text("SELECT count(*) FROM policy_receipts WHERE file_id=:id"),
             {"id": row["file_id"]},
         )
+
+
+async def test_policy_impact(policy_library, companies, monkeypatch, schedule_api):
+    from easehr.modules.organisations import embeddings
+
+    call, enable, _ = policy_library
+    await enable()
+
+    async def submit(version, **kwargs):
+        return (
+            await call("hr", "submit", version=version, content=CONTENT, **kwargs)
+        ).json()["items"][0]
+
+    async def available(db):
+        return True
+
+    async def scores(db, query, passages):
+        assert query == CONTENT["body"]
+        return [0, 0, 0, 0.8]
+
+    monkeypatch.setattr(embeddings, "available", available)
+    monkeypatch.setattr(embeddings, "similarities", scores)
+    first = await submit(1)
+    key = ref(first)
+    for role in ["self", "weak"]:
+        assert (await call(role, "impact", **key)).status_code == 403
+    assert (
+        await call("hr", "impact", organisation_id=str(companies[1]), **key)
+    ).status_code == 403
+    assert (
+        await call("owner", "impact", **(key | {"file_id": str(uuid4())}))
+    ).status_code == 403
+    assert (await call("hr", "impact", **key, audience={})).status_code == 400
+    response = await call("owner", "impact", **key)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()
+    assert set(data) == {"counts", "baseline", "changes", "suggestion", "checks"}
+    assert data["baseline"] is None and "safety" in data["suggestion"]
+    total = data["counts"]["joining"]
+    assert total > 0
+    assert (
+        await schedule_api(
+            "owner",
+            "configure",
+            "file-access",
+            version=1,
+            policies=True,
+            policy_search=False,
+            cvs=False,
+            photos=False,
+            directory_photos=False,
+        )
+    ).status_code == 200
+    assert (await call("owner", "impact", **key)).json()["suggestion"] is None
+    assert (await call("owner", "approve", **key)).status_code == 200
+    assert (await call("hr", "impact", **key)).status_code == 403
+    second = await submit(2, policy_id=first["policy_id"])
+    assert (await call("owner", "return", **ref(second))).status_code == 200
+    third = await submit(3, policy_id=first["policy_id"], audience={"country": "GH"})
+    report = (await call("hr", "impact", **ref(third))).json()
+    assert report["baseline"] == 1
+    assert report["counts"] == {"joining": 0, "staying": 0, "leaving": total}
+    assert report["changes"] == [] and report["suggestion"] is None
+    assert any("No active" in check for check in report["checks"])
+    assert (await call("self")).json()["items"][0]["version"] == 1
+
+
+async def test_policy_impact_gap_and_offline_fallback(monkeypatch):
+    from easehr.modules.organisations import policy_impact
+
+    async def available(db):
+        return True
+
+    async def unavailable(db, query, passages):
+        raise OSError
+
+    monkeypatch.setattr(policy_impact.embeddings, "available", available)
+    monkeypatch.setattr(policy_impact.embeddings, "similarities", unavailable)
+    current = {"content": CONTENT, "version": 1, "expires_on": "2030-01-05"}
+    draft = {
+        "content": {"body": "Use the garden gate.\nLock it behind you."},
+        "starts_on": "2030-01-06",
+        "conflict": True,
+    }
+    result = {
+        "counts": {"joining": 0, "staying": 1, "leaving": 0},
+        "items": [draft, current],
+        "local_search": True,
+    }
+    report = await policy_impact.analyse(None, result)
+    assert report["suggestion"] is None
+    assert report["changes"] == [
+        {
+            "old_line": 2,
+            "new_line": 2,
+            "added": ["Lock it behind you."],
+            "removed": ["Close it behind you."],
+        }
+    ]
+    assert any("gap" in check for check in report["checks"])
+    assert any("overlapping" in check for check in report["checks"])
+    draft["starts_on"] = current["expires_on"]
+    adjacent = await policy_impact.analyse(None, result)
+    assert not any("gap" in check for check in adjacent["checks"])

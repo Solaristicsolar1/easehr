@@ -114,9 +114,10 @@ commit and CI before continuing.
   Optional English semantic search scores authorised passages in each request.
 - **Completed** — [6.12C.4 cited policy answers](EASEHR_ENGINEERING_PROGRESS_56.md).
   Optional Gemini selection of a verified quote for fictional development data.
-- **Next** — 6.12C.5 agent-assisted change
-  and impact analysis. Keep employee records,
-  CVs and photos outside policy search.
+- **Completed** — [6.12C.5 policy change and impact review](EASEHR_ENGINEERING_PROGRESS_57.md).
+  HR and Root Owners can compare a pending policy to the current rule,
+  check coverage counts and review optional local model suggestions.
+  Keep employee records, CVs and photos outside policy search.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

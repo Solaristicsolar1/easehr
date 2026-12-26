@@ -23,7 +23,7 @@ from pydantic import (
 from sqlalchemy import text
 
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
-from easehr.modules.organisations import embeddings, policy_answers
+from easehr.modules.organisations import embeddings, policy_answers, policy_impact
 from easehr.modules.organisations.file_access import can_retrieve_policy
 from easehr.modules.organisations.passages import Search, Source, retrieve
 from easehr.modules.organisations.workforce import Company
@@ -136,6 +136,10 @@ class Review(Company):
     file_id: UUID
 
 
+class Impact(Review):
+    action: Literal["impact"]
+
+
 class Acknowledge(Review):
     action: Literal["acknowledge"]
 
@@ -169,6 +173,7 @@ INPUT = TypeAdapter(
         | Submit
         | Restore
         | Review
+        | Impact
         | Acknowledge
         | Receipts
         | Emergency
@@ -262,6 +267,8 @@ async def operate(service, cookie, body, key, expected_session):
             raise SessionChanged
         if isinstance(request, (Search, Source)):
             query = "SELECT public.policy_sources(:sid,:org,:asset,false)"
+        elif isinstance(request, Impact):
+            query = "SELECT public.policy_impact(:sid,:org,:series,:version,:asset)"
         elif request.action in {"list", "acknowledge", "receipts", "reminders"}:
             query = "SELECT public.policy_inbox(:sid,:org,:step,:series,:version,:asset,:after)"
         else:
@@ -342,6 +349,8 @@ async def operate(service, cookie, body, key, expected_session):
             result["can_search_semantically"] = result[
                 "can_search"
             ] and await embeddings.available(db)
+        if isinstance(request, Impact):
+            result = await policy_impact.analyse(db, result)
         if isinstance(request, Receipts):
             result.pop("items")
         identity[0].last_seen = max(identity[0].last_seen, identity[2])

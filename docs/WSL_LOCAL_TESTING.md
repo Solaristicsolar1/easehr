@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/policy-answers` branch through migration
-`0047_policy_answers`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/policy-impact` branch through migration
+`0048_policy_impact`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/policy-answers
-git pull --ff-only origin feat/policy-answers
+git switch feat/policy-impact
+git pull --ff-only origin feat/policy-impact
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/policy-answers https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/policy-impact https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -133,7 +133,7 @@ The installer may ask for sudo to add Ubuntu system libraries.
 
 ```bash
 uv run --locked playwright install --with-deps chromium
-EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
+EASEHR_TEST_WEB=1 UV_LOCKED=true PYTEST_ADDOPTS='-k "policy_library or policy_impact or policy_answers or policy_vectors or policy_passages or eligibility or file_access or migrations_match_models"' bash scripts/db_roles.sh test
 ```
 
 The real encoder check skips if the model is absent. For the full suite
@@ -225,7 +225,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0047_policy_answers
+Expect runtime, migrator and mailer OK, then 0048_policy_impact
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -310,6 +310,7 @@ keys, use step 4 and the separate preview in step 9.
   [private R2 storage](EASEHR_ENGINEERING_PROGRESS_46.md) are optional.
   Keep keys in your own private terminal and check costs first.
   Try [search by meaning](EASEHR_ENGINEERING_PROGRESS_55.md).
+  Try [reviewing policy changes](EASEHR_ENGINEERING_PROGRESS_57.md) without an API key.
   For fictional examples only, try [a cited answer with Gemini](EASEHR_ENGINEERING_PROGRESS_56.md).
 
 ## 10. Stop, restart and troubleshoot

@@ -5,6 +5,103 @@ import { AccessError } from "./account";
 import { companyRequest, type Company, type Member } from "./company";
 import { Button } from "./ui";
 
+type Impact = {
+  file: string;
+  baseline: number | null;
+  counts: { joining: number; staying: number; leaving: number };
+  changes: {
+    old_line: number;
+    new_line: number;
+    removed: string[];
+    added: string[];
+  }[];
+  checks: string[];
+  suggestion: string | null;
+};
+
+function ImpactReview({
+  impact,
+  draft,
+  current,
+}: {
+  impact: Impact;
+  draft: Version;
+  current?: Version;
+}) {
+  const { joining, staying, leaving } = impact.counts;
+  const dates = (row: Version) =>
+    (row.starts_on || "On approval") + " → " + (row.expires_on || "No expiry");
+  const previous = current
+    ? [current.content.title, describe(current.audience), dates(current)]
+    : [];
+  const proposed = [
+    draft.content.title,
+    describe(draft.audience),
+    dates(draft),
+  ];
+  return (
+    <section className="impactReview" aria-label="Policy impact">
+      <h4>
+        {current
+          ? "Current v" + current.version + " → Proposed v" + draft.version
+          : "Proposed v" + draft.version + " · No current policy"}
+      </h4>
+      <p>
+        <strong>{joining + staying} employees would be covered</strong>
+      </p>
+      <p>
+        {joining} newly covered · {staying} still covered · {leaving} losing
+        coverage
+      </p>
+      <p className="policyMeta">
+        Based on active employee profiles today. Check again before a future
+        start date.
+      </p>
+      {["Title", "Audience", "Dates (UTC)"].map(
+        (label, i) =>
+          previous[i] !== proposed[i] && (
+            <div key={label}>
+              <h5>{label}</h5>
+              {current && <p>Current · {previous[i]}</p>}
+              <p>Proposed · {proposed[i]}</p>
+            </div>
+          ),
+      )}
+      <h5>Wording</h5>
+      {!impact.changes.length && <p>No wording changes.</p>}
+      {impact.changes.map((change, i) => (
+        <div key={i}>
+          {!!change.removed.length && (
+            <p>
+              Removed from line {change.old_line}
+              <del dir="auto">{change.removed.join("\n") || "Blank line"}</del>
+            </p>
+          )}
+          {!!change.added.length && (
+            <p>
+              Added at line {change.new_line}
+              <ins dir="auto">{change.added.join("\n") || "Blank line"}</ins>
+            </p>
+          )}
+        </div>
+      ))}
+      <h5>Before approval</h5>
+      <ul>
+        {impact.checks.map((check) => (
+          <li key={check}>{check}</li>
+        ))}
+      </ul>
+      {impact.suggestion && (
+        <p className="policyAnswer">
+          <strong>Local AI suggestion</strong>
+          <br />
+          {impact.suggestion}
+        </p>
+      )}
+    </section>
+  );
+}
+
 const labels = {
   pending: "Awaiting review",
   approved: "Current",
@@ -193,6 +290,7 @@ export function Policies({
     next: string | null;
   }>();
   const [items, setItems] = useState<Version[]>();
+  const [impact, setImpact] = useState<Impact>();
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -231,6 +329,7 @@ export function Policies({
     return () => controller.abort();
   }, [employee, company.id, session, items, busy]);
   async function request(action: string, fields: Record<string, unknown> = {}) {
+    setImpact(undefined);
     setReading(undefined);
     setReport(undefined);
     setPending(0);
@@ -245,6 +344,11 @@ export function Policies({
         ...fields,
       });
       const data = await response.json();
+      if (action === "impact") {
+        setImpact({ ...data, file: fields.file_id });
+        setNotice("Impact review ready. No policy changes made.");
+        return;
+      }
       if (action === "receipts") {
         setReport({
           file: String(fields.file_id),
@@ -706,6 +810,29 @@ export function Policies({
                     {item.restored_from &&
                       " · Restored from v" + item.restored_from}
                   </p>
+                  {history && (owner || hr) && status === "pending" && (
+                    <>
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          request("impact", { policy_id, version, file_id })
+                        }
+                      >
+                        {impact?.file === file_id
+                          ? "Refresh impact"
+                          : "Review impact"}
+                      </Button>
+                      {impact?.file === file_id && (
+                        <ImpactReview
+                          impact={impact}
+                          draft={item}
+                          current={items.find(
+                            (v) => v.version === impact.baseline,
+                          )}
+                        />
+                      )}
+                    </>
+                  )}
                   {history || (!owner && !hr) ? (
                     <p className="reportBody" dir="auto">
                       {content.body}
