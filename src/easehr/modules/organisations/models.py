@@ -1031,3 +1031,16 @@ class InterviewNotice(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class RecruitmentObservation(Base):
+    __tablename__ = "recruitment_observations"
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("candidate_applications.id", ondelete="CASCADE"), primary_key=True
+    )
+    review_version: Mapped[int] = mapped_column(primary_key=True)
+    generation: Mapped[int] = mapped_column(primary_key=True)
+    step: Mapped[str] = mapped_column(Text, primary_key=True)
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

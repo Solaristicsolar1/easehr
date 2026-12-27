@@ -1387,6 +1387,17 @@ async def test_vacancy_preview(
     monkeypatch.setattr(server.state, "recruitment", monitor, raising=False)
     await open_company("hr")
     await queue.get_by_text("Open reviews").click()
+    centre = screen.get_by_role("region", name="Agent Activity Centre")
+    await centre.get_by_text("Open morning briefing").click()
+    log = centre.get_by_role("region", name="Recruitment activity")
+    await expect(log).to_contain_text("2 awaiting HR")
+    await expect(log).not_to_contain_text("Practice Ada")
+    await log.get_by_text("Why the agent flagged this").click()
+    await expect(
+        log.get_by_text("Read the new application", exact=False)
+    ).to_be_visible()
+    await log.get_by_role("button", name="Go to Recruitment activity").click()
+    await expect(queue.get_by_role("heading", name="Vacancy reviews")).to_be_focused()
     dashboard = queue.get_by_role("region", name="Recruitment dashboard")
     await expect(dashboard.locator("dd")).to_have_text(["2", "2", "0", "0"])
     await expect(dashboard).not_to_contain_text("Practice Ada")
@@ -1421,9 +1432,20 @@ async def test_vacancy_preview(
     await review.get_by_text("Save invitation draft").click()
     approve = review.get_by_role("button", name="Approve interview")
     await expect(approve).to_be_disabled()
+    await monitor.scan(
+        server.state.service.sessions, applications.tag(applications.key())
+    )
+    await centre.get_by_text("Refresh briefing").click()
+    await expect(log).to_contain_text("1 awaiting invitation approval")
+    await expect(log).to_contain_text("Review saved")
     await review.get_by_role("checkbox").check()
     await approve.click()
     await expect(review).to_contain_text("No invitation has been sent.")
+    await centre.get_by_text("Refresh briefing").click()
+    await expect(log).to_contain_text("Invitation approved")
+    await expect(log).to_contain_text("0 awaiting invitation approval")
+    await centre.get_by_text("Hide briefing").click()
+    await expect(log).to_have_count(0)
     captured = []
 
     async def capture(recipient, body):

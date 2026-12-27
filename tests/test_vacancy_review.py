@@ -1141,7 +1141,29 @@ async def test_interview_conflict(
         )
         await monitor.scan(mfa[0].sessions, secrets.token_bytes(32))
         assert monitor.snapshot == {}
-        await monitor.scan(mfa[0].sessions, applications.tag(applications.key()))
+
+        async def briefing(actor="hr"):
+            return (await schedule_api(actor, "briefing", "agent-activity")).json()
+
+        assert not (await briefing())["recruitment"]["items"]
+        await asyncio.gather(
+            *(
+                monitor.scan(mfa[0].sessions, applications.tag(applications.key()))
+                for _ in range(2)
+            )
+        )
+        activity = (await briefing())["recruitment"]
+        assert activity["pending"] == 1 and activity["approvals"] == 0
+        assert len(activity["items"]) == 1
+        item = activity["items"][0]
+        assert item == {
+            "title": "Python developer",
+            "total": 1,
+            "seen": item["seen"],
+            "outcome": "pending",
+            "step": "check_reply",
+        }
+        assert "recruitment" not in await briefing("owner")
         row = (await call("hr")).json()["items"][0]
         assert row["guidance"] == "check_reply"
         assert "guidance" not in (await call("owner")).json()["items"][0]
@@ -1256,6 +1278,20 @@ async def test_interview_conflict(
         assert "guidance" not in current
         await monitor.scan(mfa[0].sessions, applications.tag(applications.key()))
         assert not monitor.snapshot
+        restarted = RecruitmentMonitor(
+            MonitorSettings(recruitment_companies=frozenset([companies[0]]))
+        )
+        attendance_api._transport.app.state.recruitment = restarted
+        after = (await briefing())["recruitment"]
+        assert after["pending"] == 0 and after["items"] == [
+            item | {"outcome": "cancelled"}
+        ]
+        async with mfa[0].sessions.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_table_privilege(current_user,'recruitment_observations','SELECT,INSERT,UPDATE,DELETE')"
+                )
+            )
         cleared = current["summary"]
         assert cleared["upcoming"] == cleared["overdue"] == 0
         assert cleared["next_start"] is None
@@ -1274,3 +1310,23 @@ async def test_interview_conflict(
             params = {"sid": sid, "org": companies[0], "receipt": ref["receipt"]}
             assert (await db.scalar(query, params))[ref["receipt"]] == cleared
             assert await db.scalar(query, params | {"org": companies[1]}) == {}
+            history = text("SELECT public.recruitment_activity(:sid,:org,:tag)")
+            scope = {
+                "sid": sid,
+                "org": companies[0],
+                "tag": applications.tag(applications.key()),
+            }
+            assert await db.scalar(history, scope) == after
+            assert not await db.scalar(history, scope | {"org": companies[1]})
+            assert not (
+                await db.scalar(history, scope | {"tag": secrets.token_bytes(32)})
+            )["items"]
+            await db.execute(
+                text("DELETE FROM candidate_applications WHERE id=:id"), {"id": one[0]}
+            )
+            assert not await db.scalar(
+                text(
+                    "SELECT count(*) FROM recruitment_observations WHERE application_id=:id"
+                ),
+                {"id": one[0]},
+            )

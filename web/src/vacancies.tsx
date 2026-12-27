@@ -172,7 +172,9 @@ export function Vacancies({
       aria-label="Vacancy reviews"
     >
       <div className="split">
-        <h2>Vacancy reviews</h2>
+        <h2 id="vacancy-reviews" tabIndex={-1}>
+          Vacancy reviews
+        </h2>
         <ClipboardCheck size={20} aria-hidden />
       </div>
       <p>

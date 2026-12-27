@@ -62,3 +62,6 @@ them until the next scan. The dashboard checks the signed-in reviewer’s
 access and compares the four signals again on each load. Changed signals
 or results older than 90 seconds hide the suggestion. Refresh the page
 to see changes. There is no push notification or permanent activity log.
+
+[Phase 6.12E.12](EASEHR_ENGINEERING_PROGRESS_71.md) adds a separate
+database history for observed recruitment work. Live suggestions still expire.

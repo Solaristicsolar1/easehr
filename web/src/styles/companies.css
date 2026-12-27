@@ -808,3 +808,21 @@
 .hiringAdvice svg {
   color: light-dark(var(--ai-600), var(--dark-ai));
 }
+.hiringLog ol {
+  padding: 0;
+  list-style: none;
+  margin: 8px 0 18px;
+}
+.hiringLog li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.hiringLog li p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+.hiringLog summary {
+  cursor: pointer;
+  padding-block: 6px;
+  color: light-dark(var(--ai-700), var(--dark-ai));
+}

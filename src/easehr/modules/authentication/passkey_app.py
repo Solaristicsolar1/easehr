@@ -483,6 +483,23 @@ async def dispatch(
                 if result is None:
                     return denied()
                 current.last_seen = max(now, current.last_seen)
+                if path == "/agent-activity":
+                    monitor = getattr(request.app.state, "recruitment", None)
+                    if monitor and company in monitor.companies:
+                        secret = applications.key()
+                        if secret:
+                            history = await db.scalar(
+                                text(
+                                    "SELECT public.recruitment_activity(:sid,:company,:tag)"
+                                ),
+                                {
+                                    "sid": current.id,
+                                    "company": company,
+                                    "tag": applications.tag(secret),
+                                },
+                            )
+                            if history:
+                                result["recruitment"] = history
                 if path == "/leave-summary":
                     result = leave.summary(result)
                 return JSONResponse(result, headers=HEADERS)

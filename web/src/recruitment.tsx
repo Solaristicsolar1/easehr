@@ -12,7 +12,7 @@ export type Summary = {
   next_start: string | null;
 };
 
-const guidance = {
+export const guidance = {
   check_reply:
     "An invitation has gone unanswered for 48 hours. Check delivery before requesting new times.",
   choose_time:

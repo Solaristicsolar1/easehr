@@ -1,6 +1,7 @@
 """Process-local advice for opt-in companies. No candidate data or action tools."""
 
 import asyncio
+import json
 import logging
 from time import monotonic
 from uuid import UUID
@@ -65,6 +66,7 @@ class RecruitmentMonitor:
                         },
                     )
                 ).all()
+            batch = []
             for company, token, flags in rows:
                 if not any(flags.values()):
                     continue
@@ -75,6 +77,21 @@ class RecruitmentMonitor:
                         result = await supervisor.ainvoke({"hiring": flags})
                     routes[pattern] = result["destination"]
                 fresh[company, str(token)] = (flags, routes[pattern])
+                batch.append(
+                    {
+                        "company": str(company),
+                        "token": str(token),
+                        "step": routes[pattern],
+                    }
+                )
+            if batch:
+                async with sessions.begin() as db:
+                    await db.execute(
+                        text(
+                            "SELECT public.observe_recruitment(:tag,CAST(:batch AS jsonb))"
+                        ),
+                        {"tag": key_tag, "batch": json.dumps(batch)},
+                    )
             if len(rows) < 100:
                 break
             cursor = rows[-1].token

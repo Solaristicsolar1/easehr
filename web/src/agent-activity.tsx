@@ -2,9 +2,42 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Workflow } from "lucide-react";
 import { AccessError } from "./account";
 import { companyRequest, type Company } from "./company";
+import { guidance } from "./recruitment";
 import { Button } from "./ui";
 
+const observations = {
+  read_application: "New application",
+  review_invitation: "Invitation draft",
+  choose_time: "Times proposed",
+  check_reply: "Reply overdue",
+};
+const outcomes = {
+  pending: "Awaiting HR",
+  reviewed: "Review saved",
+  hold: "Placed on hold",
+  draft: "Draft revised",
+  approved: "Invitation approved",
+  changed: "Review changed",
+  cancelled: "Interview cancelled",
+  confirmed: "Time confirmed",
+  replaced: "New times requested",
+  declined: "Candidate declined",
+  replied: "Candidate replied",
+};
+type HiringHistory = {
+  pending: number;
+  approvals: number;
+  items: {
+    title: string;
+    seen: string;
+    total: number;
+    step: keyof typeof observations;
+    outcome: keyof typeof outcomes;
+  }[];
+};
+
 type Briefing = {
+  recruitment?: HiringHistory;
   as_of: string;
   reports?: { priority: number; routine: number };
   contracts: { overdue: number; upcoming?: number };
@@ -48,6 +81,49 @@ function Queue({
   );
 }
 
+function HiringLog({ history }: { history: HiringHistory }) {
+  return (
+    <section aria-label="Recruitment activity" className="hiringLog">
+      <Queue label="Recruitment activity" target="vacancy-reviews">
+        <b>{history.pending}</b> awaiting HR · <b>{history.approvals}</b>{" "}
+        awaiting invitation approval
+      </Queue>
+      {history.items.length === 0 ? (
+        <p>No recruitment observations yet.</p>
+      ) : (
+        <>
+          <small>
+            Latest 10 groups by vacancy, signal and outcome. Times show the most
+            recent detection in each group.
+          </small>
+          <ol>
+            {history.items.map((event, index) => (
+              <li key={index}>
+                <strong dir="auto">{event.title}</strong>
+                <small>
+                  <time dateTime={event.seen}>
+                    {new Date(event.seen).toLocaleString()}
+                  </time>{" "}
+                  · {event.total}{" "}
+                  {event.total === 1 ? "application" : "applications"}
+                </small>
+                <p>
+                  {observations[event.step]} →{" "}
+                  <strong>{outcomes[event.outcome]}</strong>
+                </p>
+                <details>
+                  <summary>Why the agent flagged this</summary>
+                  <p>{guidance[event.step]}</p>
+                </details>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Summary({ data }: { data: Briefing }) {
   const { reports, contracts, policies } = data;
   const priority = reports?.priority ?? 0;
@@ -57,15 +133,17 @@ function Summary({ data }: { data: Briefing }) {
       ? "Follow up on overdue contracts."
       : policies?.blocked
         ? "Resolve policy issues before approval."
-        : reports?.routine
-          ? "Review your assigned reports."
-          : policies?.owner || policies?.security
-            ? "Check who needs to review pending policies."
-            : contracts.upcoming
-              ? "Plan for upcoming contract end dates."
-              : policies?.waiting
-                ? "Policy checks are still pending."
-                : "No items in the queues shown.";
+        : data.recruitment?.pending
+          ? "Review your recruitment queue."
+          : reports?.routine
+            ? "Review your assigned reports."
+            : policies?.owner || policies?.security
+              ? "Check who needs to review pending policies."
+              : contracts.upcoming
+                ? "Plan for upcoming contract end dates."
+                : policies?.waiting
+                  ? "Policy checks are still pending."
+                  : "No items in the queues shown.";
   return (
     <>
       <div className="briefLead">
@@ -77,6 +155,7 @@ function Summary({ data }: { data: Briefing }) {
           </time>
         </small>
       </div>
+      {data.recruitment && <HiringLog history={data.recruitment} />}
       {reports && (
         <Queue label="Reports routed to you" target="private-reports">
           <b>{priority}</b> priority · <b>{reports.routine}</b> routine ·
