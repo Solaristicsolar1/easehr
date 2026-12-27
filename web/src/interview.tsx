@@ -14,8 +14,22 @@ const deliveryLabels = {
   failed: "Send failed",
   unknown: "Delivery unconfirmed",
 };
+const noticeLabels = {
+  confirmation: "Confirmation",
+  reminder: "Reminder",
+  alternatives: "New time request",
+  cancellation: "Cancellation",
+};
 type Schedule = {
-  state: "waiting" | "proposed" | "confirmed" | "declined" | "expired";
+  generation: number;
+  overdue: boolean;
+  notices: {
+    kind: keyof typeof noticeLabels;
+    outcome: keyof typeof deliveryLabels | "queued" | "obsolete";
+    due: string;
+  }[];
+  state:
+    "waiting" | "proposed" | "confirmed" | "declined" | "expired" | "cancelled";
   zone: string | null;
   first: string | null;
   second: string | null;
@@ -49,6 +63,10 @@ function InterviewTimes({
   save: (change: object) => void;
   conflict?: boolean;
 }) {
+  const [change, setChange] = useState<"alternatives" | "cancel" | null>(null);
+  const active =
+    !["declined", "cancelled"].includes(schedule.state) &&
+    (!schedule.starts_at || Date.parse(schedule.starts_at) > Date.now());
   const group = useId();
   const [slot, setSlot] = useState("");
   function display(instant: string) {
@@ -79,6 +97,14 @@ function InterviewTimes({
   }
   return (
     <div className="interviewTimes">
+      {schedule.overdue && (
+        <p role="status">
+          <strong>HR follow-up needed</strong> · No reply within 48 hours.
+        </p>
+      )}
+      {schedule.state === "cancelled" && (
+        <p role="status">Interview cancelled. The time is available again.</p>
+      )}
       {schedule.state === "waiting" && (
         <p>Waiting for the candidate’s reply.</p>
       )}
@@ -124,16 +150,90 @@ function InterviewTimes({
             </p>
           )}
           <Button
-            disabled={busy || !slot}
+            disabled={busy || !slot || !!change}
             className="solid"
             onClick={() =>
-              save({ action: "book", chosen: slot, confirmed: true })
+              save({
+                action: "book",
+                generation: schedule.generation,
+                chosen: slot,
+                confirmed: true,
+              })
             }
           >
             Confirm interview time
           </Button>
         </>
       )}
+      {schedule.notices.length > 0 && (
+        <div className="followUp">
+          <strong>Mailpit updates</strong>
+          {schedule.notices.map((n) => (
+            <p key={n.kind}>
+              {noticeLabels[n.kind]} ·{" "}
+              {n.outcome === "queued"
+                ? Date.parse(n.due) > Date.now()
+                  ? new Date(n.due).toLocaleString()
+                  : "Queued"
+                : n.outcome === "obsolete"
+                  ? "Skipped"
+                  : deliveryLabels[n.outcome]}
+            </p>
+          ))}
+          <small>Refresh applications to check delivery.</small>
+        </div>
+      )}
+      {active &&
+        (change ? (
+          <div className="followUp">
+            <strong>
+              {change === "cancel"
+                ? "Cancel this interview?"
+                : "Request two new times?"}
+            </strong>
+            <p>
+              {change === "cancel"
+                ? "This ends the invitation and queues a cancellation message."
+                : "This retires the old code and sends a new seven-day reply code through Mailpit."}
+              {schedule.starts_at
+                ? " The reserved time will be released immediately."
+                : ""}
+            </p>
+            <div className="inline">
+              <Button
+                disabled={busy}
+                className="solid"
+                onClick={() =>
+                  save({
+                    action: change,
+                    generation: schedule.generation,
+                    confirmed: true,
+                  })
+                }
+              >
+                {change === "cancel"
+                  ? "Confirm cancellation"
+                  : "Confirm new request"}
+              </Button>
+              <Button disabled={busy} onClick={() => setChange(null)}>
+                Go back
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="inline">
+            {(schedule.state !== "waiting" || schedule.overdue) && (
+              <Button disabled={busy} onClick={() => setChange("alternatives")}>
+                {schedule.starts_at
+                  ? "Reschedule interview"
+                  : "Request new times"}
+              </Button>
+            )}
+            <Button disabled={busy} onClick={() => setChange("cancel")}>
+              Cancel interview
+            </Button>
+          </div>
+        ))}
     </div>
   );
 }
@@ -221,6 +321,7 @@ export function Interview({
       )}
       {review?.schedule && !withdrawn && !edit && (
         <InterviewTimes
+          key={review.schedule.generation}
           schedule={review.schedule}
           save={save}
           busy={busy}

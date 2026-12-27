@@ -35,6 +35,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Save a private review and approve an interview draft](docs/EASEHR_ENGINEERING_PROGRESS_65.md)
 - [Send an approved interview invitation to Mailpit](docs/EASEHR_ENGINEERING_PROGRESS_66.md)
 - [Reply to an invitation and confirm an interview time](docs/EASEHR_ENGINEERING_PROGRESS_67.md)
+- [Reschedule, cancel and check interview reminders](docs/EASEHR_ENGINEERING_PROGRESS_68.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

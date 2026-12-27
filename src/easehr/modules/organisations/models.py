@@ -1012,3 +1012,22 @@ class InterviewSchedule(Base):
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    generation: Mapped[int] = mapped_column(server_default=text("0"))
+
+
+class InterviewNotice(Base):
+    __tablename__ = "interview_notices"
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("interview_schedules.application_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    generation: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    envelope: Mapped[bytes | None]
+    outcome: Mapped[str] = mapped_column(Text, server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    claim: Mapped[UUID | None]
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

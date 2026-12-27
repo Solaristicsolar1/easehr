@@ -30,7 +30,12 @@ from easehr.core.config import EnvironmentSettings
 from easehr.core.integration_config import StorageSettings
 from easehr.integrations.r2 import DocumentStore
 from easehr.modules.authentication.sessions import SessionChanged, authenticate
-from easehr.modules.organisations import cv_evidence, documents, interviews
+from easehr.modules.organisations import (
+    cv_evidence,
+    documents,
+    interview_notices,
+    interviews,
+)
 from easehr.modules.organisations.workforce import Company
 
 
@@ -326,7 +331,8 @@ INPUT = TypeAdapter(
         | interviews.Save
         | interviews.Approve
         | interviews.Send
-        | interviews.Book,
+        | interviews.Book
+        | interviews.Adjust,
         Field(discriminator="action"),
     ]
 )
@@ -346,8 +352,8 @@ async def review(service, cookie, body, sid, store, sender=None):
             identity = await authenticate(db, cookie)
             if not identity or identity[0].id != sid:
                 raise SessionChanged
-            if isinstance(request, interviews.Book):
-                return await interviews.book(db, sid, request)
+            if isinstance(request, interviews.ScheduleChange):
+                return await interview_notices.coordinate(db, sid, request, box)
             if isinstance(request, interviews.Send):
                 if sender is None:
                     return None

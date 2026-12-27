@@ -16,13 +16,14 @@
 <h1>Check your invitation</h1><p>{{ problem }}</p>
 {% elif reply %}
 {% if reply.state == 'confirmed' %}<h1>Interview confirmed</h1><p>{{ when }} · {{ reply.zone }}</p>
+{% elif reply.state == 'cancelled' %}<h1>Interview cancelled</h1><p>The hiring team has cancelled this invitation. You do not need to attend.</p>
 {% elif reply.state == 'declined' %}<h1>Invitation declined</h1><p>Your reply is visible to the hiring team.</p>
 {% elif reply.state == 'proposed' %}<h1>Waiting for HR confirmation</h1><p>Your two times are with the hiring team. Keep your code to check the confirmed time here.</p>
 {% elif reply.state == 'expired' %}<h1>Reply window closed</h1><p>Contact the hiring team for help.</p>
 {% else %}<h1>Awaiting your reply</h1>{% endif %}
 {% else %}
 <h1>Reply to an interview</h1>
-<p>Enter the private code from your invitation. You can reply once within seven days. Keep the code to check your status.</p>
+<p>Enter the private code from your invitation. You can reply once within seven days. Keep the code to check your status. If HR requests new times, use the newest code.</p>
 <form method="post" action="/interviews" autocomplete="off">
 <label>Interview code<input type="password" autocomplete="one-time-code" name="code" minlength="24" maxlength="24" required></label>
 <button name="choice" value="status" class="secondary">Check status</button>

@@ -745,3 +745,12 @@
   height: 18px;
   accent-color: var(--accent);
 }
+.interviewTimes .followUp {
+  margin-block: 18px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.interviewTimes .followUp p {
+  margin-block: 6px;
+  line-height: 1.5;
+}

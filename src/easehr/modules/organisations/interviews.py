@@ -179,9 +179,8 @@ async def deliver(sessions, sender, token, email, invitation):
         )
 
 
-class Book(Change):
-    action: Literal["book"]
-    chosen: AwareDatetime
+class ScheduleChange(Change):
+    generation: int = Field(ge=0, lt=2147483647)
     confirmed: bool
 
     @field_validator("confirmed")
@@ -192,18 +191,13 @@ class Book(Change):
         return value
 
 
-async def book(db, sid, request):
-    return await db.scalar(
-        text("SELECT public.book_interview(:sid,:org,:listing,:app,:rev,:chosen)"),
-        {
-            "sid": sid,
-            "org": request.organisation_id,
-            "listing": request.listing_id,
-            "app": request.application_id,
-            "rev": request.version,
-            "chosen": request.chosen,
-        },
-    )
+class Book(ScheduleChange):
+    action: Literal["book"]
+    chosen: AwareDatetime
+
+
+class Adjust(ScheduleChange):
+    action: Literal["alternatives", "cancel"]
 
 
 ZONES = sorted(available_timezones() - {"localtime", "Factory"})

@@ -136,7 +136,8 @@ commit and CI before continuing.
 - **Completed** — [6.12E.6 private reviews and interview approvals](EASEHR_ENGINEERING_PROGRESS_65.md).
 - **Completed** — [6.12E.7 Mailpit interview delivery and retry history](EASEHR_ENGINEERING_PROGRESS_66.md).
 - **Completed** — [6.12E.8 candidate replies and interview scheduling](EASEHR_ENGINEERING_PROGRESS_67.md).
-- **Next** — Let HR request alternative times and notify candidates when an interview is confirmed or changed.
+- **Completed** — [6.12E.9 interview changes and local reminders](EASEHR_ENGINEERING_PROGRESS_68.md).
+- **Next** — Rehearse the full hiring demo and build a private recruitment overview for HR.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

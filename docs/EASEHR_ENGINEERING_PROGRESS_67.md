@@ -48,10 +48,8 @@ after HR confirms it. Interviews last **30 minutes** in this demo.
   The seven-day limit applies to replying. Status checks can continue
   while the application and approval remain active. Withdrawal or saving
   a reopened review invalidates the code and releases that booking.
-- Notifications appear in the HR inbox on load or refresh. There is no
-  automatic email confirmation, meeting link, external calendar event or
-  rescheduling flow yet. If neither time works, HR must coordinate
-  separately. Reopening a review does not reset delivery limits.
+- [The next phase](EASEHR_ENGINEERING_PROGRESS_68.md) adds local confirmations,
+  reminders and changes. Meeting links and external calendars are still separate.
 
 ## Where to read the code
 

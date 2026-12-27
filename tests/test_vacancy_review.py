@@ -841,6 +841,7 @@ async def test_interview_review(
                     "version": 5,
                     "confirmed": True,
                     "chosen": proposal["first"],
+                    "generation": 0,
                 }
                 return await schedule_api(
                     actor, "book", "applications", **(args | extra)
@@ -906,8 +907,9 @@ def test_interview_timezone():
 
 
 async def test_interview_conflict(
-    vacancy_review, schedule_api, account, monkeypatch, attendance_api
+    vacancy_review, schedule_api, account, monkeypatch, attendance_api, mfa, companies
 ):
+    import os
     import runpy
     import secrets
     from pathlib import Path
@@ -1049,9 +1051,174 @@ async def test_interview_conflict(
                 version=3,
                 confirmed=True,
                 chosen=(start + timedelta(minutes=offset)).isoformat(),
+                generation=0,
             )
 
         pair = await asyncio.gather(book(one, 0), book(other, 10))
         assert sum(r.json().get("conflict", False) for r in pair) == 1
         loser = one if pair[0].json().get("conflict") else other
         assert (await book(loser, 60)).json()["schedule"]["state"] == "confirmed"
+
+        from easehr.integrations.email.config import LocalEmailSettings
+        from easehr.integrations.email.smtp import LocalSmtpTransport
+        from easehr.modules.organisations import applications, interview_notices
+
+        sent = []
+        mailpit = os.getenv("EASEHR_TEST_MAILPIT_URL")
+
+        async def sender(email, body, notice):
+            sent.append((email, body, notice))
+            if mailpit:
+                settings = LocalEmailSettings(
+                    environment="testing",
+                    smtp_port=int(os.environ["EASEHR_TEST_MAILPIT_PORT"]),
+                )
+                return await LocalSmtpTransport(settings).interview(
+                    email, body, notice=notice
+                )
+            return "accepted"
+
+        async def process():
+            return await interview_notices.process_one(
+                mfa[0].sessions, applications.key(), sender
+            )
+
+        async def adjust(
+            person, generation, action="alternatives", actor="hr", **fields
+        ):
+            params = {
+                "listing_id": listing,
+                "application_id": person[0],
+                "version": 3,
+                "generation": generation,
+                "confirmed": True,
+            }
+            return await schedule_api(
+                actor, action, "applications", **(params | fields)
+            )
+
+        assert (await adjust(one, 1, actor="owner")).status_code == 403
+        assert (
+            await adjust(one, 1, organisation_id=str(companies[1]))
+        ).status_code == 403
+        assert (await adjust(decline, 0)).status_code == 403
+        assert (await adjust(one, 1, confirmed=False)).status_code == 400
+        assert (await adjust(one, 0)).status_code == 403
+        assert (await adjust(one, 1)).json()["schedule"]["state"] == "waiting"
+        assert (await adjust(one, 1)).status_code == 403
+        assert (
+            await api.post("/interviews", data={"code": one[1], "choice": "status"})
+        ).status_code == 400
+        await asyncio.gather(process(), process(), process())
+        assert sorted(x[2] for x in sent) == ["alternatives", "confirmation"]
+        replacement = next(
+            x[1].splitlines()[-1] for x in sent if x[2] == "alternatives"
+        )
+        assert not await process()
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE interview_schedules SET expires_at=now()+interval '4 days' WHERE application_id=:id"
+                ),
+                {"id": one[0]},
+            )
+            await db.execute(
+                text(
+                    "UPDATE interview_notices SET due_at=now() WHERE kind='reminder' AND application_id IN (:a,:b)"
+                ),
+                {"a": one[0], "b": other[0]},
+            )
+        pending = (await hr("list")).json()["items"]
+        assert [r["id"] for r in pending if r["review"]["schedule"]["overdue"]] == [
+            one[0]
+        ]
+
+        async def failed(*args, **kwargs):
+            return "failed"
+
+        assert await interview_notices.process_one(
+            mfa[0].sessions, applications.key(), failed
+        )
+        assert not await process()
+        async with account[1].begin() as db:
+            await db.execute(
+                text(
+                    "UPDATE interview_notices SET due_at=now() WHERE kind='reminder' AND application_id=:id"
+                ),
+                {"id": other[0]},
+            )
+        assert await process() and sent[-1][2] == "reminder"
+        assert not await process()
+        data.update(
+            code=replacement,
+            first=(start + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M"),
+        )
+        assert (await api.post("/interviews", data=data)).status_code == 200
+        assert (
+            await hr(
+                "book",
+                application_id=one[0],
+                version=3,
+                generation=2,
+                confirmed=True,
+                chosen=(start + timedelta(hours=3)).isoformat(),
+            )
+        ).json()["schedule"]["state"] == "confirmed"
+        assert (await adjust(one, 3, "cancel")).json()["schedule"][
+            "state"
+        ] == "cancelled"
+        assert (await adjust(one, 4, "cancel")).status_code == 403
+        assert await process() and sent[-1][2] == "cancellation"
+        assert not await process()
+        assert (
+            await api.post(
+                "/interviews", data={"code": replacement, "choice": "status"}
+            )
+        ).status_code == 200
+
+        assert (
+            "Interview cancelled"
+            in (
+                await api.post(
+                    "/interviews", data={"code": replacement, "choice": "status"}
+                )
+            ).text
+        )
+        if mailpit:
+            async with httpx.AsyncClient(base_url=mailpit, trust_env=False) as client:
+                messages = (await client.get("/api/v1/messages")).json()["messages"]
+                recipients = {email for email, _, _ in sent}
+                captured = [
+                    msg
+                    for msg in messages
+                    if any(r["Address"] in recipients for r in msg["To"])
+                ]
+                assert len(captured) == 4
+                assert {msg["Subject"] for msg in captured} == {
+                    "EaseHR practice interview " + label
+                    for label in (
+                        "confirmed",
+                        "reminder",
+                        "new times requested",
+                        "cancelled",
+                    )
+                }
+        assert (await adjust(other, 1, "cancel")).status_code == 200
+
+        async def interrupted(*args, **kwargs):
+            raise TimeoutError
+
+        assert await interview_notices.process_one(
+            mfa[0].sessions, applications.key(), interrupted
+        )
+        assert not await process()
+        async with account[1].begin() as db:
+            row = (
+                await db.execute(
+                    text(
+                        "SELECT outcome,envelope FROM interview_notices WHERE application_id=:id AND kind='cancellation'"
+                    ),
+                    {"id": other[0]},
+                )
+            ).one()
+            assert row.outcome == "unknown" and row.envelope is None

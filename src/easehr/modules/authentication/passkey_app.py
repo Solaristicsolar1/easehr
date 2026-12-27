@@ -1,5 +1,6 @@
 """Separate, development-only WebAuthn browser app. Never mount on the public API."""
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -47,6 +48,7 @@ from easehr.modules.organisations import (
     duties,
     file_access,
     geofences,
+    interview_notices,
     leave,
     location_groups,
     locations,
@@ -113,7 +115,22 @@ async def lifespan(app: FastAPI):
             mailer.notify_mfa,
             recovery_notice=mailer.notify_mfa,
         )
-        yield
+        secret = applications.key()
+        worker = (
+            asyncio.create_task(
+                interview_notices.monitor(
+                    app.state.service.sessions, secret, mailer.interview
+                )
+            )
+            if secret
+            else None
+        )
+        try:
+            yield
+        finally:
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
     finally:
         await engine.dispose()
 
