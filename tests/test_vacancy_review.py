@@ -1128,6 +1128,18 @@ async def test_interview_conflict(
                 ),
                 {"a": one[0], "b": other[0]},
             )
+        dashboard = (await call("hr")).json()["items"][0]["summary"]
+        assert dashboard == {
+            "applications": 3,
+            "unreviewed": 0,
+            "drafts": 0,
+            "proposals": 0,
+            "overdue": 1,
+            "upcoming": 1,
+            "next_start": dashboard["next_start"],
+        }
+        assert dashboard["next_start"]
+        assert "summary" not in (await call("owner")).json()["items"][0]
         pending = (await hr("list")).json()["items"]
         assert [r["id"] for r in pending if r["review"]["schedule"]["overdue"]] == [
             one[0]
@@ -1222,3 +1234,21 @@ async def test_interview_conflict(
                 )
             ).one()
             assert row.outcome == "unknown" and row.envelope is None
+        cleared = (await call("hr")).json()["items"][0]["summary"]
+        assert cleared["upcoming"] == cleared["overdue"] == 0
+        assert cleared["next_start"] is None
+        async with account[1].begin() as db:
+            sid = await db.scalar(
+                text("""
+                SELECT s.id FROM login_sessions s JOIN vacancy_versions v ON v.author=s.user_id
+                WHERE v.receipt=:receipt AND s.bound_pair AND s.method='passkey'
+                ORDER BY s.created_at DESC LIMIT 1
+            """),
+                {"receipt": ref["receipt"]},
+            )
+            query = text(
+                "SELECT public.recruitment_summary(:sid,:org,ARRAY[CAST(:receipt AS uuid)])"
+            )
+            params = {"sid": sid, "org": companies[0], "receipt": ref["receipt"]}
+            assert (await db.scalar(query, params))[ref["receipt"]] == cleared
+            assert await db.scalar(query, params | {"org": companies[1]}) == {}

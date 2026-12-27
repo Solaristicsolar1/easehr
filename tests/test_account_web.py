@@ -1375,7 +1375,12 @@ async def test_vacancy_preview(
         ).status_code == 200
     await open_company("hr")
     await queue.get_by_text("Open reviews").click()
-    await queue.get_by_text("Review versions").click()
+    dashboard = queue.get_by_role("region", name="Recruitment dashboard")
+    await expect(dashboard.locator("dd")).to_have_text(["2", "2", "0", "0"])
+    await expect(dashboard).not_to_contain_text("Practice Ada")
+    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await dashboard.get_by_text("Open vacancy").click()
+    await expect(dashboard).to_have_count(0)
     await queue.get_by_text("Review applications").click()
     await expect(queue.get_by_text("Practice Ada")).to_be_visible()
     await queue.get_by_text("Find CV evidence").click()

@@ -235,7 +235,17 @@ async def operate(service, cookie, body, key, sid):
             )
             if links is None:
                 raise SessionChanged
+            summaries = {}
+            if request.action == "list" and any(
+                link["assigned"] for link in links.values()
+            ):
+                summaries = await db.scalar(
+                    text("SELECT public.recruitment_summary(:sid,:org,:tokens)"),
+                    {"sid": sid, "org": org, "tokens": tokens},
+                )
             for row in result["items"]:
+                if row["receipt"] in summaries:
+                    row["summary"] = summaries[row["receipt"]]
                 if row["receipt"] in links:
                     row["publication"] = links[row["receipt"]]
         identity[0].last_seen = max(identity[0].last_seen, identity[2])

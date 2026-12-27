@@ -754,3 +754,48 @@
   margin-block: 6px;
   line-height: 1.5;
 }
+
+.hiringOverview {
+  margin-top: 22px;
+  padding-block: 18px;
+  border-block: 1px solid var(--line);
+}
+.hiringOverview dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 16px;
+  margin-block: 18px;
+}
+.hiringOverview dt {
+  font-size: 13px;
+  color: var(--body);
+}
+.hiringOverview dd {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.hiringOverview h4 {
+  margin: 16px 0 8px;
+}
+.hiringRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.hiringRow div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.hiringRow svg {
+  color: var(--accent);
+}
+.hiringOverview summary {
+  cursor: pointer;
+  margin-top: 14px;
+  color: light-dark(var(--ai-600), var(--dark-ai));
+}

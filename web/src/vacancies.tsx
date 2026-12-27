@@ -1,3 +1,4 @@
+import { Recruitment, type Summary } from "./recruitment";
 import { Applicants } from "./applicants";
 import { useState } from "react";
 import { ClipboardCheck } from "lucide-react";
@@ -36,6 +37,7 @@ type Content = Omit<Draft, "questions"> & {
   engagement: keyof typeof terms;
 };
 type Row = {
+  summary?: Summary;
   vacancy_id: string;
   version: number;
   receipt: string;
@@ -352,6 +354,13 @@ export function Vacancies({
                 </Button>
               )}
             </div>
+            {hr && rows && !history && (
+              <Recruitment
+                rows={rows}
+                draft={draft}
+                open={(vacancy_id) => request("history", { vacancy_id })}
+              />
+            )}
             {rows?.length === 0 && <p>No vacancies to review.</p>}
             {rows?.map((row, index) => {
               const { vacancy_id, version, receipt, content, status } = row;
