@@ -10,10 +10,9 @@ import pyotp
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from sqlalchemy import delete, select, text
 
-from easehr.modules.authentication.models import MfaFactor
+from easehr.database.models import MfaFactor, Signup
 from easehr.modules.authentication.passwords import hash_password
 from easehr.modules.authentication.sessions import SessionChanged, authenticate, record
-from easehr.modules.organisations.models import Signup
 from easehr.modules.users.schemas import UserCreate
 
 Name = Annotated[
