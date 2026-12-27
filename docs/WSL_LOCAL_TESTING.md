@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/recruitment-dashboard` branch through migration
-`0060_recruitment_summary`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+Use this guide for the `feat/recruitment-supervisor` branch through migration
+`0061_recruitment_signals`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -83,8 +83,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/recruitment-dashboard
-git pull --ff-only origin feat/recruitment-dashboard
+git switch feat/recruitment-supervisor
+git pull --ff-only origin feat/recruitment-supervisor
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/recruitment-dashboard https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/recruitment-supervisor https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 
@@ -225,7 +225,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0060_recruitment_summary
+Expect runtime, migrator and mailer OK, then 0061_recruitment_signals
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -318,6 +318,7 @@ keys, use step 4 and the separate preview in step 9.
 - [Try candidate replies and confirm an interview time](EASEHR_ENGINEERING_PROGRESS_67.md) with a new invitation.
 - [Change an interview and check Mailpit reminders](EASEHR_ENGINEERING_PROGRESS_68.md).
 - [Check the recruitment dashboard](EASEHR_ENGINEERING_PROGRESS_69.md) as the assigned HR reviewer.
+- [Enable recruitment guidance](EASEHR_ENGINEERING_PROGRESS_70.md) before starting the accounts server.
   Run `uv run --locked uvicorn scripts.serve_careers:app --host 127.0.0.1 --port 8001 --no-proxy-headers --no-access-log`.
   Use **Publish to careers** after approval, then **View job**. The link works locally.
 - Live [Gemini drafting](EASEHR_ENGINEERING_PROGRESS_43.md) and

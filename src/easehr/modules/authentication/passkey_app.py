@@ -56,6 +56,7 @@ from easehr.modules.organisations import (
     partial_leave,
     policies,
     policy_answers,
+    recruitment_monitor,
     schedules,
     site_access,
     team_calendar,
@@ -116,21 +117,28 @@ async def lifespan(app: FastAPI):
             recovery_notice=mailer.notify_mfa,
         )
         secret = applications.key()
-        worker = (
-            asyncio.create_task(
-                interview_notices.monitor(
-                    app.state.service.sessions, secret, mailer.interview
+        workers = []
+        app.state.recruitment = None
+        if secret:
+            monitor = recruitment_monitor.RecruitmentMonitor.configured()
+            sessions = app.state.service.sessions
+            workers.append(
+                asyncio.create_task(
+                    interview_notices.monitor(sessions, secret, mailer.interview)
                 )
             )
-            if secret
-            else None
-        )
+            if monitor:
+                app.state.recruitment = monitor
+                workers.append(
+                    asyncio.create_task(monitor.run(sessions, applications.tag(secret)))
+                )
         try:
             yield
         finally:
-            if worker:
+            for worker in workers:
                 worker.cancel()
-                await asyncio.gather(worker, return_exceptions=True)
+            await asyncio.gather(*workers, return_exceptions=True)
+            app.state.recruitment = None
     finally:
         await engine.dispose()
 
@@ -506,6 +514,7 @@ async def dispatch(
                 data,
                 getattr(request.app.state, "document_key", None),
                 expected_session,
+                getattr(request.app.state, "recruitment", None),
             )
             return JSONResponse(result, headers=HEADERS) if result else denied()
         if path == "/policies":

@@ -1207,6 +1207,7 @@ async def test_vacancy_preview(
     screen,
     workforce,
     draft_provider,
+    companies,
     vacancy_review,
     server,
     monkeypatch,
@@ -1373,11 +1374,24 @@ async def test_vacancy_preview(
         assert (
             await public.post(job_url + "/apply", headers=headers, files=files)
         ).status_code == 200
+    from easehr.modules.organisations import applications, recruitment_monitor
+
+    monitor = recruitment_monitor.RecruitmentMonitor(
+        recruitment_monitor.MonitorSettings(
+            recruitment_companies=frozenset([companies[0]])
+        )
+    )
+    await monitor.scan(
+        server.state.service.sessions, applications.tag(applications.key())
+    )
+    monkeypatch.setattr(server.state, "recruitment", monitor, raising=False)
     await open_company("hr")
     await queue.get_by_text("Open reviews").click()
     dashboard = queue.get_by_role("region", name="Recruitment dashboard")
     await expect(dashboard.locator("dd")).to_have_text(["2", "2", "0", "0"])
     await expect(dashboard).not_to_contain_text("Practice Ada")
+    await expect(dashboard).to_contain_text("HR review required")
+    await expect(dashboard).to_contain_text("Read the new application")
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await dashboard.get_by_text("Open vacancy").click()
     await expect(dashboard).to_have_count(0)

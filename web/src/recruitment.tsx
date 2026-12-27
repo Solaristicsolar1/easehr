@@ -12,7 +12,19 @@ export type Summary = {
   next_start: string | null;
 };
 
+const guidance = {
+  check_reply:
+    "An invitation has gone unanswered for 48 hours. Check delivery before requesting new times.",
+  choose_time:
+    "The candidate offered times. Check your calendar before confirming a slot.",
+  review_invitation:
+    "Check the invitation and the evidence. Approve it only if you are ready to invite the candidate.",
+  read_application:
+    "Read the new application against the job requirements before recording a decision.",
+};
+
 type Vacancy = {
+  guidance?: keyof typeof guidance;
   vacancy_id: string;
   content: { title: string };
   status: string;
@@ -34,7 +46,7 @@ export function Recruitment({
   const total = (key: Exclude<keyof Summary, "next_start">) =>
     assigned.reduce((sum, row) => sum + row.stats[key], 0);
   const actions = assigned
-    .flatMap(({ vacancy_id, content, stats }) => {
+    .flatMap(({ vacancy_id, content, stats, guidance: recommendation }) => {
       const tasks = [
         stats.overdue &&
           `${stats.overdue} overdue ${stats.overdue === 1 ? "reply" : "replies"}`,
@@ -44,7 +56,15 @@ export function Recruitment({
         stats.unreviewed && `${stats.unreviewed} to review`,
       ].filter(Boolean);
       return tasks.length
-        ? [{ vacancy_id, content, tasks, overdue: stats.overdue }]
+        ? [
+            {
+              vacancy_id,
+              content,
+              tasks,
+              overdue: stats.overdue,
+              recommendation,
+            },
+          ]
         : [];
     })
     .sort((a, b) => b.overdue - a.overdue);
@@ -113,6 +133,15 @@ export function Recruitment({
               <div>
                 <strong dir="auto">{row.content.title}</strong>
                 <p>{row.tasks.join(" · ")}</p>
+                {row.recommendation && guidance[row.recommendation] && (
+                  <div className="hiringAdvice">
+                    <strong>
+                      <Sparkles size={15} aria-hidden /> Recruitment agent · HR
+                      review required
+                    </strong>
+                    <p>{guidance[row.recommendation]}</p>
+                  </div>
+                )}
               </div>
               <Button onClick={() => open(row.vacancy_id)}>Open vacancy</Button>
             </div>

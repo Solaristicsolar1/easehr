@@ -799,3 +799,12 @@
   margin-top: 14px;
   color: light-dark(var(--ai-600), var(--dark-ai));
 }
+.hiringAdvice {
+  margin-top: 12px;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid light-dark(var(--ai-600), var(--dark-ai));
+}
+.hiringAdvice strong,
+.hiringAdvice svg {
+  color: light-dark(var(--ai-600), var(--dark-ai));
+}

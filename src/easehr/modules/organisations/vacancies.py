@@ -126,7 +126,7 @@ def binding(org, job, version, receipt, closing):
     )
 
 
-async def operate(service, cookie, body, key, sid):
+async def operate(service, cookie, body, key, sid, monitor=None):
     request = INPUT.validate_json(body)
     if sid is None or key is None:
         return None
@@ -246,6 +246,10 @@ async def operate(service, cookie, body, key, sid):
             for row in result["items"]:
                 if row["receipt"] in summaries:
                     row["summary"] = summaries[row["receipt"]]
+                    if monitor:
+                        advice = monitor.advice(org, row["receipt"], row["summary"])
+                        if advice:
+                            row["guidance"] = advice
                 if row["receipt"] in links:
                     row["publication"] = links[row["receipt"]]
         identity[0].last_seen = max(identity[0].last_seen, identity[2])

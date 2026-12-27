@@ -1128,7 +1128,25 @@ async def test_interview_conflict(
                 ),
                 {"a": one[0], "b": other[0]},
             )
-        dashboard = (await call("hr")).json()["items"][0]["summary"]
+        from easehr.modules.organisations.recruitment_monitor import (
+            MonitorSettings,
+            RecruitmentMonitor,
+        )
+
+        monitor = RecruitmentMonitor(
+            MonitorSettings(recruitment_companies=frozenset([companies[0]]))
+        )
+        monkeypatch.setattr(
+            attendance_api._transport.app.state, "recruitment", monitor, raising=False
+        )
+        await monitor.scan(mfa[0].sessions, secrets.token_bytes(32))
+        assert monitor.snapshot == {}
+        await monitor.scan(mfa[0].sessions, applications.tag(applications.key()))
+        row = (await call("hr")).json()["items"][0]
+        assert row["guidance"] == "check_reply"
+        assert "guidance" not in (await call("owner")).json()["items"][0]
+        dashboard = row["summary"]
+        assert monitor.advice(companies[1], ref["receipt"], dashboard) is None
         assert dashboard == {
             "applications": 3,
             "unreviewed": 0,
@@ -1234,7 +1252,11 @@ async def test_interview_conflict(
                 )
             ).one()
             assert row.outcome == "unknown" and row.envelope is None
-        cleared = (await call("hr")).json()["items"][0]["summary"]
+        current = (await call("hr")).json()["items"][0]
+        assert "guidance" not in current
+        await monitor.scan(mfa[0].sessions, applications.tag(applications.key()))
+        assert not monitor.snapshot
+        cleared = current["summary"]
         assert cleared["upcoming"] == cleared["overdue"] == 0
         assert cleared["next_start"] is None
         async with account[1].begin() as db:

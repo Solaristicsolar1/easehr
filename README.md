@@ -37,6 +37,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Reply to an invitation and confirm an interview time](docs/EASEHR_ENGINEERING_PROGRESS_67.md)
 - [Reschedule, cancel and check interview reminders](docs/EASEHR_ENGINEERING_PROGRESS_68.md)
 - [Use the private recruitment dashboard](docs/EASEHR_ENGINEERING_PROGRESS_69.md)
+- [Enable the local recruitment supervisor](docs/EASEHR_ENGINEERING_PROGRESS_70.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

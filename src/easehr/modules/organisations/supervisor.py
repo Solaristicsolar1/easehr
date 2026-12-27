@@ -13,7 +13,15 @@ class PolicySignals(TypedDict):
     security: bool
 
 
+class RecruitmentSignals(TypedDict):
+    overdue: bool
+    proposals: bool
+    drafts: bool
+    unreviewed: bool
+
+
 class Routing(TypedDict):
+    hiring: NotRequired[RecruitmentSignals]
     policy: NotRequired[PolicySignals]
     urgent: NotRequired[bool]
     eligible: NotRequired[bool]
@@ -30,7 +38,9 @@ class State(Routing, Result):
 
 def supervise(
     state: Routing,
-) -> Literal["hold", "escalate", "routine", "contract", "policy_checks"]:
+) -> Literal["hold", "escalate", "routine", "contract", "policy_checks", "recruitment"]:
+    if "hiring" in state:
+        return "recruitment"
     if "policy" in state:
         return "policy_checks"
     if "days_left" in state:
@@ -58,14 +68,36 @@ def policy_checks(state: Routing) -> Result:
     return {"destination": "security" if flags["security"] else "owner"}
 
 
+def recruitment_review(state: Routing) -> Result:
+    """Prioritise work, never people. Every destination hands control to HR."""
+    signals = state["hiring"]
+    for flag, destination in (
+        ("overdue", "check_reply"),
+        ("proposals", "choose_time"),
+        ("drafts", "review_invitation"),
+        ("unreviewed", "read_application"),
+    ):
+        if signals[flag]:
+            return {"destination": destination}
+    return {"destination": "clear"}
+
+
 builder = StateGraph(State, input_schema=Routing, output_schema=Result)
+builder.add_node("recruitment", recruitment_review)
 builder.add_node("policy_checks", policy_checks)
 builder.add_node("contract", contract_review)
 builder.add_node("hold", lambda _: {"destination": "held"})
 builder.add_node("escalate", lambda _: {"destination": "priority"})
 builder.add_node("routine", lambda _: {"destination": "review"})
 builder.add_conditional_edges(START, supervise)
-for route in ("hold", "escalate", "routine", "contract", "policy_checks"):
+for route in (
+    "hold",
+    "escalate",
+    "routine",
+    "contract",
+    "policy_checks",
+    "recruitment",
+):
     builder.add_edge(route, END)
 supervisor = builder.compile()
 
