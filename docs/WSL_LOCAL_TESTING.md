@@ -1,6 +1,6 @@
 # EaseHR on Windows with WSL 2 and uv
 
-Use this guide for the `feat/recruitment-activity` branch through migration
+Use this guide for the `feat/recruitment-rehearsal` branch through migration
 `0062_recruitment_activity`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
@@ -8,6 +8,9 @@ testing do not require Codex credits, a Gemini key or an R2 account.
 **Fastest route:** complete steps 1–4 for the automated tests. You can
 do this without setting up a permanent database or buying security keys.
 Continue with step 5 to create accounts and click through the app yourself.
+
+For a [ten-step recruitment walkthrough](EASEHR_ENGINEERING_PROGRESS_72.md), run
+`bash scripts/rehearse_recruitment.sh` after installing Chromium in step 4.
 
 ## 1. Check Windows
 
@@ -83,8 +86,8 @@ untouched, use the separate clone below.
 ```bash
 git status --short --branch
 git fetch origin
-git switch feat/recruitment-activity
-git pull --ff-only origin feat/recruitment-activity
+git switch feat/recruitment-rehearsal
+git pull --ff-only origin feat/recruitment-rehearsal
 git log -1 --oneline
 ```
 
@@ -95,7 +98,7 @@ key. Never put a token in the URL.
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone --branch feat/recruitment-activity https://github.com/Solaristicsolar1/easehr.git easehr-practice
+git clone --branch feat/recruitment-rehearsal https://github.com/Solaristicsolar1/easehr.git easehr-practice
 cd easehr-practice
 ```
 

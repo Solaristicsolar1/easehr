@@ -46,3 +46,6 @@ web/*.tsbuildinfo
 
 # Verified local policy encoder weights
 .models/
+
+# Local browser rehearsal recordings
+.rehearsals/

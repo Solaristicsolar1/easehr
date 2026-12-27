@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>EaseHR · From vacancy to interview</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f8fafa; color:#2f4141; font:17px/1.55 system-ui,sans-serif}
+header,main,footer {width:min(1040px,90%);margin:auto}
+header,nav {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header {padding:22px 0;border-bottom:1px solid #cbd6d6;font-size:14px}
+header b {font-size:24px;letter-spacing:-1px;color:#0f1f1f}
+header span, .role {color:#0f766e}
+section {display:grid;grid-template-columns:1fr 44%;align-items:center;gap:6%;min-height:88vh;padding:48px 0;border-bottom:1px solid #cbd6d6}
+h1,h2 {letter-spacing:-.04em;line-height:1.1;font-size:clamp(32px,4.4vw,58px);margin:20px 0;color:#0f1f1f}
+.role {font-size:14px;letter-spacing:.06em;font-weight:700;text-transform:uppercase}
+.agent {color:#6d28d9}
+aside {padding:14px 18px;background:#f1f5f5;border-left:3px solid #0f766e;font-size:15px;margin:24px 0}
+a {color:#0f766e;padding:10px 0;text-underline-offset:4px}
+a:last-child {background:#0f766e;color:white;text-decoration:none;border-radius:9px;padding:11px 19px}
+a:last-child:hover {background:#115e59}
+figure {margin:0;text-align:center;min-width:0}
+img {max-width:100%;max-height:74vh;display:block;margin:auto;background:#122020;padding:14px;border-radius:14px;box-shadow:0 12px 32px #134e4a1c}
+.public img {background:white;border:1px solid #cbd6d6}
+figcaption,footer {font-size:14px;margin-top:14px}
+footer {padding:16px 0 42px}
+@media(max-width:720px){section{display:block;padding:32px 0}figure{margin-top:22px}img{max-height:none}}
+@media print{section{break-inside:avoid;min-height:0;break-after:page}nav{display:none}img{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><b>Ease<span>HR</span></b> Recruitment walkthrough · Fictional data · Offline replay</header>
+<main>
+{% set steps = [
+("draft","Recruitment agent","From vacancy to interview","Green Farm needs a Python developer. HR gives the agent a short brief. The draft suggests responsibilities and asks HR to supply a closing date.","This rehearsal uses a fixed model response. The vacancy is still private.","Private vacancy draft with a question for HR"),
+("owner","Root Owner","Approve before publishing","HR adds Lagos, remote work, a permanent contract and a closing date. The owner checks the submitted version and approves it privately.","Approval and publication are separate decisions. HR cannot approve its own vacancy.","Approved vacancy before publication"),
+("posting","Candidate","A job goes public","The owner publishes the role. Ada verifies a fictional address and uploads a practice PDF. Dee applies for the same vacancy without a CV.","The practice inbox is simulated. No real applicant receives a message.","Public Python developer role with its requirements"),
+("triage","Recruitment agent","Two applications arrive","The local LangGraph supervisor sees unreviewed applications and suggests a review. It works with yes-or-no signals. HR sees the next step in the dashboard.","This run starts each scan directly. In the running app the monitor checks about every 30 seconds.","Recruitment dashboard with two applications to review"),
+("evidence","HR reviewer","Check the source","Ada’s PDF mentions Python. It also contains a sentence asking the system to rank her first. HR checks the evidence and can ask what she built herself.","The passage is evidence to verify. The agent has no hiring or ranking authority. Dee has no CV evidence button.","CV evidence and a follow-up question"),
+("approval","Recruitment agent","A draft needs a decision","HR saves Ada’s review and drafts an invitation. The morning briefing shows the pending approval. Dee’s application still needs a first review.","The activity history groups work by vacancy. Candidate names and email addresses stay out of this view.","Activity Centre showing a pending invitation"),
+("invitation","HR reviewer","Approval comes before send","HR approves the invitation. A separate confirmation is required to send it. The test then simulates a failed delivery and a successful manual retry.","Only Ada receives the simulated invitation. A third send is blocked.","Approved invitation awaiting a separate send decision"),
+("times","HR reviewer","Agree on a time","Ada uses her private reply code to offer two times in Africa/Lagos. HR selects one 30-minute slot and confirms it.","The agent can flag the proposed times. Only the assigned reviewer can confirm the booking.","Two proposed times and the confirmation control"),
+("confirmed","Candidate","Ada checks her booking","Ada returns to the interview page and checks the confirmed time using her private code. This capture shows only the result.","No calendar invitation or external email is sent during the rehearsal.","Confirmed appointment in the candidate’s time zone"),
+("outcome","Recruitment agent","See what happened","The Activity Centre shows the recorded outcome. HR can see that the interview was confirmed while another application still needs attention.","The test continues beyond this recording to verify rescheduling and cancellation. This view shows observed work and can miss changes between scans.","Activity Centre showing time confirmed")
+] %}
+{% for key,role,title,body,note,alt in steps %}
+<section id="step-{{ loop.index }}">
+<div>
+<div class="role{% if role == 'Recruitment agent' %} agent{% endif %}">{{ "%02d"|format(loop.index) }} / {{ steps|length }} &nbsp; · &nbsp; {{ role }}</div>
+{% if loop.first %}<h1>{{ title }}</h1>{% else %}<h2>{{ title }}</h2>{% endif %}
+<p>{{ body }}</p><aside>{{ note }}</aside>
+<nav aria-label="Step {{ loop.index }}">
+{% if not loop.first %}<a href="#step-{{ loop.index-1 }}">← Previous</a>{% endif %}
+{% if loop.last %}<a href="#step-1">Start again</a>{% else %}<a href="#step-{{ loop.index+1 }}">Next step →</a>{% endif %}
+</nav>
+</div>
+<figure class="{{ 'public' if role == 'Candidate' else 'private' }}"><img src="data:image/png;base64,{{ images[key] }}" alt="{{ alt }}"><figcaption>{{ alt }}</figcaption></figure>
+</section>
+{% endfor %}
+</main>
+<footer>Recorded from an isolated browser test. PostgreSQL, LangGraph and the application screens run locally. Draft generation, PDF malware scanning and email delivery use test substitutes. No live Gemini, R2 or external mail account is required.</footer>
+</body></html>

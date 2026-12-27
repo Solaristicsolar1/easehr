@@ -1,5 +1,6 @@
 """Exercise the exported account screen and local WebAuthn boundary."""
 
+import base64
 import json
 import os
 import runpy
@@ -12,6 +13,7 @@ from uuid import uuid4
 import httpx
 import pyotp
 import pytest
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from playwright.async_api import async_playwright, expect
 from sqlalchemy import text
 
@@ -1203,7 +1205,48 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
             )
 
 
+@pytest.fixture
+def rehearsal(tmp_path):
+    """Only explicitly selected fictional UI regions can enter the offline replay."""
+    directory = Path(os.environ.get("EASEHR_TEST_REPLAY_DIR", tmp_path))
+    assert directory.is_absolute()
+    images = {}
+
+    async def capture(name, region):
+        assert not await region.locator(
+            "input[name=code], input[type=password]"
+        ).count()
+        image = await region.screenshot(animations="disabled")
+        images[name] = base64.b64encode(image).decode("ascii")
+
+    async def finish(browser):
+        template = Environment(
+            loader=FileSystemLoader(Path(__file__).parent),
+            autoescape=True,
+            undefined=StrictUndefined,
+        ).get_template("recruitment_replay.html")
+        html = template.render(images=images)
+        replay = await browser.new_page(viewport={"width": 390, "height": 844})
+        await replay.route("**/*", lambda route: route.abort())
+        await replay.set_content(html)
+        await expect(replay.locator("figure img")).to_have_count(10)
+        assert await replay.evaluate(
+            "Array.from(document.images).every(image => image.naturalWidth > 0)"
+        )
+        assert await replay.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        await replay.get_by_text("Next step", exact=False).first.click()
+        await expect(replay).to_have_url("about:blank#step-2")
+        await replay.get_by_text("Start again").click()
+        await expect(replay).to_have_url("about:blank#step-1")
+        await replay.close()
+        with (directory / "recruitment.html").open("x", encoding="utf-8") as output:
+            output.write(html)
+
+    return capture, finish
+
+
 async def test_vacancy_preview(
+    rehearsal,
     screen,
     workforce,
     draft_provider,
@@ -1217,6 +1260,7 @@ async def test_vacancy_preview(
 ):
     from datetime import UTC, datetime, timedelta
 
+    capture_step, finish = rehearsal
     monkeypatch.setattr(server.state, "document_key", vacancy_review[1], raising=False)
 
     async def open_company(role):
@@ -1250,6 +1294,7 @@ async def test_vacancy_preview(
     await expect(panel.get_by_role("heading", name="Python developer")).to_be_visible()
     await expect(panel.get_by_text("What is the closing date?")).to_be_visible()
     assert len(draft_provider) == 1
+    await capture_step("draft", panel.get_by_role("article"))
     queue = screen.get_by_role("region", name="Vacancy reviews")
     await queue.get_by_text("Edit generated draft").click()
     await expect(queue.get_by_label("Job title")).to_have_value("Python developer")
@@ -1271,6 +1316,7 @@ async def test_vacancy_preview(
     await queue.get_by_text("Approve privately", exact=True).click()
     await queue.get_by_text("Confirm decision").click()
     await expect(queue.get_by_text("Approved privately", exact=True)).to_be_visible()
+    await capture_step("owner", queue.get_by_role("article"))
     monkeypatch.setenv("EASEHR_APPLICATION_KEY", secrets.token_hex(32))
     await queue.get_by_text("Publish to careers", exact=True).click()
     from easehr.modules.organisations import documents
@@ -1334,6 +1380,7 @@ async def test_vacancy_preview(
         await expect(
             screen.get_by_role("heading", name="Python developer")
         ).to_be_visible()
+        await capture_step("posting", screen.locator("article"))
         markup = await screen.locator(
             "script[type='application/ld+json']"
         ).text_content()
@@ -1348,6 +1395,13 @@ async def test_vacancy_preview(
         await expect(screen.get_by_label("Application code")).to_be_visible()
         await screen.get_by_label("Application code").fill(codes[-1])
         await screen.get_by_label("Full name").fill("Practice Ada")
+        await screen.locator('input[name="cv"]').set_input_files(
+            {
+                "name": "practice.pdf",
+                "mimeType": "application/pdf",
+                "buffer": practice_cv,
+            }
+        )
         await screen.get_by_label("Why are you interested?", exact=False).fill(
             "Building useful tools."
         )
@@ -1370,7 +1424,7 @@ async def test_vacancy_preview(
             "consent": "yes",
         }
         files = {k: (None, v) for k, v in submission.items()}
-        files["cv"] = ("practice.pdf", practice_cv, "application/pdf")
+
         assert (
             await public.post(job_url + "/apply", headers=headers, files=files)
         ).status_code == 200
@@ -1402,13 +1456,33 @@ async def test_vacancy_preview(
     await expect(dashboard.locator("dd")).to_have_text(["2", "2", "0", "0"])
     await expect(dashboard).not_to_contain_text("Practice Ada")
     await expect(dashboard).to_contain_text("HR review required")
+    await capture_step("triage", dashboard)
     await expect(dashboard).to_contain_text("Read the new application")
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await dashboard.get_by_text("Open vacancy").click()
     await expect(dashboard).to_have_count(0)
     await queue.get_by_text("Review applications").click()
     await expect(queue.get_by_text("Practice Ada")).to_be_visible()
-    await queue.get_by_text("Find CV evidence").click()
+    ada = (
+        queue.locator(".policyItem")
+        .filter(has=screen.get_by_role("heading", name="Practice Ada"))
+        .last
+    )
+    dee = (
+        queue.locator(".policyItem")
+        .filter(has=screen.get_by_role("heading", name="Demo Dee"))
+        .last
+    )
+    await expect(dee).to_be_visible()
+    await expect(dee.get_by_text("Find CV evidence")).to_have_count(0)
+    await expect(dee.get_by_text("Download CV")).to_have_count(0)
+    async with screen.expect_download() as downloading:
+        await ada.get_by_text("Download CV").click()
+    downloaded = await downloading.value
+    assert downloaded.suggested_filename == "candidate-cv.pdf"
+    assert (await downloaded.path()).read_bytes() == practice_cv
+    await downloaded.delete()
+    await ada.get_by_text("Find CV evidence").click()
     evidence = queue.get_by_role("region", name="CV evidence")
     await expect(evidence).to_contain_text(
         "Built inventory tools with Python.", timeout=15000
@@ -1417,6 +1491,7 @@ async def test_vacancy_preview(
     await evidence.get_by_role("checkbox").check()
     await expect(evidence).to_contain_text("Interview notes")
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await capture_step("evidence", evidence)
     await queue.get_by_text("Hide evidence").click()
     await expect(evidence).to_have_count(0)
     review = queue.get_by_role("region", name="Review for Practice Ada")
@@ -1438,9 +1513,11 @@ async def test_vacancy_preview(
     await centre.get_by_text("Refresh briefing").click()
     await expect(log).to_contain_text("1 awaiting invitation approval")
     await expect(log).to_contain_text("Review saved")
+    await capture_step("approval", log)
     await review.get_by_role("checkbox").check()
     await approve.click()
     await expect(review).to_contain_text("No invitation has been sent.")
+    await capture_step("invitation", review)
     await centre.get_by_text("Refresh briefing").click()
     await expect(log).to_contain_text("Invitation approved")
     await expect(log).to_contain_text("0 awaiting invitation approval")
@@ -1489,10 +1566,36 @@ async def test_vacancy_preview(
     await expect(review).to_contain_text("Interview approved")
     confirm = review.get_by_text("Confirm interview time")
     await expect(confirm).to_be_disabled()
+    await monitor.scan(
+        server.state.service.sessions, applications.tag(applications.key())
+    )
+    await centre.get_by_text("Open morning briefing").click()
+    await expect(log).to_contain_text("Times proposed")
     await review.get_by_role("radio").first.check()
+    await capture_step("times", review.locator(".interviewTimes"))
     await confirm.click()
     await expect(review).to_contain_text("Interview confirmed")
     await expect(review).to_contain_text("Mailpit updates")
+    await centre.get_by_text("Refresh briefing").click()
+    await expect(log).to_contain_text("Time confirmed")
+    await expect(log).not_to_contain_text("practice@example.com")
+    await capture_step("outcome", log)
+    await centre.get_by_text("Hide briefing").click()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=portal)) as public:
+        page = await screen.context.browser.new_page(
+            viewport={"width": 390, "height": 844}
+        )
+        await page.route("http://127.0.0.1:8001/**", visit)
+        await page.goto("http://127.0.0.1:8001/interviews")
+        await page.get_by_label("Interview code").fill(code)
+        await page.get_by_text("Check status").click()
+        await expect(
+            page.get_by_role("heading", name="Interview confirmed")
+        ).to_be_visible()
+        await expect(page.locator("main")).to_contain_text("Africa/Lagos")
+        await expect(page.locator("main")).not_to_contain_text(code)
+        await capture_step("confirmed", page.locator("main"))
+        await page.close()
     await review.get_by_text("Reschedule interview").click()
     await review.get_by_text("Go back").click()
     await review.get_by_text("Reschedule interview").click()
@@ -1516,6 +1619,7 @@ async def test_vacancy_preview(
     await screen.get_by_role("button", name="Green Farm", exact=False).click()
     await expect(panel.get_by_label("Job brief")).to_have_value("")
     await expect(panel.get_by_role("article")).to_have_count(0)
+    await finish(screen.context.browser)
 
 
 async def test_file_access_dashboard(screen, workforce, account, companies):

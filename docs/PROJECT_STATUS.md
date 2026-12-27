@@ -140,7 +140,8 @@ commit and CI before continuing.
 - **Completed** — [6.12E.10 private recruitment dashboard](EASEHR_ENGINEERING_PROGRESS_69.md).
 - **Completed** — [6.12E.11 opt-in LangGraph recruitment monitoring](EASEHR_ENGINEERING_PROGRESS_70.md).
 - **Completed** — [6.12E.12 recruitment history in the Agent Activity Centre](EASEHR_ENGINEERING_PROGRESS_71.md).
-- **Next** — Rehearse the hiring demo with a second HR tester, from vacancy draft to a changed interview.
+- **Completed** — [6.12E.13 repeatable recruitment rehearsal](EASEHR_ENGINEERING_PROGRESS_72.md).
+- **Next** — Collect feedback from the HR tester and plan the approved handoff into onboarding.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
   Continue the [attendance plan](EASEHR_ATTENDANCE_ARCHITECTURE.md#delivery-sequence)

@@ -39,6 +39,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Use the private recruitment dashboard](docs/EASEHR_ENGINEERING_PROGRESS_69.md)
 - [Enable the local recruitment supervisor](docs/EASEHR_ENGINEERING_PROGRESS_70.md)
 - [Follow recruitment decisions in the Agent Activity Centre](docs/EASEHR_ENGINEERING_PROGRESS_71.md)
+- [Run the ten-step recruitment rehearsal without API keys](docs/EASEHR_ENGINEERING_PROGRESS_72.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)
