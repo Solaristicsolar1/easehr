@@ -74,6 +74,7 @@ class LocalSmtpTransport:
             "enrollment_started": "Authenticator setup started.",
             "replacement_started": "Authenticator replacement started.",
             "recovery_started": "A recovery code was used. The old authenticator was blocked and all browsers signed out.",
+            "codes_replaced": "Your recovery codes were replaced. Contact security immediately if you did not do this.",
             "activated": "A new authenticator was activated.",
             "passkey_added": "A passkey was added.",
             "passkey_revoked": "A passkey was revoked.",
@@ -91,7 +92,7 @@ class LocalSmtpTransport:
         elif action == "register":
             message = f"Only if you authorise {details['applicant']} as the first Root Owner of {details['name']}, give that person this company code through a trusted channel within 30 minutes."
         else:
-            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Check the domain independently. Sign in with this address and enter this code yourself within 24 hours."
+            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Check the domain independently. Choose Join with an invitation on EaseHR. Use this email address and enter your invitation code yourself within 24 hours."
         await self._alert(recipient, message + "\n\n" + code.get_secret_value())
 
     async def notify_security(self, recipient: str, reason: str, stage: str) -> None:

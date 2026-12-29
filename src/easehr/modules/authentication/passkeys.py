@@ -59,6 +59,11 @@ class Start(BaseModel):
     name: str = Field(default="", max_length=48, pattern=r"^[a-zA-Z0-9 ._()-]*$")
 
 
+class AddByEmail(Login):
+    name: str = Field(min_length=1, max_length=48, pattern=r"^[a-zA-Z0-9 ._()-]*$")
+    action: Literal["add"]
+
+
 class Finish(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     ticket: SecretStr = Field(min_length=64, max_length=64)
@@ -116,16 +121,38 @@ def _audit(db: AsyncSession, uid: UUID, event: str):
 
 
 async def begin(
-    service: MfaService, request: Start, *, require_bound_pair: bool = False
+    service: MfaService,
+    request: Start | AddByEmail,
+    *,
+    require_bound_pair: bool = False,
 ) -> dict | None:
     """Only the trusted caller may require a pair of non-syncable credentials."""
-    uid = request.uid
     async with service.sessions.begin() as db:
-        account = (
-            await db.execute(
-                text("SELECT * FROM public.lock_mfa_account(:uid)"), {"uid": uid}
+        if isinstance(request, AddByEmail):
+            account = (
+                await db.execute(
+                    text("SELECT * FROM public.login_account(:email)"),
+                    {"email": request.email},
+                )
+            ).one_or_none()
+            if account is None:
+                await hash_password(SecretStr(token_hex(32)))
+                return None
+            request = Start(
+                uid=account.uid,
+                password=request.password,
+                code=request.code,
+                name=request.name,
+                action="add",
             )
-        ).one_or_none()
+        else:
+            account = (
+                await db.execute(
+                    text("SELECT * FROM public.lock_mfa_account(:uid)"),
+                    {"uid": request.uid},
+                )
+            ).one_or_none()
+        uid = request.uid
         if account is None or await quarantined(db, uid):
             return None
         if not await verify_password(request.password, SecretStr(account.credential)):

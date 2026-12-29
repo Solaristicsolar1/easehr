@@ -17,12 +17,16 @@ type Finish = "keys/finish" | "login/finish" | "recovery/finish";
 export type Setup = { ticket: string; key: string; qr: string[]; ttl: number };
 type Result = {
   register: { requested: true };
+  employee: { requested: true };
+  "codes/replace": { backups: string[] };
   setup: Setup;
   complete: { user_id: string; backups: string[] };
   login: Challenge | { signed_in: true };
   "keys/start": Challenge;
   "login/finish": { signed_in: true };
-  "keys/finish": Challenge | { event: "passkey_added" };
+  "keys/finish":
+    | Challenge
+    | { event: "passkey_added"; devices: { backupEligible: boolean }[] };
   "recovery/claim": Challenge;
   "recovery/finish": Challenge | { state: "complete" };
   "recovery/dispute": { state: "cancelled" | "disputed" };
@@ -64,6 +68,7 @@ function validResult(
     case "logout":
     case "logout-all":
       return r.signed_out === true;
+    case "employee":
     case "register":
       return r.requested === true;
     case "setup":
@@ -87,8 +92,9 @@ function validResult(
         )
       );
     case "complete":
+    case "codes/replace":
       return (
-        typeof r.user_id === "string" &&
+        (action === "codes/replace" || typeof r.user_id === "string") &&
         Array.isArray(r.backups) &&
         r.backups.length === 10 &&
         r.backups.every(
@@ -103,7 +109,10 @@ function validResult(
       return challenge && (r.stage === "create" || r.stage === "authorize");
     case "keys/finish":
       return (
-        r.event === "passkey_added" ||
+        (r.event === "passkey_added" &&
+          Array.isArray(r.devices) &&
+          r.devices.length > 0 &&
+          r.devices.every((d) => d && typeof d.backupEligible === "boolean")) ||
         (challenge && (r.stage === "create" || r.stage === "prove"))
       );
     case "recovery/dispute":

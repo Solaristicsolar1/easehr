@@ -427,3 +427,87 @@ footer {
   margin: 10px 0 0;
   user-select: all;
 }
+.kitPanel {
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.kitPanel p {
+  font-size: 13px;
+  margin-top: 10px;
+}
+.kitPanel .back {
+  margin: 12px auto 0;
+}
+.kit label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0;
+  cursor: pointer;
+}
+.kit input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.kit p svg {
+  vertical-align: middle;
+  color: var(--accent);
+}
+.kit .codes {
+  font-size: clamp(11px, 3vw, 14px);
+  padding: 10px;
+}
+.access .paths {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0 16px;
+}
+.access .paths button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 15px;
+  text-align: left;
+}
+.access .paths button:hover {
+  background: var(--mist);
+  border-color: var(--accent);
+}
+.paths svg {
+  color: var(--accent);
+}
+.paths svg:last-child {
+  margin-left: auto;
+}
+@media print {
+  .access:has(.kit)
+    :is(
+      header,
+      aside,
+      footer,
+      button,
+      label,
+      .options,
+      .signupStep,
+      .kitPanel p,
+      .accountNote
+    ) {
+    display: none !important;
+  }
+  .access:has(.kit),
+  .access:has(.kit) section {
+    display: block;
+    padding: 0;
+  }
+  .kit .codes {
+    color: #0f1f1f;
+    background: white;
+  }
+}

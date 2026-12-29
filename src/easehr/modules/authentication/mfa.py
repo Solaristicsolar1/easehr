@@ -11,12 +11,13 @@ from uuid import UUID, uuid4
 
 import pyotp
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from pydantic import SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from easehr.modules.authentication.models import MfaEvent, MfaFactor, Passkey
 from easehr.modules.authentication.passwords import verify_password
+from easehr.modules.authentication.sessions import authenticate, record
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,21 @@ def _match(seed: str, code: str, now: datetime, last: int | None) -> int | None:
         if compare_digest(otp.generate_otp(counter), code):
             return counter if last is None or counter > last else None
     return None
+
+
+class ReplaceCodes(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    session: UUID
+    password: SecretStr = Field(min_length=1, max_length=512)
+    code: SecretStr = Field(min_length=6, max_length=6)
+
+
+def _new_codes(row: MfaFactor, challenge: UUID):
+    codes = tuple(SecretStr(token_hex(16)) for _ in range(10))
+    row.recovery_hashes = [
+        _recovery_hash(row.user_id, challenge, c.get_secret_value()) for c in codes
+    ]
+    return codes
 
 
 class MfaService:
@@ -100,10 +116,7 @@ class MfaService:
         step = _match(seed, code, now, None)
         if step is None:
             return None
-        codes = tuple(SecretStr(token_hex(16)) for _ in range(10))
-        row.recovery_hashes = [
-            _recovery_hash(row.user_id, challenge, c.get_secret_value()) for c in codes
-        ]
+        codes = _new_codes(row, challenge)
         row.active_id, row.encrypted_seed, row.last_step = (
             challenge,
             row.pending_seed,
@@ -174,6 +187,54 @@ class MfaService:
             except (OSError, ValueError):
                 logger.error("mfa.notification_failed")
         return result
+
+    async def replace_codes(self, cookie: str, request: ReplaceCodes) -> dict | None:
+        """Rotate only with the current authenticator. The DB invalidates sessions."""
+        async with self.sessions.begin() as db:
+            identity = await authenticate(db, cookie)
+            if (
+                not identity
+                or identity[0].id != request.session
+                or identity[0].method != "totp"
+            ):
+                return None
+            uid = identity[0].user_id
+            account = (
+                await db.execute(
+                    text("SELECT * FROM public.lock_mfa_account(:uid)"), {"uid": uid}
+                )
+            ).one_or_none()
+            if not account or await quarantined(db, uid):
+                return None
+            row = await db.get(MfaFactor, uid)
+            if (
+                not row
+                or not row.active_id
+                or row.phone_blocked
+                or await db.scalar(
+                    select(Passkey.id).where(Passkey.user_id == uid).limit(1)
+                )
+                or not await verify_password(
+                    request.password, SecretStr(account.credential)
+                )
+            ):
+                await record(db, uid, "codes_denied")
+                return None
+            now = await db.scalar(text("SELECT clock_timestamp()"))
+            verified, _ = self._apply(
+                row, "verify", request.code.get_secret_value(), None, now, False
+            )
+            if verified is not True:
+                await record(db, uid, "codes_denied")
+                return None
+            row.pending_id = row.pending_seed = row.expires_at = None
+            codes = _new_codes(row, row.active_id)
+            await record(db, uid, "codes_replaced")
+        try:
+            await self.notify(account.recipient, "codes_replaced")
+        except (OSError, ValueError):
+            logger.error("mfa.notification_failed")
+        return {"backups": [c.get_secret_value() for c in codes]}
 
     def _apply(
         self,

@@ -36,25 +36,25 @@ uv run uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-prox
 
 ## Try registration
 
-1. Select **Create account**. Enter a made-up work address. The reply
+1. Select **Create a company account**. Enter a made-up work address. The reply
    stays the same even when the address cannot register.
 2. Open [Mailpit](http://127.0.0.1:8025). Paste the 64-character setup
    code into EaseHR within 15 minutes. This code starts a new account.
    The earlier email verification link on port 8000 has a different job.
-3. In an authenticator app, add a time-based account. Enter the private
+3. In an authenticator app, scan the QR code or enter the private
    setup key by hand. Finish within 10 minutes. Never share the key or
    include it in a screenshot.
 4. Set a unique password of 15–128 characters and enter the six digits
-   on your phone. Save the account ID and all ten backup codes in a
+   on your phone. Save all ten backup codes in a
    password manager before leaving. They appear only once. Backup codes
    cannot replace a normal sign-in code.
-5. Wait for a fresh six-digit number. Sign in and check the browser list.
+5. Continue to owner passkey setup. Open **Account security** for the browser list.
    Sign out here or everywhere. Browser names are estimates. Reload to
-   refresh the list. No real company dashboard opens in this phase.
+   refresh the list. [Follow the current onboarding guide](EASEHR_ENGINEERING_PROGRESS_75.md).
 
 ## Add a passkey
 
-Sign out, select **Add a passkey** and enter the saved account ID, a
+In **Account security**, select **Add a passkey** and enter your email, a
 short name, password and a fresh authenticator code. Register the key
 and then prove it works. For another key, use an existing key to approve
 the addition. Keep a spare separately. Privileged actions require two
@@ -89,7 +89,8 @@ POST requests at `/api/v1/auth/` followed by the names below.
 
 | Operations | What they do |
 | --- | --- |
-| register, setup, complete | Request a code, start authenticator setup and finish registration |
+| register, employee, setup, complete | Request a code, start authenticator setup and finish registration |
+| codes/replace | Replace an authenticator recovery kit with fresh proof |
 | login, login/finish | Start sign-in and finish a passkey challenge when required |
 | keys/start, keys/finish | Add a key and verify its proof |
 | sessions, logout, logout-all | Check browsers or end sessions |

@@ -18,8 +18,8 @@ Enter the emailed code to review the invitation before accepting.
 ## Register as an owner
 
 1. Choose **Register a company**. If prompted, open **Account security**,
-   sign out and choose **Add a passkey**.
-2. Use the account ID saved at signup. [Register two separate device-bound
+   then choose **Add a passkey**.
+2. Use your verified email. [Register two separate device-bound
    passkeys](EASEHR_ENGINEERING_PROGRESS_23.md#add-a-passkey). Keep the spare safe.
 3. Sign in with a passkey. Within five minutes, choose **Register a company**,
    enter your company name and display name and send the company code.

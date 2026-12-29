@@ -63,3 +63,18 @@ test("setup rejects expired timers and invalid QR matrices", async (t) => {
   setup.qr[0] = "x".repeat(21);
   await assert.rejects(post("setup"), AccessError);
 });
+test("invitation signup and replacement reject malformed responses", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ requested: true }),
+  );
+  await post("employee");
+  await assert.rejects(post("codes/replace"), AccessError);
+  mock.mock.mockImplementation(async () =>
+    Response.json({ backups: Array(10).fill("not-a-code") }),
+  );
+  await assert.rejects(post("codes/replace"), AccessError);
+  mock.mock.mockImplementation(async () =>
+    Response.json({ event: "passkey_added", devices: [{}] }),
+  );
+  await assert.rejects(post("keys/finish"), AccessError);
+});

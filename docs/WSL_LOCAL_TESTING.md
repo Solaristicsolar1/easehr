@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
 Use this guide for the `feat/recruitment-rehearsal` branch through migration
-`0063_account_welcome`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+`0064_join_policy`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -228,7 +228,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0063_account_welcome
+Expect runtime, migrator and mailer OK, then 0064_join_policy
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -241,14 +241,14 @@ can see sensitive setup and invitation codes.
 
 ## 7. Create your first account
 
-1. Pick **Create account**. Use a fictional address such as
+1. Pick **Create a company account**. Use a fictional address such as
    ada@example.com. Do not use postmaster as the applicant.
 2. Copy the 64-character setup code from Mailpit within 15 minutes.
 3. Add the time-based account to Google Authenticator or another TOTP
    app. Finish setup within 10 minutes. Choose a unique 15–128 character
    password and enter the current six-digit code.
-4. Save the account ID and ten recovery codes in a password manager.
-   Wait for the next code before signing in.
+4. Save the ten recovery codes in a password manager.
+   Continue to passkey setup. To test a personal sign-in first, choose **Back to sign in** and wait for the next code.
 5. Check **Account security** for sessions and sign-out. A welcome page
    is expected. No default admin or sample company is created.
 

@@ -215,11 +215,17 @@ export default function Companies() {
       setBusy(false);
     }
   }
-  async function picker(note = "", landing = false) {
+  async function picker(note = "", landing = false, destination?: string) {
     const result = await companyPost(session.current, "list");
     setCompanies(result.companies);
     setInvited(result.invited);
     setCanRegister(result.can_register);
+    const joined = result.companies.find((c) => c.id === destination);
+    if (joined) {
+      open({ kind: "picker" }, note);
+      await directory(joined, note);
+      return;
+    }
     if (landing && result.companies.length === 1) {
       await directory(result.companies[0]);
       return;
@@ -232,6 +238,8 @@ export default function Companies() {
       if (!current?.id) throw new AccessError(401);
       session.current = current.id;
       await picker("", location.hash === "#home");
+      if (location.hash === "#register") open({ kind: "register" });
+      if (location.hash === "#join") open({ kind: "join" });
     });
     function restore(e: PageTransitionEvent) {
       if (e.persisted) location.reload();
@@ -272,11 +280,11 @@ export default function Companies() {
     });
     open({ kind: "documents", company, member, data }, note);
   }
-  async function directory(company: Company) {
+  async function directory(company: Company, note = "") {
     const result = await companyPost(session.current, "directory", {
       organisation_id: company.id,
     });
-    open({ kind: "directory", company, members: result.members });
+    open({ kind: "directory", company, members: result.members }, note);
   }
   async function manage(company: Company, msg = "") {
     const data = await companyPost(session.current, "manage", {
@@ -292,7 +300,8 @@ export default function Companies() {
   }
   async function mutate(
     company: Company,
-    action: "position" | "archive" | "invite" | "approve" | "cancel",
+    action:
+      "join-policy" | "position" | "archive" | "invite" | "approve" | "cancel",
     fields: object,
     msg: string,
   ) {
@@ -470,8 +479,7 @@ export default function Companies() {
                       with one of them and return here within five minutes.
                     </p>
                     <p>
-                      In Account security, sign out and choose Add a passkey.
-                      Have your saved account ID ready.
+                      <a href="/#owner-keys">Set up owner passkeys</a>
                     </p>
                     <a href="/#security">Open account security</a>
                   </div>
@@ -531,6 +539,8 @@ export default function Companies() {
                         "Company created. Your employee number is " +
                           r.employee_number +
                           ".",
+                        false,
+                        r.organisation_id,
                       );
                     })
                   }
@@ -543,7 +553,14 @@ export default function Companies() {
               <div className="surface orgPanel narrow">
                 <p>
                   Use the account that received the invitation. You’ll review
-                  the company and role before joining.
+                  the company and role before joining. Enter the invitation code
+                  from your employer, not the email setup code.
+                </p>
+                <p>
+                  Some companies and all privileged roles require two
+                  device-bound passkeys. If required,{" "}
+                  <a href="/#join-keys">set up your passkeys</a>, sign in again
+                  and accept within five minutes.
                 </p>
                 <Submit
                   label="Review invitation"
@@ -593,6 +610,8 @@ export default function Companies() {
                           ". Your employee number is " +
                           r.employee_number +
                           ".",
+                        false,
+                        r.organisation_id,
                       );
                     })
                   }
@@ -810,7 +829,8 @@ function ManagementPanel({
   view: Extract<Screen, { kind: "manage" }>;
   open: (v: Screen) => void;
   change: (
-    action: "position" | "archive" | "invite" | "approve" | "cancel",
+    action:
+      "join-policy" | "position" | "archive" | "invite" | "approve" | "cancel",
     fields: object,
     msg: string,
   ) => void;
@@ -980,6 +1000,35 @@ function ManagementPanel({
         )}
         {owner && (
           <>
+            <h2>Security for employee invitations</h2>
+            <p>
+              {data.require_join_keys
+                ? "Employees must sign in with one of two device-bound passkeys."
+                : "Employees can join with an authenticator or a passkey."}{" "}
+              Privileged roles always require two device-bound passkeys. Changes
+              apply to outstanding and future invitations.
+            </p>
+            <button
+              className="link"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    data.require_join_keys
+                      ? "Allow employees to accept invitations using authenticator MFA?"
+                      : "Require two device-bound passkeys for all pending and future employee invitations?",
+                  )
+                )
+                  change(
+                    "join-policy",
+                    { required: !data.require_join_keys },
+                    "Invitation security updated.",
+                  );
+              }}
+            >
+              {data.require_join_keys
+                ? "Allow authenticator MFA for employees"
+                : "Require two device-bound passkeys"}
+            </button>
             <h2>Job positions</h2>
             {data.positions.map((p) => (
               <div className="split job" key={p.id}>

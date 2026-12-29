@@ -50,6 +50,10 @@ class Scoped(Input):
     organisation_id: UUID
 
 
+class JoinPolicy(Scoped):
+    required: bool
+
+
 class Position(Scoped):
     department: Name = Field(max_length=80)
     title: Name
@@ -69,6 +73,8 @@ class Invite(UserCreate):
 
 MODELS = {
     "signup": UserCreate,
+    "employee": UserCreate,
+    "join-policy": JoinPolicy,
     "setup": Proof,
     "complete": Complete,
     "register": Company,
@@ -91,10 +97,14 @@ def fingerprint(purpose, secret):
 async def signup(service, action, request, send):
     async with service.sessions.begin() as db:
         now = await db.scalar(text("SELECT clock_timestamp()"))
-        if action == "signup":
+        if action in ("signup", "employee"):
             address = request.email.lower()
             if not await db.scalar(
                 text("SELECT public.signup_allowed(:address)"), {"address": address}
+            ):
+                return {"requested": True}
+            if action == "employee" and not await db.scalar(
+                text("SELECT public.invited_email(:address)"), {"address": address}
             ):
                 return {"requested": True}
             await db.execute(delete(Signup).where(Signup.expires_at <= now))
@@ -170,7 +180,7 @@ async def operate(
     service, cookie, action, data, send, *, expected_session: UUID | None = None
 ):
     request = MODELS[action].model_validate_json(data)
-    if action in ("signup", "setup", "complete"):
+    if action in ("signup", "employee", "setup", "complete"):
         return await signup(service, action, request, send)
     params = {
         "action": action,
@@ -184,6 +194,8 @@ async def operate(
         "manager": getattr(request, "manager_id", None),
         "proof": None,
     }
+    if action == "join-policy":
+        params["label"] = "required" if request.required else "standard"
     if action in ("register", "approve"):
         secret = SecretStr(token_hex(32))
         params["proof"] = fingerprint(

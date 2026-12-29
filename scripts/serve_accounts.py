@@ -22,6 +22,8 @@ app.mount("/_next/static", StaticFiles(directory=OUTPUT / "_next/static"))
 # Never forward arbitrary paths to the practice application.
 OPERATIONS = {
     "register": "/onboarding/signup",
+    "employee": "/onboarding/employee",
+    "codes/replace": "/codes/replace",
     "setup": "/onboarding/setup",
     "complete": "/onboarding/complete",
     "login": "/login",
@@ -96,6 +98,7 @@ COMPANY_ACTIONS = {
     "preview": "/onboarding/preview",
     "accept": "/onboarding/accept",
     "manage": "/onboarding/list",
+    "join-policy": "/onboarding/join-policy",
     "position": "/onboarding/position",
     "archive": "/onboarding/archive",
     "invite": "/onboarding/invite",

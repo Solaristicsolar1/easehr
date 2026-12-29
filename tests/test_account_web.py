@@ -172,7 +172,7 @@ async def test_signup_and_totp(screen, server, account, expire):
     await page.set_viewport_size({"width": 360, "height": 780})
     await page.emulate_media(color_scheme="dark")
     try:
-        await page.get_by_text("Create account", exact=True).click()
+        await page.get_by_text("Create a company account", exact=True).click()
         await page.fill("#email", email)
         await page.click("form .primary")
         await page.wait_for_selector("#code")
@@ -209,11 +209,28 @@ async def test_signup_and_totp(screen, server, account, expire):
         await page.fill("#password", password)
         await page.fill("#code", otp.now())
         await page.click("form .primary")
-        await page.wait_for_selector("#uid")
+        await page.get_by_text("Save your recovery kit").wait_for()
+        assert not await page.locator("#uid, .codes code").count()
+        await expect(
+            page.get_by_role("button", name="Continue", exact=True)
+        ).to_be_disabled()
+        async with page.expect_download() as transfer:
+            await page.get_by_text("Download recovery codes").click()
+        download = await transfer.value
+        assert download.suggested_filename == "EaseHR-recovery-codes.txt"
+        await page.get_by_text("View codes", exact=True).click()
+        codes = await page.locator(".codes code").all_text_contents()
+        assert (await download.path()).read_text().splitlines()[-10:] == codes
+        await download.delete()
         assert await page.locator(".codes code").count() == 10
         assert not await page.locator("#seed").count()
         assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        await page.get_by_text("I’ve saved my codes").click()
+        await page.get_by_text("Hide codes").click()
+        assert not await page.locator(".codes code").count()
+        await page.get_by_role("checkbox").check()
+        await page.get_by_role("button", name="Continue", exact=True).click()
+        await expect(page.locator("h1")).to_have_text("Add a passkey")
+        await page.get_by_text("Back to sign in").click()
         await page.fill("#email", email)
         await page.fill("#password", password)
         await page.fill("#code", otp.at(int(time.time()) + 30))
@@ -239,7 +256,7 @@ async def test_enroll_and_sign_in_with_key(screen, setup_key, mfa):
     await add_key(dev)
     _, uid, password, _ = mfa
     await page.get_by_text("Add a passkey").click()
-    await page.fill("#uid", str(uid))
+    await page.fill("#email", f"{uid}@example.com")
     await page.fill("#name", "Office")
     await page.fill("#password", password.get_secret_value())
     await page.fill("#code", setup_key[0].code.get_secret_value())
@@ -2182,3 +2199,37 @@ async def test_vacancy_manual_review(
     await expect(queue.get_by_text("Awaiting approval", exact=True)).to_be_visible()
     await expect(queue.get_by_role("article")).to_have_count(2)
     assert (await call("owner")).json()["items"][0]["version"] == 2
+
+
+async def test_replace_codes(server, mfa, setup_key, account):
+    from easehr.modules.authentication.sessions import issue
+
+    service, uid, password, events = mfa
+    server.state.service = service
+    async with service.sessions.begin() as db:
+        token = (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=server),
+        base_url=ORIGIN,
+        headers={"origin": ORIGIN, "cookie": f"{COOKIE}={token}"},
+    ) as api:
+        sid = (await api.post(BASE + "sessions", json={})).json()["sessions"][0]["id"]
+        data = {
+            "session": sid,
+            "password": password.get_secret_value(),
+            "code": setup_key[0].code.get_secret_value(),
+        }
+        url = BASE + "codes/replace"
+        assert (
+            await api.post(url, json={**data, "session": str(uuid4())})
+        ).status_code == 403
+        assert (
+            await api.post(url, json={**data, "password": "wrong"})
+        ).status_code == 403
+        response = await api.post(url, json=data)
+        assert response.status_code == 200
+        assert len(set(response.json()["backups"])) == 10
+        assert events[-1] == "codes_replaced"
+        assert (await api.post(BASE + "sessions", json={})).status_code == 401
+        assert (await api.post(url, json=data)).status_code == 403
+        assert await service.begin(uid, password, setup_key[1]) is None

@@ -21,9 +21,10 @@ from easehr.integrations import r2
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
 from easehr.modules.authentication import clock, recovery
-from easehr.modules.authentication.mfa import MfaService
+from easehr.modules.authentication.mfa import MfaService, ReplaceCodes
 from easehr.modules.authentication.passkeys import (
     ORIGIN,
+    AddByEmail,
     Finish,
     Start,
     begin,
@@ -626,10 +627,11 @@ async def dispatch(
                 service, Login.model_validate_json(data), agent, previous
             )
         elif path == "/keys/add":
-            enrollment = Start.model_validate_json(data)
-            if enrollment.action != "add" or enrollment.target is not None:
-                return denied()
-            result = await begin(service, enrollment)
+            result = await begin(service, AddByEmail.model_validate_json(data))
+        elif path == "/codes/replace":
+            result = await service.replace_codes(
+                previous, ReplaceCodes.model_validate_json(data)
+            )
         elif path == "/start":
             result = await begin(service, Start.model_validate_json(data))
         elif path in {"/finish", "/login/finish", "/keys/add/finish"}:

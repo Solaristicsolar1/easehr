@@ -6,13 +6,13 @@ someone learns your password.
 
 ## Try it on WSL
 
-1. Open [the local account page](http://localhost:8765/) and choose **Create account**.
+1. Open [the local account page](http://localhost:8765/) and choose **Create a company account**.
 2. Open [Mailpit](http://127.0.0.1:8025/) and enter the long email code in EaseHR.
 3. In Google Authenticator, tap **+** and **Scan a QR code**. Point the phone
    at the square on your computer. Enter the six digits from the app and a
    new password in EaseHR. If the digits change, use the newest ones.
-4. Save the account ID and ten backup codes in a password manager.
-   Wait for fresh digits before signing in.
+4. Save the ten backup codes in a password manager.
+   Continue to [owner passkey setup](EASEHR_ENGINEERING_PROGRESS_75.md).
 
 If you cannot scan, choose **Can’t scan? Show setup key**. Select **Enter
 a setup key** in your app, give the account a name and choose **Time based**.

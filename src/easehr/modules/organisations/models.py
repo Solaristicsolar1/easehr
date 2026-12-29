@@ -39,6 +39,7 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     careers_id: Mapped[UUID] = mapped_column(
         unique=True, server_default=func.gen_random_uuid()
     )
+    require_join_keys: Mapped[bool] = mapped_column(server_default=text("false"))
     reviewer_established: Mapped[bool] = mapped_column(server_default=text("false"))
     domain: Mapped[str | None] = mapped_column(String(253), unique=True)
     name: Mapped[str] = mapped_column(

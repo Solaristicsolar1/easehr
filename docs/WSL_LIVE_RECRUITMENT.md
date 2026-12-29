@@ -70,20 +70,20 @@ Use three browser profiles and distinct accounts. Each privileged account
 needs two registered device-bound passkeys with user verification.
 Do not share passkeys, passwords or recovery codes between people.
 
-1. In each profile select **Create account**. Use fictional addresses
-   such as owner@example.com, security@example.com and hr@example.com.
-   Get each 64-character setup code from Mailpit. In your authenticator app,
-   [scan the QR code or enter the key](EASEHR_ENGINEERING_PROGRESS_73.md)
-   within ten minutes. Set a unique password of 15–128
-   characters and enter the current six digits. Save the account ID and
-   recovery codes privately. [Register both passkeys](EASEHR_ENGINEERING_PROGRESS_23.md#add-a-passkey).
-   Sign in again with a passkey before privileged changes. Proof lasts five minutes.
-2. As owner choose [**Register a company**](EASEHR_ENGINEERING_PROGRESS_74.md).
-   Verify with the code delivered to postmaster@example.com. Open the
-   company and expand **Company ID**. Save this UUID.
-3. In **Manage invitations**, add a position. Invite the future security
-   reviewer as an Employee. Approve and send. The reviewer selects
-   **Join a company** in their profile and accepts.
+1. As owner select **Create a company account** using owner@example.com.
+   Follow [the owner walkthrough](EASEHR_ENGINEERING_PROGRESS_75.md).
+   Verify your email, set up your authenticator, store the recovery kit
+   and register both passkeys. Sign in with a passkey for privileged
+   changes. Proof lasts five minutes.
+2. Enter the company name and your display name. Verify with the code
+   sent to postmaster@example.com. Expand **Company ID** on the dashboard.
+   Save this UUID for the recruitment launcher.
+3. In **Manage invitations**, add a position. Invite security@example.com
+   as an Employee. Approve and send. The reviewer chooses **Join with an
+   invitation** in a separate profile, completes setup and accepts the
+   original invitation. Register both keys in **Account security** before
+   privileged work. Use the same invited route for hr@example.com after
+   approval. HR needs two device-bound keys before accepting.
 4. A separate trusted operator must complete the
    [one-time first reviewer procedure](EASEHR_ENGINEERING_PROGRESS_15.md#set-up-the-first-reviewer-once).
    Use `docker compose exec postgres psql -X -U easehr_migrator -d easehr`

@@ -15,6 +15,7 @@ export type Invitation = {
   expires_at: string;
 };
 export type Management = {
+  require_join_keys: boolean;
   role: "root_owner" | "security" | "hr";
   domain: string;
   positions: Position[];
@@ -73,6 +74,7 @@ type Result = {
   list: { companies: Company[]; invited: boolean; can_register: boolean };
   directory: { members: Member[] };
   manage: Management;
+  "join-policy": { required: boolean };
   register: { sent: true };
   verify: {
     organisation_id: string;
@@ -166,8 +168,11 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
             (m.role === undefined || typeof m.role === "string"),
         )
       );
+    case "join-policy":
+      return typeof r.required === "boolean";
     case "manage":
       return (
+        typeof r.require_join_keys === "boolean" &&
         typeof r.role === "string" &&
         ["root_owner", "security", "hr"].includes(r.role) &&
         typeof r.domain === "string" &&

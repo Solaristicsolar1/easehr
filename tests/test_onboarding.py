@@ -121,9 +121,9 @@ async def test_expired_authenticator_setup(flow, account):
     assert (await post("complete", data, "")).status_code == 403
 
 
-async def signup(flow, address):
+async def signup(flow, address, route="signup"):
     post, inbox, _ = flow
-    assert (await post("signup", {"email": address}, "")).status_code == 200
+    assert (await post(route, {"email": address}, "")).status_code == 200
     proof = {"code": inbox["signup"][1]}
     result = await post("setup", proof, "")
     assert result.status_code == 200
@@ -173,7 +173,24 @@ async def test_first_day(flow, account, caplog):
     assert (await post("approve", item)).status_code == 403
     code = inbox["approve"][1]
     assert (await post("accept", {"code": code})).status_code == 403
-    cookie, uid = await signup(flow, email)
+    assert (await post("employee", {"email": f"{uuid4()}@example.org"}, "")).json() == {
+        "requested": True
+    }
+    assert "signup" not in inbox
+    cookie, uid = await signup(flow, email, "employee")
+    assert (
+        await post("join-policy", {**org, "required": True}, cookie)
+    ).status_code == 403
+    assert (await post("join-policy", {**org, "required": True})).json() == {
+        "required": True
+    }
+    assert (await post("list", org)).json()["require_join_keys"]
+    for action in ("preview", "accept"):
+        assert (await post(action, {"code": code}, cookie)).status_code == 403
+    assert (await post("join-policy", {**org, "required": False})).json() == {
+        "required": False
+    }
+    assert (await post("preview", {"code": code}, cookie)).status_code == 200
 
     async def invited(user):
         async with account[1].begin() as db:
@@ -421,6 +438,16 @@ async def test_onboarding_grants(flow, account, mfa):
                     "SELECT has_function_privilege(current_user,'public.first_reviewer(uuid,uuid,text)','EXECUTE')"
                 )
             )
+            assert not await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.onboard_core(uuid,text,uuid,uuid,text,text,text,text,text,uuid,bytea)','EXECUTE')"
+                )
+            )
+            assert await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.invited_email(text)','EXECUTE')"
+                )
+            ) is (factory is mfa[0].sessions)
             for table in (
                 "company_requests",
                 "positions",
@@ -756,8 +783,7 @@ async def test_versioned_company_workspace(flow, mfa, account):
             await page.context.clear_cookies()
             seed = token
             await page.goto(ORIGIN + "/")
-            await page.get_by_text("Choose company").click()
-            await page.get_by_text("Company memberships").wait_for()
+            await page.get_by_text("Welcome to EaseHR", exact=True).wait_for()
 
         await enter(owner)
         await page.get_by_role("button", name="Register a company").click()
@@ -768,7 +794,7 @@ async def test_versioned_company_workspace(flow, mfa, account):
         assert inbox["register"][0] == "postmaster@example.com"
         await page.get_by_label("Company code").fill(inbox["register"][1])
         await page.get_by_text("Verify and create company").click()
-        await page.get_by_text("Green Farm", exact=True).click()
+        await expect(page.locator("h1").first).to_have_text("Green Farm")
         await page.get_by_role("button", name="Manage invitations").click()
         async with account[1].begin() as db:
             org = str(
@@ -800,17 +826,40 @@ async def test_versioned_company_workspace(flow, mfa, account):
         await page.get_by_text("Invitation sent", exact=False).wait_for()
         assert inbox["approve"][0] == email
         code = inbox["approve"][1]
-        employee, _ = await signup(flow, email)
+        await page.context.clear_cookies()
+        await page.goto(ORIGIN + "/")
+        await page.get_by_text("Join with an invitation").click()
+        await page.fill("#email", email)
+        await page.click("form .primary")
+        await page.wait_for_selector("#code")
+        await page.fill("#code", inbox["signup"][1])
+        await page.click("form .primary")
+        await page.get_by_text("Can’t scan? Show setup key").click()
+        otp = pyotp.TOTP(await page.inner_text("#seed"))
+        password = secrets.token_urlsafe(24)
+        await page.fill("#password", password)
+        await page.fill("#code", otp.now())
+        await page.click("form .primary")
+        await page.get_by_text("View codes", exact=True).click()
+        await page.get_by_role("checkbox").check()
+        await page.get_by_role("button", name="Continue", exact=True).click()
+        await page.fill("#email", email)
+        await page.fill("#password", password)
+        await page.fill("#code", otp.at(int(time.time()) + 30))
+        await page.click("form .primary")
+        await page.get_by_label("Invitation code").wait_for()
+        employee = next(
+            c["value"] for c in await page.context.cookies() if c["name"] == COOKIE
+        )
         await page.set_viewport_size({"width": 360, "height": 780})
         await page.emulate_media(color_scheme="dark")
-        await enter(employee)
-        await page.get_by_text("Join with a code").click()
+        assert not await page.get_by_text("Register a company").count()
         await page.get_by_label("Invitation code").fill(code)
         await page.get_by_text("Review invitation", exact=True).click()
         await expect(page.locator("main")).to_contain_text("Operations")
         await page.get_by_text("Accept and join").click()
         await page.get_by_text("Joined Green Farm", exact=False).wait_for()
-        await page.get_by_text("Green Farm", exact=True).click()
+        await expect(page.locator("h1").first).to_have_text("Green Farm")
         await page.get_by_text("Ben", exact=True).wait_for()
         assert await page.get_by_role("button", name="Manage invitations").count() == 0
         assert await page.get_by_text("Ada", exact=True).count() == 0
