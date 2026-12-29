@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Choose a practice role · EaseHR</title>
+    <link rel="icon" href="/icon.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8fafa;
+        color: #0f1f1f;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        margin: auto;
+        width: min(92%, 740px);
+        padding: clamp(22px, 7vh, 80px) 0;
+      }
+      header,
+      button,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        font-size: 24px;
+        font-weight: 750;
+        letter-spacing: -1px;
+      }
+      header span {
+        margin-left: auto;
+        color: #115e59;
+        background: #ccfbf1;
+        border-radius: 8px;
+        font-size: 13px;
+        letter-spacing: 0;
+        padding: 6px 12px;
+      }
+      h1 {
+        font-size: clamp(29px, 5vw, 42px);
+        line-height: 1.15;
+        letter-spacing: -0.04em;
+        margin: 46px 0 10px;
+      }
+      p {
+        margin: 0 0 26px;
+        color: #2f4141;
+      }
+      button {
+        width: 100%;
+        font: inherit;
+        text-align: left;
+        background: white;
+        color: inherit;
+        border: 1px solid #cbd6d6;
+        border-radius: 14px;
+        margin: 12px 0;
+        padding: 19px;
+        cursor: pointer;
+      }
+      button:hover,
+      button:focus-visible {
+        background: #f0fdfa;
+        border-color: #0f766e;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #0f766e;
+        outline-offset: 2px;
+      }
+      b {
+        display: block;
+        font-size: 18px;
+      }
+      small {
+        display: block;
+        font-size: 14px;
+        color: #2f4141;
+      }
+      i {
+        font-style: normal;
+        background: #f0fdfa;
+        color: #115e59;
+        border-radius: 50%;
+        min-width: 42px;
+        text-align: center;
+        font-weight: 700;
+        line-height: 42px;
+      }
+      button:after {
+        content: "→";
+        margin-left: auto;
+        color: #0f766e;
+        font-size: 24px;
+      }
+      a {
+        color: #0f766e;
+        font-weight: 600;
+      }
+      footer {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-top: 30px;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img width="32" height="32" src="/icon.svg" alt="" />EaseHR<span
+          >Local practice</span
+        >
+      </header>
+      <h1>Explore Solaris Technologies</h1>
+      <p>
+        Start as HR to write a vacancy. Switch to the owner to approve it. All
+        three roles share this temporary workspace.
+      </p>
+      <form method="post" action="/practice/hr">
+        <button>
+          <i aria-hidden="true">A</i
+          ><span
+            ><b>HR manager</b
+            ><small
+              >Ada · Create vacancies, review applications and book
+              interviews</small
+            ></span
+          >
+        </button>
+      </form>
+      <form method="post" action="/practice/owner">
+        <button>
+          <i aria-hidden="true">S</i
+          ><span
+            ><b>Company owner</b
+            ><small
+              >Sam · Approve vacancies, publish jobs and manage the
+              company</small
+            ></span
+          >
+        </button>
+      </form>
+      <form method="post" action="/practice/employee">
+        <button>
+          <i aria-hidden="true">B</i
+          ><span
+            ><b>Employee</b
+            ><small
+              >Ben · Explore your personal workspace and leave requests</small
+            ></span
+          >
+        </button>
+      </form>
+      <footer>
+        <a href="http://127.0.0.1:18025/" target="_blank" rel="noreferrer"
+          >Open practice inbox ↗</a
+        >Use fictional details only. Stopping the demo erases changes.
+      </footer>
+    </main>
+  </body>
+</html>

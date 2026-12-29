@@ -155,6 +155,7 @@ function Entry({
 export default function Companies() {
   const [view, setView] = useState<Screen>({ kind: "picker" });
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [practice, setPractice] = useState(false);
   const [invited, setInvited] = useState(false);
   const [canRegister, setCanRegister] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -233,6 +234,7 @@ export default function Companies() {
     open({ kind: "picker" }, note);
   }
   useEffect(() => {
+    setPractice(location.host === "localhost:8766");
     void run(async () => {
       const current = (await post("sessions")).sessions.find((s) => s.current);
       if (!current?.id) throw new AccessError(401);
@@ -335,9 +337,9 @@ export default function Companies() {
         <div className="toolbar split">
           <Brand />
           <div className="inline">
-            <a href="/#security">
+            <a href={practice ? "/" : "/#security"}>
               <UserCircle size={18} />
-              Account security
+              {practice ? "Switch role" : "Account security"}
             </a>
             <ThemeButton />
           </div>

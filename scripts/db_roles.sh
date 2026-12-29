@@ -143,14 +143,14 @@ case "${1:-}" in
       "$migrator" > .env.migrator
     ;;
 
-  test)
+  test|demo)
     EASEHR_TEST_PASSWORD=$(openssl rand -hex 32)
     export EASEHR_TEST_PASSWORD
 
     compose=(
       docker compose
       --env-file /dev/null
-      -p "easehr-test-$$"
+      -p "easehr-${1}-$(openssl rand -hex 8)"
       -f compose.test.yml
     )
 
@@ -164,7 +164,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "Use dev, mailer, mfa or test"
+    echo "Use dev, mailer, mfa, test or demo"
     exit 2
     ;;
 esac
@@ -227,7 +227,7 @@ printf '%s\n' \
     -c '\password easehr_runtime' \
     -c '\password easehr_migrator'
 
-if [[ $1 == test ]]; then
+if [[ $1 == test || $1 == demo ]]; then
     export EASEHR_TEST_RUNTIME_PASSWORD="$runtime"
     export EASEHR_TEST_MIGRATOR_PASSWORD="$migrator"
 
@@ -244,5 +244,23 @@ if [[ $1 == test ]]; then
     export EASEHR_TEST_MAILPIT_PORT=11025
     export EASEHR_TEST_MAILPIT_URL=http://127.0.0.1:18025
 
-    uv run pytest -q
+    if [[ $1 == demo ]]; then
+        root="$PWD"
+        scratch=$(mktemp -d)
+        (
+            cd "$scratch"
+            # Do not inherit real service keys, tracing settings or dotenv files.
+            exec env -i PATH="$PATH" HOME="$scratch" PYTHONPATH="$root" \
+                EASEHR_ENVIRONMENT=testing EASEHR_DB_HOST=127.0.0.1 \
+                EASEHR_DB_NAME=easehr_test EASEHR_DB_PORT=55432 EASEHR_SMTP_PORT=11025 \
+                EASEHR_DB_PASSWORD="$runtime" EASEHR_MIGRATOR_PASSWORD="$migrator" \
+                EASEHR_MFA_PASSWORD="$mfa" EASEHR_MFA_KEY="$(openssl rand -hex 32)" \
+                EASEHR_CASE_KEY="$(openssl rand -hex 32)" EASEHR_DOCUMENT_KEY="$(openssl rand -hex 32)" \
+                EASEHR_APPLICATION_KEY="$(openssl rand -hex 32)" \
+                "$root/.venv/bin/python" -m scripts.practice
+        )
+        rmdir "$scratch" 2>/dev/null || true
+    else
+        uv run pytest -q
+    fi
 fi

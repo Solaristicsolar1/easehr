@@ -1,5 +1,7 @@
 # Run recruitment yourself on WSL
 
+Want to skip account setup? Use [temporary practice mode](EASEHR_ENGINEERING_PROGRESS_76.md) instead.
+
 Use this to enter a new job, apply in another window and confirm an
 interview. The servers save your changes to PostgreSQL. Nothing is seeded.
 Use fictional identities because everyone with access to the local Mailpit

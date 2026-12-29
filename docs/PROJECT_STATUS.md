@@ -144,6 +144,7 @@ commit and CI before continuing.
 - **Completed** — [First-time authenticator setup with a QR code and manual fallback](EASEHR_ENGINEERING_PROGRESS_73.md).
 - **Completed** — [Workspace onboarding and duplicate signup protection](EASEHR_ENGINEERING_PROGRESS_74.md).
 - **Completed** — [Owner and invited employee journeys, recovery kits and invitation security](EASEHR_ENGINEERING_PROGRESS_75.md).
+- **Completed** — [Disposable interactive practice with three roles](EASEHR_ENGINEERING_PROGRESS_76.md).
 - **Next** — Collect feedback from the HR tester and plan the approved handoff into onboarding.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.
