@@ -41,6 +41,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Follow recruitment decisions in the Agent Activity Centre](docs/EASEHR_ENGINEERING_PROGRESS_71.md)
 - [Run the ten-step recruitment rehearsal without API keys](docs/EASEHR_ENGINEERING_PROGRESS_72.md)
 - [Launch live recruitment in WSL with your own entries](docs/WSL_LIVE_RECRUITMENT.md)
+- [Link your authenticator for the first time](docs/EASEHR_ENGINEERING_PROGRESS_73.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)

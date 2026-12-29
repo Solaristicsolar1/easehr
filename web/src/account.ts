@@ -14,9 +14,10 @@ export type Session = {
 };
 type SessionList = { sessions: Session[] };
 type Finish = "keys/finish" | "login/finish" | "recovery/finish";
+export type Setup = { ticket: string; key: string; qr: string[]; ttl: number };
 type Result = {
   register: { requested: true };
-  setup: { ticket: string; key: string };
+  setup: Setup;
   complete: { user_id: string; backups: string[] };
   login: Challenge | { signed_in: true };
   "keys/start": Challenge;
@@ -70,7 +71,20 @@ function validResult(
         typeof r.ticket === "string" &&
         /^[a-f0-9]{64}$/.test(r.ticket) &&
         typeof r.key === "string" &&
-        /^[A-Z2-7]+$/.test(r.key)
+        /^[A-Z2-7]{32}$/.test(r.key) &&
+        typeof r.ttl === "number" &&
+        Number.isInteger(r.ttl) &&
+        r.ttl > 0 &&
+        r.ttl <= 600 &&
+        Array.isArray(r.qr) &&
+        r.qr.length >= 21 &&
+        r.qr.length <= 177 &&
+        r.qr.every(
+          (row, _, rows) =>
+            typeof row === "string" &&
+            row.length === rows.length &&
+            /^[01]+$/.test(row),
+        )
       );
     case "complete":
       return (

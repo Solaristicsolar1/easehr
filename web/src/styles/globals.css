@@ -383,3 +383,47 @@ footer {
   display: flex;
   margin-inline: auto;
 }
+.signupStep,
+.signupStep span,
+.pairing button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.signupStep {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pairing {
+  margin: 16px 0;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 12px 4px;
+}
+.pairing svg[role="img"] {
+  display: block;
+  margin: 0 auto 8px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.pairing p {
+  font-size: 14px;
+}
+.pairing button {
+  margin: auto;
+  min-height: 42px;
+}
+.pairing button:hover {
+  text-decoration: underline;
+}
+.pairing .private {
+  margin: 10px 0 0;
+  user-select: all;
+}

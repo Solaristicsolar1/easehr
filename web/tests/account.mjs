@@ -45,3 +45,21 @@ test("reject wrong response shapes, including mismatched WebAuthn stages", async
   await assert.rejects(post("recovery/dispute"), AccessError);
   assert.equal(mock.mock.callCount(), 4);
 });
+
+test("setup rejects expired timers and invalid QR matrices", async (t) => {
+  const setup = {
+    ticket: "a".repeat(64),
+    key: "A".repeat(32),
+    qr: Array(21).fill("0".repeat(21)),
+    ttl: 600,
+  };
+  t.mock.method(globalThis, "fetch", async () => Response.json(setup));
+  assert.deepEqual(await post("setup"), setup);
+  setup.ttl = 0;
+  await assert.rejects(post("setup"), AccessError);
+  setup.ttl = 600;
+  setup.qr[0] = "1";
+  await assert.rejects(post("setup"), AccessError);
+  setup.qr[0] = "x".repeat(21);
+  await assert.rejects(post("setup"), AccessError);
+});

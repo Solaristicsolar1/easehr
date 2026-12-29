@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import pyotp
+import segno
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from sqlalchemy import delete, select, text
 
@@ -130,9 +131,14 @@ async def signup(service, action, request, send):
             pending.seed = factor.pending_seed
             pending.expires_at = factor.expires_at
             pending.fingerprint = fingerprint("complete", secret)
+            uri = enrollment.uri.get_secret_value()
+            # Keep the provisioning URI local. The matrix is as sensitive as the key.
+            qr = segno.make_qr(uri, error="m")
             return {
                 "ticket": secret.get_secret_value(),
-                "key": pyotp.parse_uri(enrollment.uri.get_secret_value()).secret,
+                "key": pyotp.parse_uri(uri).secret,
+                "qr": ["".join(map(str, row)) for row in qr.matrix],
+                "ttl": int((pending.expires_at - now).total_seconds()),
             }
         factor.pending_id = pending.challenge
         factor.pending_seed = pending.seed

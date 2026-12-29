@@ -146,7 +146,8 @@ async def check_session(page):
     assert not await page.context.cookies()
 
 
-async def test_signup_and_totp(screen, server, account):
+@pytest.mark.parametrize("expire", [False, True])
+async def test_signup_and_totp(screen, server, account, expire):
     page = screen
     email = f"{uuid4()}@example.com"
     password = secrets.token_urlsafe(24)
@@ -157,6 +158,8 @@ async def test_signup_and_totp(screen, server, account):
         inbox.append(code)
 
     server.state.onboard = send
+    if expire:
+        await page.clock.install()
     await page.set_viewport_size({"width": 360, "height": 780})
     await page.emulate_media(color_scheme="dark")
     try:
@@ -166,7 +169,34 @@ async def test_signup_and_totp(screen, server, account):
         await page.wait_for_selector("#code")
         await page.fill("#code", inbox[0].get_secret_value())
         await page.click("form .primary")
+        await page.get_by_role("img", name="Private authenticator QR code").wait_for()
+        assert not await page.locator("#seed").count()
+        assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        await page.get_by_text("Can’t scan? Show setup key").click()
         otp = pyotp.TOTP(await page.inner_text("#seed"))
+        # Exercise both clipboard outcomes without touching the host clipboard.
+        await page.evaluate(
+            """denied => Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async value => {
+                    if (denied || value !== document.querySelector('#seed').textContent)
+                        throw new Error('Unavailable');
+                }}
+            }) && true""",
+            expire,
+        )
+        await page.get_by_role("button", name="Copy key").click()
+        await expect(page.get_by_role("status")).to_contain_text(
+            "Copy unavailable" if expire else "Copied."
+        )
+        await page.get_by_text("Hide key and show QR code").click()
+        assert not await page.locator("#seed").count()
+        if expire:
+            await page.clock.fast_forward(601_000)
+            await expect(page.get_by_role("status")).to_contain_text("Setup expired")
+            assert not await page.locator("#password, #seed, .pairing").count()
+            await expect(page.locator("#email")).to_be_visible()
+            return
         await page.fill("#password", password)
         await page.fill("#code", otp.now())
         await page.click("form .primary")

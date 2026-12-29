@@ -101,6 +101,26 @@ async def register(flow):
     return org, position.json()["id"]
 
 
+async def test_expired_authenticator_setup(flow, account):
+    post, inbox, _ = flow
+    email = f"{uuid4()}@example.com"
+    await post("signup", {"email": email}, "")
+    result = await post("setup", {"code": inbox["signup"][1]}, "")
+    setup = result.json()
+    assert setup["ttl"] == 600
+    async with account[1].begin() as db:
+        await db.execute(
+            text("UPDATE signups SET expires_at=now() WHERE email=:email"),
+            {"email": email},
+        )
+    data = {
+        "code": setup["ticket"],
+        "password": secrets.token_urlsafe(32),
+        "otp": pyotp.TOTP(setup["key"]).now(),
+    }
+    assert (await post("complete", data, "")).status_code == 403
+
+
 async def signup(flow, address):
     post, inbox, _ = flow
     assert (await post("signup", {"email": address}, "")).status_code == 200

@@ -72,8 +72,9 @@ Do not share passkeys, passwords or recovery codes between people.
 
 1. In each profile select **Create account**. Use fictional addresses
    such as owner@example.com, security@example.com and hr@example.com.
-   Get each 64-character setup code from Mailpit. Add the displayed
-   time-based key to an authenticator, set a unique password of 15–128
+   Get each 64-character setup code from Mailpit. In your authenticator app,
+   [scan the QR code or enter the key](EASEHR_ENGINEERING_PROGRESS_73.md)
+   within ten minutes. Set a unique password of 15–128
    characters and enter the current six digits. Save the account ID and
    recovery codes privately. [Register both passkeys](EASEHR_ENGINEERING_PROGRESS_23.md#add-a-passkey).
    Sign in again with a passkey before privileged changes. Proof lasts five minutes.

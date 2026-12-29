@@ -141,6 +141,7 @@ commit and CI before continuing.
 - **Completed** — [6.12E.11 opt-in LangGraph recruitment monitoring](EASEHR_ENGINEERING_PROGRESS_70.md).
 - **Completed** — [6.12E.12 recruitment history in the Agent Activity Centre](EASEHR_ENGINEERING_PROGRESS_71.md).
 - **Completed** — [6.12E.13 repeatable recruitment rehearsal](EASEHR_ENGINEERING_PROGRESS_72.md).
+- **Completed** — [First-time authenticator setup with a QR code and manual fallback](EASEHR_ENGINEERING_PROGRESS_73.md).
 - **Next** — Collect feedback from the HR tester and plan the approved handoff into onboarding.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.

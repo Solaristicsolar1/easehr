@@ -2,6 +2,8 @@ import Head from "next/head";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
   Mail,
+  Copy,
+  Clock3,
   LockKeyhole,
   KeyRound,
   ShieldCheck,
@@ -20,6 +22,7 @@ import {
   prove,
   AccessError,
   type Session,
+  type Setup,
   type Challenge,
 } from "../account";
 
@@ -39,7 +42,7 @@ const headings = {
 type Screen = keyof typeof headings;
 type View =
   | { page: Exclude<Screen, "complete" | "saved" | "challenge" | "sessions"> }
-  | { page: "complete"; ticket: string; key: string }
+  | ({ page: "complete"; deadline: number } & Setup)
   | { page: "saved"; user_id: string; backups: string[] }
   | {
       page: "challenge";
@@ -132,6 +135,88 @@ function Field({
   );
 }
 
+const steps = ["register", "setup", "complete", "saved"];
+
+function PairAuthenticator({ setup }: { setup: Setup }) {
+  const [manual, setManual] = useState(false);
+  const [notice, setNotice] = useState("");
+  const size = setup.qr.length + 8;
+  async function copyKey() {
+    try {
+      await navigator.clipboard.writeText(setup.key);
+      setNotice("Copied. Clear your clipboard after pasting.");
+    } catch {
+      setNotice("Copy unavailable. Enter the key by hand.");
+    }
+  }
+  return (
+    <>
+      <p>
+        Link your phone for extra protection at sign-in. Open Google
+        Authenticator or a similar app and tap <strong>+</strong>.
+      </p>
+      <div className="pairing">
+        {manual ? (
+          <>
+            <p>
+              Choose <strong>Enter a setup key</strong>. Name it EaseHR and
+              choose <strong>Time based</strong>.
+            </p>
+            <code className="private" id="seed">
+              {setup.key}
+            </code>
+            <button type="button" onClick={copyKey}>
+              <Copy size={16} />
+              Copy key
+            </button>
+            {notice && <p role="status">{notice}</p>}
+          </>
+        ) : (
+          <>
+            <svg
+              role="img"
+              aria-label="Private authenticator QR code"
+              viewBox={`-4 -4 ${size} ${size}`}
+              width={size * 4}
+              height={size * 4}
+              shapeRendering="crispEdges"
+            >
+              <rect x="-4" y="-4" width={size} height={size} fill="white" />
+              <path
+                fill="#0F1F1F"
+                d={setup.qr
+                  .map((row, y) =>
+                    Array.from(
+                      row.matchAll(/1+/g),
+                      (m) => `M${m.index} ${y}h${m[0].length}v1H${m.index}z`,
+                    ).join(""),
+                  )
+                  .join("")}
+              />
+            </svg>
+            <p>
+              Choose <strong>Scan a QR code</strong> in the app.
+            </p>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setManual(!manual);
+            setNotice("");
+          }}
+        >
+          {manual ? "Hide key and show QR code" : "Can’t scan? Show setup key"}
+        </button>
+      </div>
+      <p>
+        Keep the QR code and key private. Enter the six digits your app shows
+        below.
+      </p>
+    </>
+  );
+}
+
 export default function Account() {
   const [view, setView] = useState<View>({ page: "loading" });
   const [busy, setBusy] = useState(false);
@@ -140,6 +225,30 @@ export default function Account() {
   const [keyLogin, setKeyLogin] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const page = view.page;
+  const step = steps.indexOf(page) + 1;
+  const [seconds, setSeconds] = useState(0);
+  function expired() {
+    open(
+      { page: "register" },
+      "Setup expired. Remove the unfinished entry from your app and request a new email code.",
+    );
+  }
+  useEffect(() => {
+    if (view.page !== "complete") return;
+    function tick() {
+      if (view.page !== "complete") return;
+      const left = Math.max(0, Math.ceil((view.deadline - Date.now()) / 1000));
+      setSeconds(left);
+      if (!left && !busy) expired();
+    }
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [view, busy]);
   function open(next: View, note = "") {
     setError("");
     setMessage(note);
@@ -235,11 +344,18 @@ export default function Account() {
           open({ page: "setup" });
           break;
         case "setup": {
+          const started = Date.now();
           const result = await post("setup", { code });
-          open({ page: "complete", ticket: result.ticket, key: result.key });
+          setSeconds(result.ttl);
+          open({
+            page: "complete",
+            ...result,
+            deadline: started + result.ttl * 1000,
+          });
           break;
         }
         case "complete": {
+          if (Date.now() >= view.deadline) return expired();
           const result = await post("complete", {
             code: view.ticket,
             password,
@@ -368,6 +484,20 @@ export default function Account() {
             <ThemeButton />
           </header>
           <div className="content">
+            {step > 0 && (
+              <div className="signupStep">
+                <span>
+                  Step {step} of {steps.length}
+                </span>
+                {page === "complete" && (
+                  <span role="timer">
+                    <Clock3 size={15} />
+                    Setup expires in {Math.floor(seconds / 60)}:
+                    {String(seconds % 60).padStart(2, "0")}
+                  </span>
+                )}
+              </div>
+            )}
             <h1 ref={heading} tabIndex={-1}>
               {title}
             </h1>
@@ -413,16 +543,8 @@ export default function Account() {
                 Mailpit. Enter it within 15 minutes.
               </p>
             )}
-            {view.page === "complete" && (
-              <>
-                <p>
-                  Add a time-based account in your authenticator app. Enter this
-                  private key manually within 10 minutes.
-                </p>
-                <code className="private" id="seed">
-                  {view.key}
-                </code>
-              </>
+            {view.page === "complete" && seconds > 0 && (
+              <PairAuthenticator setup={view} />
             )}
             {view.page === "saved" && (
               <>
