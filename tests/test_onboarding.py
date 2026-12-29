@@ -174,6 +174,25 @@ async def test_first_day(flow, account, caplog):
     code = inbox["approve"][1]
     assert (await post("accept", {"code": code})).status_code == 403
     cookie, uid = await signup(flow, email)
+
+    async def invited(user):
+        async with account[1].begin() as db:
+            return await db.scalar(
+                text(
+                    "SELECT public.has_invitation(id) FROM login_sessions WHERE user_id=:uid"
+                ),
+                {"uid": user},
+            )
+
+    assert await invited(uid)
+    assert not await invited(account[0])
+    for factory in account[2:]:
+        async with factory.begin() as db:
+            assert not await db.scalar(
+                text(
+                    "SELECT has_function_privilege(current_user,'public.has_invitation(uuid)','EXECUTE')"
+                )
+            )
     assert (
         await post("position", {**org, "department": "IT", "title": "Lead"}, cookie)
     ).status_code == 403
@@ -181,6 +200,7 @@ async def test_first_day(flow, account, caplog):
         *(post("accept", {"code": code}, cookie) for _ in range(2))
     )
     assert sorted(r.status_code for r in results) == [200, 403]
+    assert not await invited(uid)
     accepted = next(r.json() for r in results if r.status_code == 200)
     assert accepted["role"] == "employee" and accepted["employee_number"].startswith(
         "E-"
@@ -256,25 +276,55 @@ async def test_invitation_stops(flow, account, stop, mfa):
     ).status_code == 403
 
 
+async def test_concurrent_signup(flow, account):
+    post, inbox, _ = flow
+    address = f"{uuid4()}@example.com"
+    results = await asyncio.gather(
+        *(post("signup", {"email": value}, "") for value in (address, address.upper()))
+    )
+    assert all(r.json() == {"requested": True} for r in results)
+    setup = (await post("setup", {"code": inbox["signup"][1]}, "")).json()
+    data = {
+        "code": setup["ticket"],
+        "otp": pyotp.TOTP(setup["key"]).now(),
+        "password": secrets.token_urlsafe(32),
+    }
+    results = await asyncio.gather(*(post("complete", data, "") for _ in range(2)))
+    assert sorted(r.status_code for r in results) == [200, 403]
+    async with account[1].begin() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM users WHERE lower(email)=:address"),
+                {"address": address},
+            )
+            == 1
+        )
+        await db.execute(
+            text(
+                "DELETE FROM password_credentials WHERE user_id IN (SELECT id FROM users WHERE email=:address)"
+            ),
+            {"address": address},
+        )
+        await db.execute(
+            text("DELETE FROM users WHERE email=:address"), {"address": address}
+        )
+
+
 async def test_existing_identity_is_never_reset(flow, account):
     post, inbox, _ = flow
     uid, owner, *_ = account
     query = text("SELECT password_hash FROM password_credentials WHERE user_id=:uid")
     async with owner.begin() as db:
         original = await db.scalar(query, {"uid": uid})
-    await post("signup", {"email": f"{uid}@example.com"}, "")
-    setup = (await post("setup", {"code": inbox["signup"][1]}, "")).json()
-    result = await post(
-        "complete",
-        {
-            "code": setup["ticket"],
-            "password": secrets.token_urlsafe(32),
-            "otp": pyotp.TOTP(setup["key"]).now(),
-        },
-        "",
-    )
-    assert result.status_code == 403
+    email = f"{uid}@example.com"
+    for address in (f" {email.upper()} ", email):
+        result = await post("signup", {"email": address}, "")
+        assert result.status_code == 200 and result.json() == {"requested": True}
+        assert "signup" not in inbox
     async with owner.begin() as db:
+        assert not await db.scalar(
+            text("SELECT count(*) FROM signups WHERE email=:email"), {"email": email}
+        )
         assert await db.scalar(query, {"uid": uid}) == original
         assert not await db.scalar(
             text("SELECT count(*) FROM mfa_factors WHERE user_id=:uid"), {"uid": uid}

@@ -298,7 +298,8 @@ function LeavePanel({
       {state.status === "restricted" && (
         <p>
           Leave access needs a current membership and a sign-in from the past
-          five minutes. <a href="/">Go to your account</a> to sign in again.
+          five minutes. <a href="/#security">Go to your account</a> to sign in
+          again.
         </p>
       )}
       {state.status === "failed" && (

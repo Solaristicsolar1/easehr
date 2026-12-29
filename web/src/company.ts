@@ -70,7 +70,7 @@ type Result = {
   "document-revoke": { id: string };
   "agreement-history": AgreementHistory;
   "leave-summary": LeaveSummary;
-  list: { companies: Company[] };
+  list: { companies: Company[]; invited: boolean; can_register: boolean };
   directory: { members: Member[] };
   manage: Management;
   register: { sent: true };
@@ -138,6 +138,8 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
       return fields(r, "id");
     case "list":
       return (
+        typeof r.invited === "boolean" &&
+        typeof r.can_register === "boolean" &&
         Array.isArray(r.companies) &&
         r.companies.every((c) => fields(c, "id", "name", "scope", "role"))
       );
@@ -254,7 +256,7 @@ export async function companyRequest(
 ) {
   const timeout = AbortSignal.timeout(
     action === "applications" ||
-    action === "vacancy-draft" ||
+      action === "vacancy-draft" ||
       (action === "policies" &&
         (data as { action?: string }).action === "answer")
       ? 70000

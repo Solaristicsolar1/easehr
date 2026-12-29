@@ -155,6 +155,8 @@ function Entry({
 export default function Companies() {
   const [view, setView] = useState<Screen>({ kind: "picker" });
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [invited, setInvited] = useState(false);
+  const [canRegister, setCanRegister] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -172,6 +174,8 @@ export default function Companies() {
   }
   function lock() {
     session.current = "";
+    setInvited(false);
+    setCanRegister(false);
     setCompanies([]);
     open({ kind: "blocked" });
   }
@@ -211,9 +215,15 @@ export default function Companies() {
       setBusy(false);
     }
   }
-  async function picker(note = "") {
+  async function picker(note = "", landing = false) {
     const result = await companyPost(session.current, "list");
     setCompanies(result.companies);
+    setInvited(result.invited);
+    setCanRegister(result.can_register);
+    if (landing && result.companies.length === 1) {
+      await directory(result.companies[0]);
+      return;
+    }
     open({ kind: "picker" }, note);
   }
   useEffect(() => {
@@ -221,7 +231,7 @@ export default function Companies() {
       const current = (await post("sessions")).sessions.find((s) => s.current);
       if (!current?.id) throw new AccessError(401);
       session.current = current.id;
-      await picker();
+      await picker("", location.hash === "#home");
     });
     function restore(e: PageTransitionEvent) {
       if (e.persisted) location.reload();
@@ -292,7 +302,20 @@ export default function Companies() {
     });
     await manage(company, msg);
   }
-  const title = "company" in view ? view.company.name : titles[kind];
+  const welcome =
+    kind === "picker" &&
+    !companies.length &&
+    !busy &&
+    !error &&
+    !!session.current;
+  const title =
+    "company" in view
+      ? view.company.name
+      : welcome
+        ? "Welcome to EaseHR"
+        : busy && kind === "picker"
+          ? "Opening your workspace…"
+          : titles[kind];
   return (
     <>
       <Head>
@@ -303,9 +326,9 @@ export default function Companies() {
         <div className="toolbar split">
           <Brand />
           <div className="inline">
-            <a href="/">
+            <a href="/#security">
               <UserCircle size={18} />
-              Account
+              Account security
             </a>
             <ThemeButton />
           </div>
@@ -327,10 +350,30 @@ export default function Companies() {
                   {role(view.company.role)} · {titles[kind]}
                 </p>
               )}
-              {kind === "picker" && (
-                <p>Select a company to see the people you can access.</p>
+              {kind === "picker" && !busy && (
+                <p>
+                  {welcome
+                    ? "Let’s get your workspace ready."
+                    : "Select a company to see the people you can access."}
+                </p>
               )}
             </div>
+            {invited &&
+              !busy &&
+              (kind === "picker" || kind === "directory") && (
+                <div className="orgNote">
+                  <p role="status">
+                    You have a pending invitation. Check your email for the
+                    code.
+                  </p>
+                  <button
+                    className="link"
+                    onClick={() => open({ kind: "join" })}
+                  >
+                    Review invitation <ArrowRight size={16} />
+                  </button>
+                </div>
+              )}
             {busy && <p role="status">Checking access…</p>}
             {notice && (
               <p role="status" className="orgNote">
@@ -339,15 +382,38 @@ export default function Companies() {
             )}
             {error && <p role="alert">{error}</p>}
             {kind === "picker" && !busy && !session.current && (
-              <a href="/">Return to your account</a>
+              <a href="/#security">Return to your account</a>
             )}
             {kind === "blocked" && (
               <p>
                 Your session ended or changed.{" "}
-                <a href="/">Return to your account</a> to continue.
+                <a href="/#security">Return to your account</a> to continue.
               </p>
             )}
-            {kind === "picker" && !busy && session.current && (
+            {welcome && (
+              <div className="surface welcomePanel">
+                <div className="panorama" aria-hidden="true" />
+                <div className="welcomeChoices">
+                  <button onClick={() => open({ kind: "register" })}>
+                    <Building2 size={24} />
+                    <span>
+                      <strong>Register a company</strong>Set up your
+                      organisation as its owner.
+                    </span>
+                    <ArrowRight size={18} />
+                  </button>
+                  <button onClick={() => open({ kind: "join" })}>
+                    <MailPlus size={24} />
+                    <span>
+                      <strong>Join a company</strong>Use the invitation code
+                      from your employer.
+                    </span>
+                    <ArrowRight size={18} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {kind === "picker" && !welcome && !busy && session.current && (
               <div className="orgGrid">
                 <div className="surface orgPanel">
                   <div className="split">
@@ -393,37 +459,58 @@ export default function Companies() {
             {kind === "register" && (
               <div className="surface orgPanel narrow">
                 <p>
-                  Sign in with one of two registered non-syncable keys within
-                  five minutes of this step. We’ll send a code to the postmaster
-                  at your verified email domain.
+                  We’ll send a code to the postmaster at your verified email
+                  domain.
                 </p>
-                <Submit
-                  label="Send company code"
-                  save={(f) =>
-                    void run(async () => {
-                      await companyPost(session.current, "register", {
-                        name: text(f, "name"),
-                        display_name: text(f, "owner"),
-                      });
-                      open({ kind: "verify" });
-                    })
-                  }
-                >
-                  <label>
-                    Company name
-                    <input name="name" required maxLength={100} />
-                  </label>
-                  <label>
-                    Your display name
-                    <input name="owner" required maxLength={100} />
-                  </label>
-                </Submit>
-                <button
-                  className="link"
-                  onClick={() => open({ kind: "verify" })}
-                >
-                  I already have a company code
-                </button>
+                {!canRegister && (
+                  <div className="orgNote">
+                    <h2>Secure your owner account</h2>
+                    <p>
+                      Register two separate device-bound passkeys. Then sign in
+                      with one of them and return here within five minutes.
+                    </p>
+                    <p>
+                      In Account security, sign out and choose Add a passkey.
+                      Have your saved account ID ready.
+                    </p>
+                    <a href="/#security">Open account security</a>
+                  </div>
+                )}
+                {canRegister && (
+                  <>
+                    <p>
+                      Complete verification within five minutes of signing in
+                      with your passkey.
+                    </p>
+                    <Submit
+                      label="Send company code"
+                      save={(f) =>
+                        void run(async () => {
+                          await companyPost(session.current, "register", {
+                            name: text(f, "name"),
+                            display_name: text(f, "owner"),
+                          });
+                          open({ kind: "verify" });
+                        })
+                      }
+                    >
+                      <label>
+                        Company name
+                        <input name="name" required maxLength={100} />
+                      </label>
+                      <label>
+                        Your display name
+                        <input name="owner" required maxLength={100} />
+                      </label>
+                    </Submit>
+                    <button
+                      className="link"
+                      onClick={() => open({ kind: "verify" })}
+                    >
+                      I already have a company code
+                    </button>
+                  </>
+                )}
               </div>
             )}
             {kind === "verify" && (

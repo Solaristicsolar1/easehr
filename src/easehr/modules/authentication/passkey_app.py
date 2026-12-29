@@ -3,6 +3,7 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -482,6 +483,13 @@ async def dispatch(
                     )
                 if result is None:
                     return denied()
+                if path == "/companies" and expected_session is not None:
+                    result["invited"] = await db.scalar(
+                        text("SELECT public.has_invitation(:sid)"), {"sid": current.id}
+                    )
+                    result["can_register"] = current.bound_pair and (
+                        now < current.created_at + timedelta(minutes=5)
+                    )
                 current.last_seen = max(now, current.last_seen)
                 if path == "/agent-activity":
                     monitor = getattr(request.app.state, "recruitment", None)

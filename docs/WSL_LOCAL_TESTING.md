@@ -1,7 +1,7 @@
 # EaseHR on Windows with WSL 2 and uv
 
 Use this guide for the `feat/recruitment-rehearsal` branch through migration
-`0062_recruitment_activity`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
+`0063_account_welcome`. It assumes Ubuntu on WSL 2 and Bash. Use fictional
 data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
@@ -228,7 +228,7 @@ uv run --locked alembic current
 uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
 ```
 
-Expect runtime, migrator and mailer OK, then 0062_recruitment_activity
+Expect runtime, migrator and mailer OK, then 0063_account_welcome
 (head). Leave this terminal open. In Windows Chrome or Edge open
 
 - [Account and signup](http://localhost:8765/)
@@ -249,7 +249,7 @@ can see sensitive setup and invitation codes.
    password and enter the current six-digit code.
 4. Save the account ID and ten recovery codes in a password manager.
    Wait for the next code before signing in.
-5. Test sign-out, sign-in and the sessions list. An empty company list
+5. Check **Account security** for sessions and sign-out. A welcome page
    is expected. No default admin or sample company is created.
 
 ## 8. Test a company and its policies

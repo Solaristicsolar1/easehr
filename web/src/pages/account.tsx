@@ -37,7 +37,7 @@ const headings = {
   challenge: "Use your passkey",
   claim: "Recover your account",
   dispute: "Stop a recovery",
-  sessions: "Signed-in browsers",
+  sessions: "Account security",
 };
 type Screen = keyof typeof headings;
 type View =
@@ -259,10 +259,14 @@ export default function Account() {
   function login(note = "") {
     open({ page: "login" }, note);
   }
-  async function refresh() {
+  async function refresh(afterLogin = false) {
     try {
       const list = await post("sessions");
       if (!list.sessions.some((s) => s.current)) throw new AccessError(503);
+      if (afterLogin || location.hash !== "#security") {
+        location.replace("/companies#home");
+        return;
+      }
       open({ page: "sessions", sessions: list.sessions });
     } catch (e) {
       if (e instanceof AccessError && e.status === 401) login();
@@ -336,7 +340,7 @@ export default function Account() {
           const result = await post("login", { email, password, code });
           if ("ticket" in result)
             open({ page: "challenge", flow: result, action: "login/finish" });
-          else await refresh();
+          else await refresh(true);
           break;
         }
         case "register":
@@ -384,7 +388,7 @@ export default function Account() {
         case "challenge": {
           const result = await prove(view.flow, view.action);
           if ("ticket" in result) open({ ...view, flow: result });
-          else if ("signed_in" in result) await refresh();
+          else if ("signed_in" in result) await refresh(true);
           else if (
             ("event" in result && result.event === "passkey_added") ||
             ("state" in result && result.state === "complete")
@@ -540,7 +544,8 @@ export default function Account() {
             {page === "setup" && (
               <p>
                 If your email is eligible, a 64-character code will arrive in
-                Mailpit. Enter it within 15 minutes.
+                Mailpit. Enter it within 15 minutes. Already registered? Sign in
+                with your existing account.
               </p>
             )}
             {view.page === "complete" && seconds > 0 && (
@@ -653,9 +658,10 @@ export default function Account() {
               <>
                 <p>
                   <a className="primary companyLink" href="/companies">
-                    Choose company <ArrowRight size={18} />
+                    Back to companies <ArrowRight size={18} />
                   </a>
-                  Review where you’re signed in. Browser names are estimates.
+                  Signed-in browsers are listed below. To add a passkey, sign
+                  out and choose Add a passkey.
                 </p>
                 {view.sessions.map((s, i) => (
                   <div className="sessionRow" key={i}>
@@ -681,6 +687,7 @@ export default function Account() {
                       void run(async () => {
                         const r = await post(k);
                         if (!r.signed_out) throw new AccessError(503);
+                        history.replaceState(history.state, "", "/");
                         login("Signed out.");
                       })
                     }

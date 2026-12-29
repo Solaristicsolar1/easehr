@@ -826,3 +826,63 @@
   padding-block: 6px;
   color: light-dark(var(--ai-700), var(--dark-ai));
 }
+.welcomePanel {
+  overflow: hidden;
+}
+.welcomePanel .panorama {
+  background-position: center 36%;
+  margin: 0;
+  height: clamp(116px, 21vh, 220px);
+}
+.welcomeChoices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.welcomeChoices button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 32px;
+  text-align: left;
+  color: var(--accent);
+}
+.welcomeChoices button + button {
+  border-left: 1px solid var(--line);
+}
+.welcomeChoices button:hover,
+.welcomeChoices button:focus-visible {
+  background: var(--mist);
+}
+.welcomeChoices button:focus-visible {
+  outline-offset: -4px;
+}
+.welcomeChoices span {
+  flex: 1;
+  color: var(--body);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.welcomeChoices strong {
+  display: block;
+  color: var(--ink);
+  font-size: 19px;
+  margin-bottom: 4px;
+  font-weight: 650;
+}
+@media (max-width: 760px) {
+  .welcomeChoices {
+    grid-template-columns: 1fr;
+  }
+  .welcomeChoices button {
+    padding: 20px 16px;
+    gap: 12px;
+  }
+  .welcomeChoices button + button {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .organisations .toolbar a {
+    font-size: 13px;
+  }
+}

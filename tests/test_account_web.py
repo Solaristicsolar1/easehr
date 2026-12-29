@@ -131,7 +131,16 @@ async def screen(server, client, mfa):
 
 
 async def check_session(page):
-    await expect(page.locator("h1")).to_have_text("Signed-in browsers")
+    await expect(page.locator("h1")).to_have_text("Welcome to EaseHR")
+    assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await page.get_by_role("button", name="Join a company").click()
+    await expect(page.get_by_text("Review invitation", exact=True)).to_be_visible()
+    await page.get_by_text("All companies").click()
+    await page.get_by_role("button", name="Register a company").click()
+    await expect(page.get_by_text("Secure your owner account")).to_be_visible()
+    assert not await page.locator("input[name=name]").count()
+    await page.get_by_text("Open account security").click()
+    await expect(page.locator("h1")).to_have_text("Account security")
     cookies = await page.context.cookies()
     assert len(cookies) == 1
     cookie = cookies[0]
@@ -448,6 +457,35 @@ async def test_contract_reminder_queue(
         assert (await queue("hr")).json()["items"] == []
         assert (await queue("owner")).json()["items"] == []
         assert (await workforce[0]("self")).json()["state"] == "active"
+
+
+async def test_workspace_landing(screen, workforce, companies):
+    for role in ("owner", "hr"):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/")
+        if role == "hr":
+            await expect(screen.locator("h1").first).to_have_text("Green Farm")
+            await screen.get_by_text("All companies").click()
+        else:
+            await expect(
+                screen.get_by_role("button", name="Blue School")
+            ).to_be_visible()
+        await expect(screen.get_by_role("button", name="Green Farm")).to_be_visible()
+        if role == "hr":
+            assert not await screen.get_by_role("button", name="Red Club").count()
+        await screen.get_by_role("button", name="Register a company").click()
+        await expect(screen.get_by_text("Send company code")).to_be_visible()
 
 
 async def test_attendance_dashboard(screen, workforce, companies, attendance_keys):

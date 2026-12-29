@@ -78,12 +78,12 @@ Do not share passkeys, passwords or recovery codes between people.
    characters and enter the current six digits. Save the account ID and
    recovery codes privately. [Register both passkeys](EASEHR_ENGINEERING_PROGRESS_23.md#add-a-passkey).
    Sign in again with a passkey before privileged changes. Proof lasts five minutes.
-2. As owner choose **Choose company**, then **Register a company**.
+2. As owner choose [**Register a company**](EASEHR_ENGINEERING_PROGRESS_74.md).
    Verify with the code delivered to postmaster@example.com. Open the
    company and expand **Company ID**. Save this UUID.
 3. In **Manage invitations**, add a position. Invite the future security
    reviewer as an Employee. Approve and send. The reviewer selects
-   **Join with a code** in their profile and accepts.
+   **Join a company** in their profile and accepts.
 4. A separate trusted operator must complete the
    [one-time first reviewer procedure](EASEHR_ENGINEERING_PROGRESS_15.md#set-up-the-first-reviewer-once).
    Use `docker compose exec postgres psql -X -U easehr_migrator -d easehr`
