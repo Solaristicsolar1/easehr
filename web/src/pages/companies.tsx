@@ -14,6 +14,7 @@ import {
   companyPost,
   CompanyAccessError,
   type RecordCheck,
+  type OwnerSummary,
   type Company,
   type AgreementHistory,
   type DocumentList,
@@ -43,6 +44,7 @@ type Screen =
       kind: "directory";
       company: Company;
       members: Member[];
+      owner: OwnerSummary | null;
       recordCheck: RecordCheck;
     }
   | {
@@ -208,6 +210,7 @@ export default function Companies() {
         [
           "list",
           "directory",
+          "add-position",
           "agreement-history",
           "document-list",
           "manage",
@@ -221,7 +224,7 @@ export default function Companies() {
           setError(
             "We couldn’t load your company memberships. Refresh this page. If it happens again, sign out and sign back in.",
           );
-        } else if (e.action === "directory") {
+        } else if (e.action === "directory" || e.action === "add-position") {
           setError(
             "We couldn’t open that company. Refresh to check which companies you can access.",
           );
@@ -338,6 +341,7 @@ export default function Companies() {
         kind: "directory",
         company,
         members: result.members,
+        owner: result.owner,
         recordCheck: result.record_check,
       },
       note,
@@ -714,6 +718,99 @@ export default function Companies() {
                   Accept and join
                 </Button>
               </div>
+            )}
+            {view.kind === "directory" && view.owner && (
+              <section
+                className="surface orgPanel ownerSummary"
+                aria-label="Company snapshot"
+              >
+                <div className="split">
+                  <h2>Company snapshot</h2>
+                  <button
+                    className="link"
+                    onClick={() => void run(() => directory(view.company))}
+                  >
+                    Refresh totals
+                  </button>
+                </div>
+                <dl>
+                  {[
+                    ["Active people", view.owner.people],
+                    ["Positions", view.owner.positions],
+                    ["Locations", view.owner.locations],
+                    ["Pending invitations", view.owner.invites],
+                    ["Vacancies in review", view.owner.vacancies],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <details>
+                  <summary>View and add positions</summary>
+                  {view.owner.positions === 0 ? (
+                    <p>
+                      Start with a job title and department. This won’t publish
+                      a vacancy or invite anyone.
+                    </p>
+                  ) : (
+                    <>
+                      {view.owner.positions > 10 && (
+                        <p>Showing the first 10 positions by department.</p>
+                      )}
+                      <ul>
+                        {view.owner.roles.map((item) => (
+                          <li key={JSON.stringify(item)}>
+                            {item.title} · {item.department}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  <Submit
+                    label="Create position"
+                    save={(f) =>
+                      void run(async () => {
+                        const updated = await companyPost(
+                          session.current,
+                          "add-position",
+                          {
+                            organisation_id: view.company.id,
+                            department: text(f, "department"),
+                            title: text(f, "title"),
+                          },
+                        );
+                        open(
+                          { ...view, owner: updated },
+                          updated.added
+                            ? "Position created."
+                            : "That position already exists or was archived.",
+                        );
+                      })
+                    }
+                  >
+                    <label>
+                      Department
+                      <input
+                        required
+                        name="department"
+                        maxLength={80}
+                        placeholder="Operations"
+                      />
+                    </label>
+                    <label>
+                      Job title
+                      <input
+                        required
+                        name="title"
+                        maxLength={100}
+                        placeholder="Coordinator"
+                      />
+                    </label>
+                  </Submit>
+                </details>
+              </section>
             )}
             {view.kind === "directory" && (
               <div className="orgGrid">

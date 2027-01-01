@@ -21,6 +21,8 @@ app.mount("/_next/static", StaticFiles(directory=OUTPUT / "_next/static"))
 
 # Never forward arbitrary paths to the practice application.
 OPERATIONS = {
+    "key-setup": "/onboarding/key-setup",
+    "key-confirm": "/onboarding/key-confirm",
     "register": "/onboarding/signup",
     "employee": "/onboarding/employee",
     "codes/replace": "/codes/replace",
@@ -66,6 +68,7 @@ async def account_action(request: Request, operation: str):
 
 
 COMPANY_ACTIONS = {
+    "add-position": "/onboarding/add-position",
     "list": "/companies",
     "directory": "/directory",
     "cases": "/cases",

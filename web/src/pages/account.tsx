@@ -57,7 +57,8 @@ type View =
   | {
       page: "challenge";
       flow: Challenge;
-      action: "login/finish" | "keys/finish" | "recovery/finish";
+      action:
+        "key-confirm" | "login/finish" | "keys/finish" | "recovery/finish";
     }
   | { page: "sessions"; sessions: Session[] };
 
@@ -239,6 +240,7 @@ export default function Account() {
   const [addressHint, setAddressHint] = useState("");
   const [fromSecurity, setFromSecurity] = useState(false);
   const [spare, setSpare] = useState(false);
+  const [factor, setFactor] = useState("totp");
   const [keyLogin, setKeyLogin] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const page = view.page;
@@ -339,6 +341,16 @@ export default function Account() {
       await task();
     } catch (e) {
       const status = e instanceof AccessError ? e.status : 0;
+      if (
+        view.page === "challenge" &&
+        view.action === "key-confirm" &&
+        !(e instanceof AccessError)
+      ) {
+        setError(
+          "Key setup was interrupted. Try again with the same device before the five-minute window closes.",
+        );
+        return;
+      }
       if (page === "challenge") {
         setFromSecurity(false);
         login();
@@ -394,6 +406,15 @@ export default function Account() {
           open({ page: "setup" });
           break;
         case "setup": {
+          if (journey === "owner" && factor !== "totp") {
+            const flow = await post("key-setup", {
+              code,
+              password,
+              method: factor,
+            });
+            open({ page: "challenge", flow, action: "key-confirm" });
+            break;
+          }
           const started = Date.now();
           const result = await post("setup", { code });
           setSeconds(result.ttl);
@@ -448,14 +469,19 @@ export default function Account() {
         case "challenge": {
           const result = await prove(view.flow, view.action);
           if ("ticket" in result) open({ ...view, flow: result });
-          else if ("signed_in" in result) await refresh(true);
+          else if ("created" in result) {
+            setKeyLogin(true);
+            login(
+              "Account created. Sign in with your password and the key you just verified.",
+            );
+          } else if ("signed_in" in result) await refresh(true);
           else if (
             ("event" in result && result.event === "passkey_added") ||
             ("state" in result && result.state === "complete")
           ) {
             if (
               "devices" in result &&
-              journey !== "home" &&
+              journey === "employee" &&
               result.devices.filter((d) => !d.backupEligible).length < 2
             ) {
               setFromSecurity(false);
@@ -595,7 +621,11 @@ export default function Account() {
             )}
             {page === "login" && (
               <>
-                <p>Sign in to your EaseHR account.</p>
+                <p>
+                  {keyLogin
+                    ? "Use your password and a passkey or physical security key."
+                    : "Use your password and a six-digit authenticator code."}
+                </p>
                 <div className="methods">
                   {[false, true].map((key) => (
                     <button
@@ -622,7 +652,7 @@ export default function Account() {
               <p>
                 {journey === "employee"
                   ? "Use the address that received your invitation. We’ll send a separate email setup code. Keep your invitation code for after sign-in."
-                  : "Verify your work email, set up your authenticator and save your recovery codes. You can register your company without a passkey."}
+                  : "Verify your email, then choose how to confirm each sign-in. A password and a second factor are required."}
               </p>
             )}
             {page === "setup" && (
@@ -696,7 +726,34 @@ export default function Account() {
                   {page === "setup" && (
                     <Field name="code" kind="secret" label="Email setup code" />
                   )}
-                  {page === "complete" && (
+                  {page === "setup" && journey === "owner" && (
+                    <div className="factorChoice">
+                      <label htmlFor="factor">Second factor</label>
+                      <select
+                        id="factor"
+                        value={factor}
+                        onChange={(e) => setFactor(e.target.value)}
+                      >
+                        <option value="totp">Authenticator app</option>
+                        <option value="passkey">Passkey</option>
+                        <option value="security-key">
+                          Physical security key
+                        </option>
+                      </select>
+                      <p>
+                        {factor === "totp"
+                          ? "Scan a QR code with Google Authenticator or another authenticator app."
+                          : (factor === "security-key"
+                              ? "Use a FIDO2 key that supports a PIN or biometric check."
+                              : "Use a passkey on your computer or phone.") +
+                            " You’ll register and verify it within five minutes. Add a spare key after signing in. Authenticator codes won’t unlock this account."}
+                      </p>
+                    </div>
+                  )}
+                  {(page === "complete" ||
+                    (page === "setup" &&
+                      journey === "owner" &&
+                      factor !== "totp")) && (
                     <Field
                       name="password"
                       kind="new"

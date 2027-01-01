@@ -65,7 +65,34 @@ export type ContractNotice = {
   ends_on: string;
   stage: "upcoming" | "overdue";
 };
+export type OwnerSummary = {
+  people: number;
+  invites: number;
+  locations: number;
+  positions: number;
+  vacancies: number;
+  added: boolean;
+  roles: { department: string; title: string }[];
+};
+function ownerSummary(value: unknown): value is OwnerSummary {
+  if (!value || typeof value !== "object") return false;
+  const data = value as OwnerSummary;
+  return (
+    typeof data.added === "boolean" &&
+    [
+      data.people,
+      data.invites,
+      data.locations,
+      data.positions,
+      data.vacancies,
+    ].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    Array.isArray(data.roles) &&
+    data.roles.length <= 10 &&
+    data.roles.every((item) => fields(item, "department", "title"))
+  );
+}
 type Result = {
+  "add-position": OwnerSummary;
   "contract-queue": { items: ContractNotice[] };
   "document-list": DocumentList;
   "document-upload": { id: string };
@@ -78,7 +105,11 @@ type Result = {
     can_register: boolean;
     personal_email: boolean;
   };
-  directory: { members: Member[]; record_check: RecordCheck };
+  directory: {
+    owner: OwnerSummary | null;
+    members: Member[];
+    record_check: RecordCheck;
+  };
   manage: Management;
   "join-policy": { required: boolean };
   register: { sent: true };
@@ -166,8 +197,11 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
             Number.isInteger(entry.days),
         )
       );
+    case "add-position":
+      return ownerSummary(r);
     case "directory":
       return (
+        (r.owner === null || ownerSummary(r.owner)) &&
         (r.record_check === "passkeys" ||
           r.record_check === "expired" ||
           r.record_check === "recent") &&

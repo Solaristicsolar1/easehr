@@ -2257,3 +2257,58 @@ async def test_passkey_finish_rejects_missing_proof(server, mfa, route):
         reply = await api.post(BASE + route, json={}, headers={"origin": ORIGIN})
         assert reply.status_code == 400
         assert "set-cookie" not in reply.headers
+
+
+@pytest.mark.parametrize("method", ["security-key", "passkey"])
+async def test_founder_key_signup(screen, server, account, method):
+    page = screen
+    dev = await page.context.new_cdp_session(page)
+    await dev.send("WebAuthn.enable")
+    await add_key(dev)
+    email = f"{uuid4()}@gmail.com"
+    password = secrets.token_urlsafe(24)
+    inbox = []
+
+    async def send(address, action, code, details):
+        assert address == email and action == "signup"
+        inbox.append(code)
+
+    server.state.onboard = send
+    try:
+        await page.get_by_text("Create a company account", exact=True).click()
+        await page.fill("#email", email)
+        await page.click("form .primary")
+        await page.select_option("#factor", method)
+        await page.fill("#code", inbox[0].get_secret_value())
+        await page.fill("#password", password)
+        await page.click("form .primary")
+        await page.get_by_text("Register key", exact=True).click()
+        await page.get_by_text("Verify key", exact=True).wait_for()
+        async with account[1].begin() as db:
+            assert not await db.scalar(
+                text("SELECT id FROM users WHERE email=:email"), {"email": email}
+            )
+        await page.get_by_text("Verify key", exact=True).click()
+        await page.wait_for_selector("#email")
+        assert not await page.context.cookies()
+        await page.fill("#email", email)
+        await page.fill("#password", password)
+        await page.click("form .primary")
+        await page.get_by_text("Verify key", exact=True).wait_for()
+        assert not await page.context.cookies()
+        await page.get_by_text("Verify key", exact=True).click()
+        await check_session(page, owner=True)
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM signups WHERE email=:email"), {"email": email}
+            )
+            await db.execute(
+                text(
+                    "DELETE FROM password_credentials WHERE user_id IN (SELECT id FROM users WHERE email=:email)"
+                ),
+                {"email": email},
+            )
+            await db.execute(
+                text("DELETE FROM users WHERE email=:email"), {"email": email}
+            )

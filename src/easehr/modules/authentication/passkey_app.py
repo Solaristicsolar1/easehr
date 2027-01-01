@@ -525,6 +525,10 @@ async def dispatch(
                 if result is None:
                     return denied()
                 if path == "/directory" and expected_session is not None:
+                    result["owner"] = await db.scalar(
+                        text("SELECT public.owner_workspace(:sid,:company,NULL,NULL)"),
+                        {"sid": current.id, "company": company},
+                    )
                     # UI hint only. Each record operation rechecks access in PostgreSQL.
                     if not current.bound_pair:
                         result["record_check"] = "passkeys"

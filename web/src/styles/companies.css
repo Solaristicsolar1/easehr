@@ -979,3 +979,52 @@
   line-height: 1.5;
   font-weight: 400;
 }
+
+.factorChoice select {
+  display: block;
+  width: 100%;
+  color: inherit;
+  background: var(--surface);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin: 8px 0;
+  font: inherit;
+}
+.factorChoice p {
+  font-size: 0.9rem;
+}
+.ownerSummary {
+  margin-bottom: 24px;
+}
+.ownerSummary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 18px;
+  margin: 18px 0;
+}
+.ownerSummary dt {
+  font-size: 0.9rem;
+}
+.ownerSummary dd {
+  margin: 4px 0 0;
+  font-size: 1.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ownerSummary details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.ownerSummary summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ownerSummary form {
+  max-width: 480px;
+}
+.ownerSummary .split .link {
+  margin: 0;
+  min-height: 44px;
+}

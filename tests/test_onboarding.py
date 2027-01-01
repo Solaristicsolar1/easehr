@@ -843,6 +843,14 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_label("Company code").fill(inbox["register"][1])
         await page.get_by_text("Verify and create company").click()
         await expect(page.locator("h1").first).to_have_text("Green Farm")
+        if delivery == "gmail.com":
+            await page.get_by_text("View and add positions").click()
+            await page.get_by_label("Department").fill("Product")
+            await page.get_by_label("Job title").fill("Designer")
+            await page.get_by_role("button", name="Create position").click()
+            await expect(page.get_by_text("Designer · Product")).to_be_visible()
+            await page.get_by_role("button", name="Refresh totals").click()
+            await expect(page.get_by_text("Designer · Product")).to_be_visible()
         record = page.locator("button.orgEntry").filter(has_text="Ada")
         if totp_only:
             await expect(record).to_have_count(0)
@@ -996,6 +1004,14 @@ async def test_owner_registration_with_totp(flow, account):
     assert created.status_code == 200 and created.json()["role"] == "root_owner"
     assert (await post("verify", {"code": code}, token)).status_code == 403
     org = {"organisation_id": created.json()["organisation_id"]}
+    position = {**org, "department": "People", "title": "Recruiter"}
+    assert (await post("add-position", position, "")).status_code == 403
+    assert (
+        await post("add-position", {**position, "organisation_id": str(uuid4())}, token)
+    ).status_code == 403
+    snapshot = (await post("add-position", position, token)).json()
+    assert snapshot["positions"] == 1 and snapshot["added"] and snapshot["people"] == 1
+    assert not (await post("add-position", position, token)).json()["added"]
     for action, body in [
         ("list", org),
         ("position", {**org, "department": "HR", "title": "Manager"}),
@@ -1104,3 +1120,62 @@ async def test_personal_company_isolation(flow, account, mfa, host):
                 await db.execute(
                     text("DELETE FROM organisations WHERE id=:org"), {"org": org}
                 )
+
+
+async def test_key_signup_rejects_replay_and_invalid_proof(flow, account):
+    post, inbox, _ = flow
+    email = f"{uuid4()}@example.org"
+    await post("signup", {"email": email}, "")
+    request = {
+        "method": "security-key",
+        "code": inbox["signup"][1],
+        "password": secrets.token_urlsafe(30),
+    }
+    setup = (await post("key-setup", request, "")).json()
+    assert (
+        setup["options"]["authenticatorSelection"]["authenticatorAttachment"]
+        == "cross-platform"
+    )
+    assert setup["options"]["authenticatorSelection"]["userVerification"] == "required"
+    assert (await post("key-setup", request, "")).status_code == 403
+    assert (await post("setup", {"code": request["code"]}, "")).status_code == 403
+    response = {"ticket": setup["ticket"], "credential": {}}
+    assert (await post("key-confirm", response, "")).status_code == 403
+    async with account[1].begin() as db:
+        for query in (
+            "SELECT id FROM signups WHERE email=:email",
+            "SELECT id FROM users WHERE email=:email",
+        ):
+            assert not await db.scalar(text(query), {"email": email})
+
+
+async def test_owner_snapshot_is_scoped(flow, account):
+    post, inbox, weak = flow
+    body = {"name": "Green Farm", "display_name": "Owner"}
+    await post("register", body, weak)
+    org = (await post("verify", {"code": inbox["register"][1]}, weak)).json()[
+        "organisation_id"
+    ]
+    async with account[1].begin() as db:
+        other = await db.scalar(
+            text("INSERT INTO organisations(name) VALUES ('Other') RETURNING id")
+        )
+        try:
+            session = await db.scalar(
+                text("SELECT id FROM login_sessions WHERE user_id=:uid"),
+                {"uid": account[0]},
+            )
+            stmt = text("SELECT public.owner_workspace(:sid,:org,NULL,NULL)")
+            assert not await db.scalar(stmt, {"sid": session, "org": other})
+            assert (await db.scalar(stmt, {"sid": session, "org": org}))["people"] == 1
+            await db.execute(
+                text(
+                    "UPDATE memberships SET suspended=true WHERE organisation_id=:org"
+                ),
+                {"org": org},
+            )
+            assert not await db.scalar(stmt, {"sid": session, "org": org})
+        finally:
+            await db.execute(
+                text("DELETE FROM organisations WHERE id=:other"), {"other": other}
+            )

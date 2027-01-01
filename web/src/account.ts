@@ -13,13 +13,16 @@ export type Session = {
   expires: string;
 };
 type SessionList = { sessions: Session[] };
-type Finish = "keys/finish" | "login/finish" | "recovery/finish";
+type Finish =
+  "key-confirm" | "keys/finish" | "login/finish" | "recovery/finish";
 export type Setup = { ticket: string; key: string; qr: string[]; ttl: number };
 type Result = {
   register: { requested: true };
   employee: { requested: true };
   "codes/replace": { backups: string[] };
   setup: Setup;
+  "key-setup": Challenge;
+  "key-confirm": Challenge | { created: true };
   complete: { user_id: string; backups: string[] };
   login: Challenge | { signed_in: true };
   "keys/start": Challenge;
@@ -105,6 +108,10 @@ function validResult(
       return (challenge && r.stage === "authorize") || r.signed_in === true;
     case "login/finish":
       return r.signed_in === true;
+    case "key-setup":
+      return challenge && r.stage === "create";
+    case "key-confirm":
+      return (challenge && r.stage === "prove") || r.created === true;
     case "keys/start":
       return challenge && (r.stage === "create" || r.stage === "authorize");
     case "keys/finish":
