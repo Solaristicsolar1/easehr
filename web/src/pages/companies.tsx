@@ -1,6 +1,8 @@
+import { FounderShortcuts, Snapshot, useFounderNavigation } from "../founder";
 import Head from "next/head";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
+  ChevronDown,
   ArrowLeft,
   ArrowRight,
   Building2,
@@ -372,6 +374,13 @@ export default function Companies() {
     });
     await manage(company, msg);
   }
+  const founder = view.kind === "directory" && view.owner ? view.company : null;
+  const { nav, go } = useFounderNavigation(
+    founder,
+    view.kind === "directory" ? view.recordCheck : "passkeys",
+    practice,
+    busy,
+  );
   const welcome =
     kind === "picker" &&
     !companies.length &&
@@ -392,9 +401,25 @@ export default function Companies() {
         <title>Company access · EaseHR</title>
         <link rel="icon" href="/icon.svg" />
       </Head>
-      <main className="desk organisations">
+      <main
+        className={
+          founder ? "desk organisations founderDesk" : "desk organisations"
+        }
+      >
+        {nav}
         <div className="toolbar split">
-          <Brand />
+          {founder ? (
+            <button
+              className="switchCompany"
+              disabled={busy}
+              onClick={() => void run(() => picker())}
+            >
+              <ArrowLeft size={16} />
+              All companies
+            </button>
+          ) : (
+            <Brand />
+          )}
           <div className="inline">
             <a href={practice ? "/" : "/#security"}>
               <UserCircle size={18} />
@@ -405,13 +430,17 @@ export default function Companies() {
         </div>
         <div className="orgBody">
           <fieldset disabled={busy}>
-            {kind !== "picker" && kind !== "blocked" && (
+            {!founder && kind !== "picker" && kind !== "blocked" && (
               <button className="link" onClick={() => void run(() => picker())}>
                 <ArrowLeft size={16} />
                 All companies
               </button>
             )}
-            <div className="orgHeading">
+            <div
+              className="orgHeading"
+              data-founder={founder ? "Overview" : undefined}
+              tabIndex={-1}
+            >
               <h1 ref={heading} tabIndex={-1}>
                 {title}
               </h1>
@@ -724,31 +753,15 @@ export default function Companies() {
                 className="surface orgPanel ownerSummary"
                 aria-label="Company snapshot"
               >
-                <div className="split">
-                  <h2>Company snapshot</h2>
-                  <button
-                    className="link"
-                    onClick={() => void run(() => directory(view.company))}
-                  >
-                    Refresh totals
-                  </button>
-                </div>
-                <dl>
-                  {[
-                    ["Active people", view.owner.people],
-                    ["Positions", view.owner.positions],
-                    ["Locations", view.owner.locations],
-                    ["Pending invitations", view.owner.invites],
-                    ["Vacancies in review", view.owner.vacancies],
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <details>
-                  <summary>View and add positions</summary>
+                <Snapshot
+                  data={view.owner}
+                  go={go}
+                  refresh={() => void run(() => directory(view.company))}
+                />
+                <details data-founder="Onboarding" tabIndex={-1}>
+                  <summary>
+                    View and add positions <ChevronDown size={16} aria-hidden />
+                  </summary>
                   {view.owner.positions === 0 ? (
                     <p>
                       Start with a job title and department. This won’t publish
@@ -810,11 +823,21 @@ export default function Companies() {
                     </label>
                   </Submit>
                 </details>
+                <button
+                  className="founderInvites"
+                  onClick={() => go("Settings")}
+                >
+                  Invitation access <ArrowRight size={16} />
+                </button>
               </section>
             )}
             {view.kind === "directory" && (
               <div className="orgGrid">
-                <div className="surface orgPanel">
+                <div
+                  data-founder={founder ? "Employees" : undefined}
+                  tabIndex={-1}
+                  className="surface orgPanel founderPeople"
+                >
                   <h2>People you can see</h2>
                   {view.recordCheck !== "recent" && (
                     <p className="orgNote">
@@ -855,6 +878,7 @@ export default function Companies() {
                     <p>Showing the first 100 people.</p>
                   )}
                 </div>
+                {founder && <FounderShortcuts go={go} />}
                 <div className="dashboardDetails">
                   {view.recordCheck === "recent" &&
                     (view.company.role === "employee" ||
@@ -906,6 +930,7 @@ export default function Companies() {
                       </section>
                     )}
                   <CompanyOverview
+                    ownerCheck={founder ? view.recordCheck : undefined}
                     members={view.members}
                     review={(member) =>
                       void run(() => agreements(view.company, member))

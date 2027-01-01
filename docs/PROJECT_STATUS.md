@@ -4,6 +4,8 @@ Read this when resuming work. Update the checkpoint, open work and tests
 with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
 
+- **Founder dashboard** — [Navigation, company totals and access checks](EASEHR_ENGINEERING_PROGRESS_82.md). Rebuild the frontend. Next, test the owner and HR handoff with a real reviewer.
+
 - **Founder access** — [MFA choices and the owner dashboard](EASEHR_ENGINEERING_PROGRESS_81.md). Apply 0067_owner_workspace and rebuild web. Verify real devices before the demo.
 
 - **Location foundation** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),

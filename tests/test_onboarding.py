@@ -843,8 +843,21 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_label("Company code").fill(inbox["register"][1])
         await page.get_by_text("Verify and create company").click()
         await expect(page.locator("h1").first).to_have_text("Green Farm")
+        nav = page.get_by_role("navigation", name="Founder workspace")
+        await expect(nav).to_be_visible()
         if delivery == "gmail.com":
-            await page.get_by_text("View and add positions").click()
+            await nav.get_by_role("button", name="Recruitment").click()
+            await expect(page.get_by_role("dialog")).to_contain_text(
+                "two device-bound passkeys"
+            )
+            await page.keyboard.press("Escape")
+            await page.set_viewport_size({"width": 375, "height": 812})
+            await page.emulate_media(color_scheme="dark")
+            assert await page.evaluate(
+                "document.documentElement.scrollWidth <= innerWidth"
+            )
+            await nav.get_by_role("button", name="Overview").click()
+            await nav.get_by_role("button", name="Onboarding").click()
             await page.get_by_label("Department").fill("Product")
             await page.get_by_label("Job title").fill("Designer")
             await page.get_by_role("button", name="Create position").click()
@@ -871,6 +884,21 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             assert not errors
             return
         if delivery == "expired":
+            for label in (
+                "AI Agent Centre",
+                "Recruitment",
+                "Attendance",
+                "Documents",
+                "Leave management",
+                "Company policies",
+                "Settings",
+                "Employees",
+                "Overview",
+            ):
+                await nav.get_by_role("button", name=label, exact=True).click()
+                await expect(
+                    page.locator(f'[data-founder="{label}"]')
+                ).to_be_in_viewport()
             await record.click()
             await expect(page.get_by_text("Ada · Agreement history")).to_be_visible()
             await page.get_by_role("button", name="Company overview").click()
@@ -964,6 +992,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_text("Joined Green Farm", exact=False).wait_for()
         await expect(page.locator("h1").first).to_have_text("Green Farm")
         await page.get_by_text("Ben", exact=True).wait_for()
+        await expect(nav).to_have_count(0)
         await expect(
             page.get_by_role("button", name="View my documents")
         ).to_have_count(0)

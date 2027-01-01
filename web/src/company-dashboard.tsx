@@ -38,6 +38,7 @@ function leaveRole(company: Company): keyof typeof leaveTitles | null {
 }
 
 export function CompanyOverview({
+  ownerCheck,
   members,
   company,
   session,
@@ -45,6 +46,7 @@ export function CompanyOverview({
   manage,
   review,
 }: {
+  ownerCheck?: "recent" | "expired" | "passkeys";
   company: Company;
   session: string;
   lock: () => void;
@@ -52,44 +54,68 @@ export function CompanyOverview({
   members: Member[];
   review: (member: Member) => void;
 }) {
-  const role = leaveRole(company);
+  const expired = ownerCheck === "expired";
+  const role = expired ? null : leaveRole(company);
   const privileged = company.role !== "employee";
   const canManage =
-    (company.role === "hr" && company.scope === "directory") ||
-    (["root_owner", "admin"].includes(company.role) &&
-      company.scope === "roles");
+    !expired &&
+    ((company.role === "hr" && company.scope === "directory") ||
+      (["root_owner", "admin"].includes(company.role) &&
+        company.scope === "roles"));
   return (
     <div className="dashboardDetails">
       {canManage && company.role !== "admin" && (
-        <AgentActivity
-          key={"activity-" + company.id + session + company.role}
-          company={company}
-          session={session}
-          lock={lock}
-        />
+        <div
+          className="founderSection"
+          tabIndex={-1}
+          data-founder="AI Agent Centre"
+        >
+          <AgentActivity
+            key={"activity-" + company.id + session + company.role}
+            company={company}
+            session={session}
+            lock={lock}
+          />
+        </div>
       )}
-      <Policies
-        members={members}
-        key={"policies-" + company.id + session}
-        company={company}
-        session={session}
-        lock={lock}
-      />
+      {(!ownerCheck || ownerCheck === "recent") && (
+        <div
+          className="founderSection"
+          tabIndex={-1}
+          data-founder="Company policies"
+        >
+          <Policies
+            members={members}
+            key={"policies-" + company.id + session}
+            company={company}
+            session={session}
+            lock={lock}
+          />
+        </div>
+      )}
       {canManage && company.role === "root_owner" && (
-        <FileAccess
-          key={"files-" + company.id + session}
-          company={company}
-          session={session}
-          lock={lock}
-        />
+        <div className="founderSection" tabIndex={-1} data-founder="Documents">
+          <FileAccess
+            key={"files-" + company.id + session}
+            company={company}
+            session={session}
+            lock={lock}
+          />
+        </div>
       )}
       {canManage && company.role !== "admin" && (
-        <VacancyDraft
-          key={"vacancy-" + company.id + session + company.role}
-          company={company}
-          session={session}
-          lock={lock}
-        />
+        <div
+          className="founderSection"
+          tabIndex={-1}
+          data-founder="Recruitment"
+        >
+          <VacancyDraft
+            key={"vacancy-" + company.id + session + company.role}
+            company={company}
+            session={session}
+            lock={lock}
+          />
+        </div>
       )}
       {role === "manager" && (
         <TeamCalendar
@@ -121,12 +147,14 @@ export function CompanyOverview({
         />
       )}
       {canManage && company.role === "root_owner" && (
-        <Geofences
-          key={"fences-" + company.id}
-          company={company.id}
-          session={session}
-          lock={lock}
-        />
+        <div className="founderSection" tabIndex={-1} data-founder="Attendance">
+          <Geofences
+            key={"fences-" + company.id}
+            company={company.id}
+            session={session}
+            lock={lock}
+          />
+        </div>
       )}
       {(company.role === "employee" ||
         (company.role === "manager" && company.scope === "team") ||
@@ -167,20 +195,41 @@ export function CompanyOverview({
         />
       )}
       {role && (
-        <LeavePanel
-          key={company.id}
-          company={company.id}
-          role={role}
-          session={session}
-          lock={lock}
-        />
+        <div
+          className="founderSection"
+          tabIndex={-1}
+          data-founder="Leave management"
+        >
+          <LeavePanel
+            key={company.id}
+            company={company.id}
+            role={role}
+            session={session}
+            lock={lock}
+          />
+        </div>
       )}
-      <div className="surface orgPanel">
+      <div
+        className="surface orgPanel accessPanel"
+        data-founder="Settings"
+        tabIndex={-1}
+      >
         <div className="split">
-          <h2>{canManage ? "Onboarding" : "Company access"}</h2>
+          <h2>
+            {company.role === "root_owner"
+              ? "Company settings and invitations"
+              : canManage
+                ? "Onboarding"
+                : "Company access"}
+          </h2>
           {canManage ? <ShieldCheck size={20} /> : <Users size={20} />}
         </div>
-        {privileged && company.scope === "self" ? (
+        {expired ? (
+          <p>
+            Sign in again with a passkey to manage invitations.{" "}
+            <a href="/#security">Open account security</a>
+          </p>
+        ) : privileged && company.scope === "self" ? (
           <p>
             {company.role === "root_owner" && (
               <strong>You’re the Root Owner of {company.name}. </strong>

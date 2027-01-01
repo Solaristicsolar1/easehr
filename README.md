@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Find your way around the founder dashboard](docs/EASEHR_ENGINEERING_PROGRESS_82.md)
+
 - [Choose founder MFA and try the company dashboard](docs/EASEHR_ENGINEERING_PROGRESS_81.md)
 
 - [Register with a personal email or reset the local database](docs/EASEHR_ENGINEERING_PROGRESS_80.md)

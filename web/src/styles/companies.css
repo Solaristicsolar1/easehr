@@ -994,32 +994,39 @@
 .factorChoice p {
   font-size: 0.9rem;
 }
-.ownerSummary {
-  margin-bottom: 24px;
-}
-.ownerSummary dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  gap: 18px;
-  margin: 18px 0;
-}
-.ownerSummary dt {
-  font-size: 0.9rem;
-}
-.ownerSummary dd {
-  margin: 4px 0 0;
-  font-size: 1.75rem;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
+.founderDesk section.surface {
+  min-height: 0;
 }
 .ownerSummary details {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+  min-width: 0;
 }
-.ownerSummary summary {
+.ownerSummary summary,
+.founderInvites {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 44px;
   color: var(--accent);
   font-weight: 600;
-  cursor: pointer;
+}
+.ownerSummary summary:hover,
+.founderInvites:hover {
+  text-decoration: underline;
+}
+.ownerSummary {
+  margin-bottom: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding-block: 16px 10px;
+}
+.ownerSummary > .split,
+.founderStats {
+  grid-column: 1 / -1;
+}
+.orgPanel.ownerSummary > .split {
+  margin-bottom: 0;
 }
 .ownerSummary form {
   max-width: 480px;
@@ -1027,4 +1034,296 @@
 .ownerSummary .split .link {
   margin: 0;
   min-height: 44px;
+}
+
+/* Founder workspace */
+.founderDesk {
+  --nav-width: 248px;
+  padding-left: var(--nav-width);
+}
+.founderDesk .toolbar {
+  padding: 0 4%;
+  height: 66px;
+}
+.founderDesk .toolbar .switchCompany {
+  width: auto;
+  padding: 0 6px;
+}
+.founderDesk .orgBody {
+  width: 92%;
+  max-width: 1180px;
+  margin-top: 34px;
+}
+.founderDesk .orgHeading {
+  margin: 0 0 25px;
+}
+.founderDesk .orgHeading p {
+  margin-top: 3px;
+  font-size: 14px;
+}
+.founderNav {
+  background: var(--surface);
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--nav-width);
+  border-right: 1px solid var(--line);
+  padding: 0 16px 24px;
+  overflow-y: auto;
+  z-index: 5;
+}
+.founderNav .brand {
+  font-size: 23px;
+  height: 66px;
+  margin-left: 10px;
+}
+.founderNav .brand svg {
+  width: 30px;
+}
+.founderIdentity {
+  border-block: 1px solid var(--line);
+  padding: 20px 10px;
+  margin: 10px 0 22px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.founderIdentity small {
+  display: block;
+  margin-top: 1px;
+}
+.founderIdentity svg,
+.founderLinks > button svg {
+  flex-shrink: 0;
+}
+.founderLinks > button,
+.founderShortcuts > button {
+  display: flex;
+  width: 100%;
+  padding: 12px;
+  min-height: 44px;
+  align-items: center;
+  text-align: left;
+  color: var(--body);
+  gap: 12px;
+  font-weight: 510;
+}
+.founderLinks > button {
+  gap: 9px;
+  padding-inline: 10px;
+  margin: 3px 0;
+  border-radius: 9px;
+}
+.founderLinks > button:nth-last-child(2) {
+  margin-top: 24px;
+}
+.founderLinks > button svg:nth-child(2),
+.founderShortcuts > button svg:last-child {
+  margin-left: auto;
+  color: var(--secondary);
+}
+.founderLinks > button:hover,
+.founderShortcuts > button:hover,
+.founderStats button:hover {
+  background: var(--canvas);
+  color: var(--accent);
+}
+.founderLinks [aria-current] {
+  background: var(--mist);
+  color: light-dark(var(--primary-700), var(--dark-primary));
+  font-weight: 650;
+}
+.founderDesk .agentNav svg:first-child {
+  color: light-dark(var(--ai-600), var(--dark-ai));
+}
+.founderToggle {
+  display: none;
+}
+.founderDesk .orgGrid {
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: 22px;
+}
+.founderDesk .orgGrid > .dashboardDetails {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.founderDesk .dashboardDetails {
+  grid-template-columns: minmax(0, 1fr);
+}
+.founderSection {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.founderDesk [data-founder] {
+  scroll-margin-top: 24px;
+}
+.founderDesk [data-founder]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.founderDesk .surface {
+  border-radius: 16px;
+}
+.founderStats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 12px 0 6px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.founderStats button {
+  display: grid;
+  text-align: left;
+  align-content: start;
+  padding: 0 16px;
+  font-weight: 480;
+  color: var(--body);
+  border-left: 1px solid var(--line);
+}
+.founderStats button:first-child {
+  border: 0;
+  padding-left: 0;
+}
+.founderStats span {
+  font-size: 13px;
+}
+.founderStats b {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  margin-top: 6px;
+  color: var(--ink);
+}
+.founderStats svg {
+  margin-bottom: 10px;
+}
+.founderShortcuts {
+  padding: 0 22px 12px;
+}
+.founderShortcuts h2 {
+  margin: 20px 0 8px;
+}
+.founderShortcuts > button {
+  padding-inline: 0;
+}
+.founderShortcuts > button + button {
+  border-top: 1px solid var(--line);
+}
+.founderLake {
+  background: var(--mist) url("./lake.webp") center 68% / cover;
+  height: 118px;
+  margin: 0 -22px;
+  border-radius: 15px 15px 0 0;
+}
+@media (max-width: 1100px) {
+  .founderDesk {
+    --nav-width: 226px;
+  }
+  .founderNav {
+    padding-inline: 10px;
+  }
+  .founderStats button {
+    padding-inline: 8px;
+  }
+  .founderStats span {
+    min-height: 40px;
+  }
+}
+@media (max-width: 930px) {
+  .founderDesk {
+    padding: 0;
+  }
+  .founderNav {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 60px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+    padding: 0 4%;
+  }
+  .founderNav .brand {
+    margin: 0;
+    font-size: 19px;
+    height: auto;
+    gap: 5px;
+  }
+  .founderNav .brand svg {
+    width: 25px;
+  }
+  .founderToggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--accent);
+  }
+  .founderLinks {
+    display: none;
+  }
+  .founderLinks[data-open="true"] {
+    display: block;
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--surface);
+    max-height: calc(100dvh - 60px);
+    overflow: auto;
+    padding: 0 4% 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .founderDesk [data-founder] {
+    scroll-margin-top: 78px;
+  }
+  .founderDesk .toolbar {
+    height: 56px;
+  }
+  .founderDesk .toolbar .inline {
+    gap: 10px;
+  }
+}
+@media (max-width: 700px) {
+  .founderDesk .orgGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .founderStats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-bottom: 8px;
+    margin: 4px 0;
+  }
+  .founderStats button {
+    grid-template-columns: 22px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    align-content: center;
+  }
+  .ownerSummary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ownerSummary .split {
+    flex-wrap: wrap;
+  }
+  .founderLinks > button {
+    gap: 12px;
+  }
+
+  .founderStats span {
+    min-height: auto;
+  }
+  .founderStats b {
+    font-size: 18px;
+    margin: 0;
+  }
+  .founderStats svg {
+    margin: 0;
+  }
+  .founderDesk .toolbar {
+    font-size: 13px;
+  }
 }
