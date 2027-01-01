@@ -5,7 +5,7 @@ import json
 from langchain_core.prompts import ChatPromptTemplate
 
 from easehr.core.integration_config import AISettings
-from easehr.integrations._model_http import _unique, post_json
+from easehr.integrations._model_http import _unique, fail, post_json
 
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 FORMAT = """
@@ -48,8 +48,10 @@ async def draft(
     try:
         choices = response["choices"]
         if not isinstance(choices, list) or len(choices) != 1:
-            return None
+            return fail("Groq did not return one complete assistant message.")
         choice = choices[0]
+        if choice["finish_reason"] == "length":
+            return fail("Groq stopped at the output token limit.")
         message = choice["message"]
         if (
             choice["finish_reason"] != "stop"
@@ -58,12 +60,14 @@ async def draft(
             or message.get("refusal")
             or not isinstance(message["content"], str)
         ):
-            return None
+            return fail("Groq did not return one complete assistant message.")
         result = json.loads(message["content"], object_pairs_hook=_unique)
         if isinstance(result, dict) and key not in json.dumps(
             result, ensure_ascii=False
         ):
             return result
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        return None
-    return None
+    except (ValueError, RecursionError):
+        return fail("Groq returned invalid or duplicate JSON fields in the draft.")
+    except (KeyError, TypeError, AttributeError):
+        return fail("Unexpected Groq response format.")
+    return fail("Groq draft failed the response safety check.")

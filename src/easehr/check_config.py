@@ -28,6 +28,7 @@ SERVICES = {
 
 async def check_groq(settings: AISettings) -> bool:
     """Run the real graph with an ephemeral organisation and no database access."""
+    from easehr.integrations._model_http import probe_failures
     from easehr.modules.organisations import (
         agent_tools,
         recruitment_graph,
@@ -35,6 +36,7 @@ async def check_groq(settings: AISettings) -> bool:
     )
 
     if settings.agent_paused:
+        print("Agent paused. No request sent.")
         return False
     company = uuid4()
     local = settings.model_copy(update={"ai_draft_companies": frozenset({company})})
@@ -42,10 +44,38 @@ async def check_groq(settings: AISettings) -> bool:
     run = agent_tools.RecruitmentRun(
         local, company, lambda: vacancy_drafts.generate(local, brief)
     )
-    print("Sending one fictional job brief to Groq. No company records are read.")
-    result = await recruitment_graph.coordinate(
-        run, company, vacancy_drafts.Draft.model_validate
+    print(
+        f"Sending one fictional job brief to Groq ({settings.ai_model}). No company records are read."
     )
+    failures: list[str] = []
+
+    def validate(raw):
+        try:
+            return vacancy_drafts.Draft.model_validate(raw)
+        except ValidationError as exc:
+            # Only known field names may be displayed, never arbitrary model text.
+            names = {
+                e["loc"][0]
+                for e in exc.errors(include_input=False, include_context=False)
+                if e["loc"]
+            }
+            fields = sorted(names.intersection(vacancy_drafts.Draft.model_fields))
+            failures.append(
+                "Groq replied, but EaseHR rejected the draft. Check "
+                + (", ".join(fields) or "unexpected fields")
+                + "."
+            )
+            raise
+
+    token = probe_failures.set(failures)
+    try:
+        result = await recruitment_graph.coordinate(run, company, validate)
+    finally:
+        probe_failures.reset(token)
+    if result is None:
+        print(
+            failures[0] if failures else "The agent stopped or exceeded its time limit."
+        )
     return result is not None
 
 
@@ -130,9 +160,6 @@ def main(argv=None) -> int:
         return 2
     if config.ai_provider == "groq":
         if not asyncio.run(check_groq(config)):
-            print(
-                "No valid draft. Check the key, model, network, quota and pause setting."
-            )
             return 1
         print(
             "Groq draft received → validated → ready for HR review. Nothing saved or published."

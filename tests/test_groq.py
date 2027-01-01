@@ -156,3 +156,54 @@ def test_invalid_private_files(clean_env, tmp_path, capsys):
     path.symlink_to(tmp_path / "target")
     assert check_config.main(["ai", "--groq"]) == 2
     assert secret not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "case,hint",
+    [
+        (400, "HTTP 400"),
+        (401, "Authentication failed"),
+        (403, "Access denied"),
+        (404, "model unavailable"),
+        (429, "quota"),
+        (503, "Provider error"),
+        ("timeout", "timed out"),
+        ("connect", "Connection failed"),
+        ("length", "token limit"),
+        ("schema", "summary"),
+        ("json", "invalid or duplicate"),
+    ],
+)
+def test_safe_probe_failure(configured, monkeypatch, capsys, case, hint):
+    original = groq.post_json
+    calls = []
+
+    def handle(request):
+        calls.append(1)
+        if case == "timeout":
+            raise httpx.ReadTimeout(configured)
+        if case == "connect":
+            raise httpx.ConnectError(configured)
+        if case == "schema":
+            return reply(
+                json.dumps(OUTPUT | {"summary": "x" * 241, "privateField": 123})
+            )
+        if case == "length":
+            return reply("{}", "length")
+        if case == "json":
+            return reply("privateField")
+        return httpx.Response(case, text=configured)
+
+    async def mock(settings, endpoint, headers, body, transport):
+        return await original(
+            settings, endpoint, headers, body, httpx.MockTransport(handle)
+        )
+
+    monkeypatch.setattr(groq, "post_json", mock)
+    assert check_config.main(["ai", "--live"]) == 1
+    out = capsys.readouterr()
+    assert hint in out.out
+    assert (
+        configured not in out.out + out.err and "privateField" not in out.out + out.err
+    )
+    assert len(calls) == 1

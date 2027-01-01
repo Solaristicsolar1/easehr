@@ -36,9 +36,16 @@ uv run --locked python -m easehr.check_config ai --groq --live
 A pass ends with **Groq draft received → validated → ready for HR review**.
 That means one model call produced the right shape of answer. It does not
 prove every fact is correct or test your HR account. Nothing is stored by
-EaseHR. A failed check prints no provider response. Check the key, model
-availability, network and usage limits in Groq Console. An invalid draft
-also fails this check. The app does not automatically retry.
+EaseHR. A failed check reports the stage without printing the key or response body.
+It makes no automatic retries. Keep .env.ai private.
+
+| Message | Next step |
+| --- | --- |
+| HTTP 401 | Check that the key is active in Groq Console. |
+| HTTP 403 or 404 | Check project access to the displayed model. |
+| HTTP 429 | Check usage limits and wait before trying again. |
+| Connection failed or timed out | Check WSL connectivity to api.groq.com. Keep TLS verification on. |
+| EaseHR rejected the draft | Groq replied. The listed fields failed local validation. Keep the key and report the field names. |
 
 ## 2. Use the signed-in application
 
