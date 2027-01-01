@@ -138,3 +138,29 @@ For later runs start Docker Desktop, run
 `docker compose up -d --wait postgres mailpit` and restart the launcher
 with the company ID. Press Ctrl+C to stop the two web servers and
 `docker compose stop` to stop the database and inbox. Preserve the volume.
+
+## Restart local account registration before creating a company
+
+Only use this on your own disposable development data. Stop the launcher
+with Ctrl+C and close database clients. The first command below only counts
+records. The second deletes all local users, unfinished signups, pending
+company requests and linked login credentials. It refuses to proceed if
+a company or membership exists. No PostgreSQL roles or schema are removed.
+
+```bash
+docker compose up -d --wait postgres mailpit
+bash scripts/reset_local_users.sh --check
+bash scripts/reset_local_users.sh --delete-users
+bash scripts/start_recruitment.sh
+```
+
+Look for **Reset committed** and zero remaining users. Before deletion the
+script saves a private PostgreSQL archive under ~/easehr-backups and checks
+that pg_restore can read it. Protect the archive like a password. Audit
+history, rate limits, old Mailpit messages, device credentials and .env.ai
+remain. Wait at least a minute after a previous signup attempt if necessary.
+
+Open http://localhost:8765/ in a new private window. Choose **Create a company
+account** and use the newest message at http://127.0.0.1:8025/. Set up a new
+authenticator entry and save the new recovery codes privately. A saved old
+passkey cannot sign in to the new account.
