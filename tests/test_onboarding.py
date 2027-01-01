@@ -82,9 +82,9 @@ async def flow(account, mfa, monkeypatch):
 
 
 async def register(flow):
-    post, inbox, weak = flow
+    post, inbox, _ = flow
     company = {"name": "Green Farm", "display_name": "Ada"}
-    assert (await post("register", company, weak)).status_code == 403
+    assert (await post("register", company, "")).status_code == 403
     assert (await post("register", company)).json() == {"sent": True}
     address, code, _ = inbox["register"]
     assert address == "postmaster@example.com"
@@ -685,7 +685,8 @@ async def test_reviewer_revocation(flow, account, mfa):
         )
 
 
-async def test_versioned_company_workspace(flow, mfa, account):
+@pytest.mark.parametrize("totp_only", [True, False])
+async def test_versioned_company_workspace(flow, mfa, account, totp_only):
     import os
     import runpy
     import shutil
@@ -785,7 +786,7 @@ async def test_versioned_company_workspace(flow, mfa, account):
             await page.goto(ORIGIN + "/")
             await page.get_by_text("Welcome to EaseHR", exact=True).wait_for()
 
-        await enter(owner)
+        await enter(weak if totp_only else owner)
         await page.get_by_role("button", name="Register a company").click()
         await page.get_by_label("Company name").fill("Green Farm")
         await page.get_by_label("Your display name").fill("Ada")
@@ -795,6 +796,16 @@ async def test_versioned_company_workspace(flow, mfa, account):
         await page.get_by_label("Company code").fill(inbox["register"][1])
         await page.get_by_text("Verify and create company").click()
         await expect(page.locator("h1").first).to_have_text("Green Farm")
+        if totp_only:
+            await expect(
+                page.get_by_text("This session shows your own record", exact=False)
+            ).to_be_visible()
+            await expect(
+                page.get_by_role("button", name="Manage invitations")
+            ).to_have_count(0)
+            await browser.close()
+            assert not errors
+            return
         await page.get_by_role("button", name="Manage invitations").click()
         async with account[1].begin() as db:
             org = str(
@@ -885,3 +896,43 @@ async def test_versioned_company_workspace(flow, mfa, account):
         await expect(page.locator("main [role=alert]")).to_contain_text("Access denied")
         assert not errors
         await browser.close()
+
+
+async def test_owner_registration_with_totp(flow, account):
+    post, inbox, token = flow
+    company = {"name": "Green Farm", "display_name": "Ada"}
+    assert (await post("register", company, token)).status_code == 200
+    address, code, _ = inbox["register"]
+    assert address == "postmaster@example.com"
+    assert (await post("verify", {"code": "0" * 64}, token)).status_code == 403
+    created = await post("verify", {"code": code}, token)
+    assert created.status_code == 200 and created.json()["role"] == "root_owner"
+    assert (await post("verify", {"code": code}, token)).status_code == 403
+    org = {"organisation_id": created.json()["organisation_id"]}
+    for action, body in [
+        ("list", org),
+        ("position", {**org, "department": "HR", "title": "Manager"}),
+        ("join-policy", {**org, "required": True}),
+    ]:
+        assert (await post(action, body, token)).status_code == 403
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT bound_pair FROM login_sessions WHERE user_id=:uid"),
+            {"uid": account[0]},
+        )
+
+
+async def test_stale_owner_mfa_cannot_verify(flow, account):
+    post, inbox, token = flow
+    company = {"name": "Green Farm", "display_name": "Ada"}
+    assert (await post("register", company, token)).status_code == 200
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=:uid"
+            ),
+            {"uid": account[0]},
+        )
+    assert (
+        await post("verify", {"code": inbox["register"][1]}, token)
+    ).status_code == 403

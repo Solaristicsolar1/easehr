@@ -475,13 +475,11 @@ export default function Companies() {
                 </p>
                 {!canRegister && (
                   <div className="orgNote">
-                    <h2>Secure your owner account</h2>
+                    <h2>Sign in again to register</h2>
                     <p>
-                      Register two separate device-bound passkeys. Then sign in
-                      with one of them and return here within five minutes.
-                    </p>
-                    <p>
-                      <a href="/#owner-keys">Set up owner passkeys</a>
+                      For security, registration needs a sign-in from the last
+                      five minutes. Open account security, sign out and sign in
+                      again.
                     </p>
                     <a href="/#security">Open account security</a>
                   </div>
@@ -489,8 +487,8 @@ export default function Companies() {
                 {canRegister && (
                   <>
                     <p>
-                      Complete verification within five minutes of signing in
-                      with your passkey.
+                      Complete verification within five minutes of signing in.
+                      You can use an authenticator code or an enrolled passkey.
                     </p>
                     <Submit
                       label="Send company code"
@@ -1007,8 +1005,8 @@ function ManagementPanel({
               {data.require_join_keys
                 ? "Employees must sign in with one of two device-bound passkeys."
                 : "Employees can join with an authenticator or a passkey."}{" "}
-              Privileged roles always require two device-bound passkeys. Changes
-              apply to outstanding and future invitations.
+              Accepting a privileged invitation requires two device-bound
+              passkeys. Changes apply to outstanding and future invitations.
             </p>
             <button
               className="link"

@@ -248,27 +248,23 @@ can see sensitive setup and invitation codes.
    app. Finish setup within 10 minutes. Choose a unique 15–128 character
    password and enter the current six-digit code.
 4. Save the ten recovery codes in a password manager.
-   Continue to passkey setup. To test a personal sign-in first, choose **Back to sign in** and wait for the next code.
+   Select **Continue**. Sign in with your password and the next authenticator code.
 5. Check **Account security** for sessions and sign-out. A welcome page
    is expected. No default admin or sample company is created.
 
 ## 8. Test a company and its policies
 
-**Manual company registration requires two separate non-syncable
-passkeys.** A phone TOTP code alone cannot meet this requirement.
-Do not buy keys just to run the automated tests. If you lack suitable
-keys, use step 4 and the separate preview in step 9.
-
-1. Follow [passkey setup](EASEHR_ENGINEERING_PROGRESS_23.md). Register
-   two device-bound credentials with user verification. Once passkeys
-   are enrolled, use passkey sign-in. Privileged actions need a sign-in
-   less than five minutes old. Refreshing the page does not renew it.
+1. Register with a password and a fresh authenticator code. If your
+   account already has a passkey, use it to sign in. Company verification
+   needs a sign-in less than five minutes old. Refreshing does not renew it.
 2. Use separate browser profiles for the owner, security reviewer,
    HR officer and employee. Give each a different fictional email.
 3. As owner, choose **Register a company**. Use Green Farm. Read the
    company code sent to postmaster@example.com in Mailpit and verify it
    within 30 minutes. Save the company ID and employee number.
-4. Add a position and invite an employee as explained in the
+4. Before managing people, follow [passkey setup](EASEHR_ENGINEERING_PROGRESS_23.md).
+   Register two device-bound credentials with user verification and sign in
+   with one of them. Add a position and invite an employee as explained in the
    [company guide](EASEHR_ENGINEERING_PROGRESS_24.md). Accept in that
    employee's own account. Invite the future security reviewer as an
    ordinary employee first.

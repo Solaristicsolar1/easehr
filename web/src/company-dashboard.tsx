@@ -182,8 +182,9 @@ export function CompanyOverview({
         </div>
         {privileged && company.scope === "self" ? (
           <p>
-            This session shows your own record. Sign in with one of two
-            registered non-syncable keys to see the records your role allows.
+            This session shows your own record. To manage other people, register
+            two device-bound passkeys and sign in with one of them.{" "}
+            <a href="/#security">Open account security</a>
           </p>
         ) : canManage ? (
           <>

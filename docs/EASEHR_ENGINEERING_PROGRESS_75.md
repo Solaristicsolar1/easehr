@@ -11,17 +11,17 @@ inbox can see the messages. Use fictional addresses on this local build.
 2. New users verify their work email, set a password and link an
    authenticator app. Scan the QR code and enter the six digits.
 3. Store the recovery kit privately. Select **Continue**.
-4. Name your first device, enter your password and use a fresh six-digit
-   code. Register the passkey and prove it works. Use it to approve a
-   second passkey on a separate device. Store your spare somewhere safe.
-5. Sign in with a device-bound passkey. Enter the company name and your
-   display name. Verify the company code sent to the domain postmaster.
-   EaseHR opens the company dashboard.
+4. Wait for the next six-digit code. Sign in with your password and the
+   new code. If you already enrolled a passkey, use that passkey to sign in.
+5. Enter the company name and your display name. Verify the company code
+   sent to the domain postmaster within five minutes of signing in.
+   EaseHR opens your dashboard. If needed, sign in again and choose
+   **Register a company → I already have a company code**.
 
-You can also start from **Register a company → Set up owner passkeys**
-after signing in. Use your email in place of the old account ID field.
-You do not have to sign out manually. Adding a key ends old sessions.
-Each ownership action needs a passkey sign-in less than five minutes old.
+You can register and see your own record using an authenticator. To manage
+people or approve invitations, open **Account security → Add a passkey**.
+Register and verify two device-bound passkeys and sign in with one of them.
+Keep the spare in a separate safe place. Adding a key ends existing sessions.
 
 ## If your employer invited you
 

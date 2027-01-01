@@ -76,12 +76,14 @@ Do not share passkeys, passwords or recovery codes between people.
 
 1. As owner select **Create a company account** using owner@example.com.
    Follow [the owner walkthrough](EASEHR_ENGINEERING_PROGRESS_75.md).
-   Verify your email, set up your authenticator, store the recovery kit
-   and register both passkeys. Sign in with a passkey for privileged
-   changes. Proof lasts five minutes.
+   Verify your email, set up your authenticator and store the recovery kit.
+   Sign in with a fresh authenticator code. Existing passkey users must
+   use their registered key. Complete registration within five minutes.
 2. Enter the company name and your display name. Verify with the code
    sent to postmaster@example.com. Expand **Company ID** on the dashboard.
-   Save this UUID for the recruitment launcher.
+   Save this UUID for the recruitment launcher. To manage invitations,
+   open Account security, enroll two device-bound passkeys and sign in
+   with one. Management actions require fresh proof.
 3. In **Manage invitations**, add a position. Invite security@example.com
    as an Employee. Approve and send. The reviewer chooses **Join with an
    invitation** in a separate profile, completes setup and accepts the

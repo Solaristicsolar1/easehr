@@ -130,16 +130,20 @@ async def screen(server, client, mfa):
         assert not errors
 
 
-async def check_session(page):
+async def check_session(page, owner=False):
+    if owner:
+        await expect(
+            page.get_by_role("button", name="Send company code")
+        ).to_be_visible()
+        await page.get_by_text("All companies").click()
     await expect(page.locator("h1")).to_have_text("Welcome to EaseHR")
     assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await page.get_by_role("button", name="Join a company").click()
     await expect(page.get_by_text("Review invitation", exact=True)).to_be_visible()
     await page.get_by_text("All companies").click()
     await page.get_by_role("button", name="Register a company").click()
-    await expect(page.get_by_text("Secure your owner account")).to_be_visible()
-    assert not await page.locator("input[name=name]").count()
-    await page.get_by_text("Open account security").click()
+    await expect(page.locator("input[name=name]")).to_be_visible()
+    await page.get_by_role("link", name="Account security").click()
     await expect(page.locator("h1")).to_have_text("Account security")
     cookies = await page.context.cookies()
     assert len(cookies) == 1
@@ -229,13 +233,12 @@ async def test_signup_and_totp(screen, server, account, expire):
         assert not await page.locator(".codes code").count()
         await page.get_by_role("checkbox").check()
         await page.get_by_role("button", name="Continue", exact=True).click()
-        await expect(page.locator("h1")).to_have_text("Add a passkey")
-        await page.get_by_text("Back to sign in").click()
+        await expect(page.locator("h1")).to_have_text("Welcome back")
         await page.fill("#email", email)
         await page.fill("#password", password)
         await page.fill("#code", otp.at(int(time.time()) + 30))
         await page.click("form .primary")
-        await check_session(page)
+        await check_session(page, owner=True)
     finally:
         async with account[1].begin() as db:
             await db.execute(

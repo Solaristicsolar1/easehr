@@ -528,7 +528,7 @@ async def dispatch(
                     result["invited"] = await db.scalar(
                         text("SELECT public.has_invitation(:sid)"), {"sid": current.id}
                     )
-                    result["can_register"] = current.bound_pair and (
+                    result["can_register"] = current.method in {"totp", "passkey"} and (
                         now < current.created_at + timedelta(minutes=5)
                     )
                 current.last_seen = max(now, current.last_seen)

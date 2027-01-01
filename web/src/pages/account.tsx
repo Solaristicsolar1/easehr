@@ -622,7 +622,7 @@ export default function Account() {
               <p>
                 {journey === "employee"
                   ? "Use the address that received your invitation. We’ll send a separate email setup code. Keep your invitation code for after sign-in."
-                  : "Verify your work email and set up an authenticator. You’ll need two device-bound passkeys before creating a company."}
+                  : "Verify your work email, set up your authenticator and save your recovery codes. You can register your company without a passkey."}
               </p>
             )}
             {page === "setup" && (
@@ -639,15 +639,12 @@ export default function Account() {
               <RecoveryKit
                 codes={view.backups}
                 done={() => {
-                  if (journey === "owner" && !view.replaced) {
-                    open(
-                      { page: "keys" },
-                      "Next, secure your owner account with two separate device-bound passkeys.",
-                    );
-                  } else {
-                    setKeyLogin(false);
-                    login("Use a fresh authenticator code to sign in.");
-                  }
+                  setKeyLogin(false);
+                  login(
+                    journey === "owner" && !view.replaced
+                      ? "Sign in with your password and a fresh six-digit authenticator code to register your company."
+                      : "Use a fresh authenticator code to sign in.",
+                  );
                 }}
               />
             )}
