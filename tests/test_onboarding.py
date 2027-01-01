@@ -64,7 +64,11 @@ async def flow(account, mfa, monkeypatch):
                     {"uid": uid},
                 )
                 org = await db.scalar(
-                    text("SELECT id FROM organisations WHERE domain='example.com'")
+                    text("""SELECT id FROM organisations WHERE domain='example.com'
+                        OR (personal_workspace AND id IN (
+                            SELECT organisation_id FROM memberships WHERE user_id=:uid AND role='root_owner'
+                        ))"""),
+                    {"uid": uid},
                 )
                 if org:
                     for stmt in (
@@ -685,8 +689,10 @@ async def test_reviewer_revocation(flow, account, mfa):
         )
 
 
-@pytest.mark.parametrize("totp_only", [True, False])
-async def test_versioned_company_workspace(flow, mfa, account, totp_only):
+@pytest.mark.parametrize(
+    "delivery", ["company", "personal", "gmail.com", "outlook.com", "yahoo.com"]
+)
+async def test_versioned_company_workspace(flow, mfa, account, delivery):
     import os
     import runpy
     import shutil
@@ -702,7 +708,23 @@ async def test_versioned_company_workspace(flow, mfa, account, totp_only):
     server.state.service = mfa[0]
     server.state.onboard = app.state.onboard
     _, inbox, weak = flow
+    automatic = delivery.endswith(".com")
+    totp_only = delivery != "company"
+    address = f"{account[0]}@{delivery if automatic else 'example.com'}"
+    if automatic:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("UPDATE users SET email=:address WHERE id=:uid"),
+                {"address": address, "uid": account[0]},
+            )
+            # Changing the fixture email clears verification and revokes its sessions.
+            await db.execute(
+                text("UPDATE users SET email_verified_at=now() WHERE id=:uid"),
+                {"uid": account[0]},
+            )
     async with mfa[0].sessions.begin() as db:
+        if automatic:
+            weak = (await issue(db, mfa[1], "totp", "", "")).secret.get_secret_value()
         owner = (
             await issue(db, mfa[1], "passkey", "", "", bound_pair=True)
         ).secret.get_secret_value()
@@ -723,6 +745,9 @@ async def test_versioned_company_workspace(flow, mfa, account, totp_only):
         headers["x-easehr-session"] = next(
             s["id"] for s in sessions["sessions"] if s["current"]
         )
+        listing = await api.post(base + "list", headers=headers, json={})
+        assert listing.json()["personal_email"] is automatic
+        assert address not in listing.text
         stale = {**headers, "cookie": f"{COOKIE}={weak}"}
         assert (
             await api.post(base + "list", headers=stale, json={})
@@ -790,9 +815,30 @@ async def test_versioned_company_workspace(flow, mfa, account, totp_only):
         await page.get_by_role("button", name="Register a company").click()
         await page.get_by_label("Company name").fill("Green Farm")
         await page.get_by_label("Your display name").fill("Ada")
+        if automatic:
+            await expect(page.get_by_role("radio")).to_have_count(0)
+            await expect(
+                page.get_by_text("We’ll send a code", exact=False)
+            ).to_be_visible()
+        else:
+            await expect(
+                page.get_by_role("radio", name="Use my company email")
+            ).to_be_checked()
+            if delivery == "personal":
+                await page.get_by_role("radio", name="Use my personal email").check()
         await page.get_by_text("Send company code").click()
         await page.get_by_label("Company code").wait_for()
-        assert inbox["register"][0] == "postmaster@example.com"
+        assert inbox["register"][0] == (
+            address if totp_only else "postmaster@example.com"
+        )
+        await expect(
+            page.get_by_text(
+                "Check your inbox"
+                if totp_only
+                else "Ask your company’s email administrator",
+                exact=False,
+            )
+        ).to_be_visible()
         await page.get_by_label("Company code").fill(inbox["register"][1])
         await page.get_by_text("Verify and create company").click()
         await expect(page.locator("h1").first).to_have_text("Green Farm")

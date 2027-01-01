@@ -525,9 +525,20 @@ async def dispatch(
                 if result is None:
                     return denied()
                 if path == "/companies" and expected_session is not None:
-                    result["invited"] = await db.scalar(
-                        text("SELECT public.has_invitation(:sid)"), {"sid": current.id}
-                    )
+                    invited, personal = (
+                        await db.execute(
+                            text("""SELECT public.has_invitation(:sid),
+                            split_part(lower(public.lock_passkey_user(:uid)), '@', 2)
+                            = ANY(CAST(:hosts AS text[]))"""),
+                            {
+                                "sid": current.id,
+                                "uid": current.user_id,
+                                "hosts": onboarding.PERSONAL_HOSTS,
+                            },
+                        )
+                    ).one()
+                    result["invited"] = invited
+                    result["personal_email"] = personal
                     result["can_register"] = current.method in {"totp", "passkey"} and (
                         now < current.created_at + timedelta(minutes=5)
                     )

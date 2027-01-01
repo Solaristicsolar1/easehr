@@ -16,6 +16,24 @@ from easehr.modules.authentication.passwords import hash_password
 from easehr.modules.authentication.sessions import SessionChanged, authenticate, record
 from easehr.modules.users.schemas import UserCreate
 
+# UI hint only. Migration 0066 enforces delivery independently.
+PERSONAL_HOSTS = [
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "msn.com",
+    "yahoo.com",
+    "yahoo.co.uk",
+    "ymail.com",
+    "icloud.com",
+    "me.com",
+    "proton.me",
+    "protonmail.com",
+    "aol.com",
+]
+
 Name = Annotated[
     str,
     StringConstraints(

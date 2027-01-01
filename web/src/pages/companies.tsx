@@ -26,7 +26,8 @@ import { WorkerDocuments } from "../worker-documents";
 import { CompanyOverview } from "../company-dashboard";
 
 type Screen =
-  | { kind: "picker" | "register" | "verify" | "join" | "blocked" }
+  | { kind: "verify"; personal?: boolean }
+  | { kind: "picker" | "register" | "join" | "blocked" }
   | { kind: "accept"; code: string; details: Preview }
   | {
       kind: "agreements";
@@ -157,6 +158,7 @@ export default function Companies() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [practice, setPractice] = useState(false);
   const [invited, setInvited] = useState(false);
+  const [personalEmail, setPersonalEmail] = useState(false);
   const [canRegister, setCanRegister] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -176,6 +178,7 @@ export default function Companies() {
   function lock() {
     session.current = "";
     setInvited(false);
+    setPersonalEmail(false);
     setCanRegister(false);
     setCompanies([]);
     open({ kind: "blocked" });
@@ -220,6 +223,7 @@ export default function Companies() {
     const result = await companyPost(session.current, "list");
     setCompanies(result.companies);
     setInvited(result.invited);
+    setPersonalEmail(result.personal_email);
     setCanRegister(result.can_register);
     const joined = result.companies.find((c) => c.id === destination);
     if (joined) {
@@ -469,10 +473,6 @@ export default function Companies() {
             )}
             {kind === "register" && (
               <div className="surface orgPanel narrow">
-                <p>
-                  Gmail, Outlook and Yahoo users receive a code at their own
-                  email. For a work domain, we send it to the domain postmaster.
-                </p>
                 {!canRegister && (
                   <div className="orgNote">
                     <h2>Sign in again to register</h2>
@@ -487,19 +487,22 @@ export default function Companies() {
                 {canRegister && (
                   <>
                     <p>
-                      Complete verification within five minutes of signing in.
-                      You can use an authenticator code or an enrolled passkey.
+                      {personalEmail &&
+                        "We’ll send a code to the email you signed in with. "}
+                      Finish within five minutes of signing in.
                     </p>
                     <Submit
                       label="Send company code"
                       save={(f) =>
                         void run(async () => {
+                          const personal =
+                            personalEmail || f.get("delivery") === "personal";
                           await companyPost(session.current, "register", {
                             name: text(f, "name"),
                             display_name: text(f, "owner"),
-                            personal: f.has("personal"),
+                            personal,
                           });
-                          open({ kind: "verify" });
+                          open({ kind: "verify", personal });
                         })
                       }
                     >
@@ -511,10 +514,41 @@ export default function Companies() {
                         Your display name
                         <input name="owner" required maxLength={100} />
                       </label>
-                      <label className="reportCheck">
-                        <input type="checkbox" name="personal" />
-                        Use my own inbox without claiming a company domain
-                      </label>
+                      {!personalEmail && (
+                        <fieldset className="registrationChoice">
+                          <legend>Where should we send the code?</legend>
+                          <label>
+                            <input
+                              type="radio"
+                              name="delivery"
+                              value="personal"
+                              required
+                            />
+                            <span>
+                              Use my personal email
+                              <small>
+                                Send it to the address I signed in with. Only my
+                                email will be verified.
+                              </small>
+                            </span>
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name="delivery"
+                              value="company"
+                              defaultChecked
+                            />
+                            <span>
+                              Use my company email
+                              <small>
+                                Send it to my company’s email administrator
+                                (postmaster) to verify the company domain.
+                              </small>
+                            </span>
+                          </label>
+                        </fieldset>
+                      )}
                     </Submit>
                     <button
                       className="link"
@@ -529,10 +563,14 @@ export default function Companies() {
             {kind === "verify" && (
               <div className="surface orgPanel narrow">
                 <p>
-                  Open Mailpit and use the newest company code for your inbox or
-                  your domain postmaster. The code expires in 30 minutes.
-                  Verification makes you the owner and signs out your other
-                  browsers.
+                  {view.personal === true || personalEmail
+                    ? "Check your inbox for the company code."
+                    : view.personal === false
+                      ? "Ask your company’s email administrator for the code sent to the postmaster."
+                      : "Enter the company code you received."}{" "}
+                  For local testing, open Mailpit. The code expires in 30
+                  minutes. Verification makes you the owner and signs out your
+                  other browsers.
                 </p>
                 <Submit
                   label="Verify and create company"

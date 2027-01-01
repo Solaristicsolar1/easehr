@@ -48,9 +48,15 @@ bash scripts/start_recruitment.sh
    Local email stays here. Set up a fresh authenticator entry, save your new
    backup codes privately and sign in with the next six-digit code.
 3. Choose **Register a company**. Enter the company name and your display name.
-   Common providers like Gmail, Outlook and Yahoo use your own inbox
-   automatically. For another provider, select **Use my own inbox** to skip
-   the domain claim. Otherwise the code goes to the domain postmaster.
+   With Gmail, Outlook or Yahoo, just click **Send company code**. The code
+   goes to the address you used to sign in. You won’t see an extra question.
+   For other addresses, you may see two choices.
+   - **Use my personal email** sends the code to your sign-in address.
+     This confirms only your email.
+   - **Use my company email** sends the code to the company’s email
+     administrator. For example, if you signed in as founder@example.com,
+     the code goes to postmaster@example.com. This option is selected by default
+     when both choices appear.
 4. Enter the new company code from Mailpit within five minutes of signing in.
    If you take longer, sign in again and use **I already have a company code**
    before the code expires after 30 minutes.

@@ -71,7 +71,12 @@ type Result = {
   "document-revoke": { id: string };
   "agreement-history": AgreementHistory;
   "leave-summary": LeaveSummary;
-  list: { companies: Company[]; invited: boolean; can_register: boolean };
+  list: {
+    companies: Company[];
+    invited: boolean;
+    can_register: boolean;
+    personal_email: boolean;
+  };
   directory: { members: Member[] };
   manage: Management;
   "join-policy": { required: boolean };
@@ -142,6 +147,7 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
       return (
         typeof r.invited === "boolean" &&
         typeof r.can_register === "boolean" &&
+        typeof r.personal_email === "boolean" &&
         Array.isArray(r.companies) &&
         r.companies.every((c) => fields(c, "id", "name", "scope", "role"))
       );

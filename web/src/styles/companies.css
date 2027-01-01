@@ -940,3 +940,42 @@
 .draftRun [data-state="Done"] svg {
   color: var(--accent);
 }
+
+.registrationChoice {
+  min-width: 0;
+  padding: 0;
+  margin: 20px 0 0;
+  border: 0;
+}
+.registrationChoice legend {
+  padding: 0;
+  font-weight: 600;
+}
+.orgPanel .registrationChoice label {
+  display: flex;
+  gap: 12px;
+  margin: 10px 0 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.registrationChoice label:has(:checked) {
+  border-color: var(--accent);
+  background: light-dark(var(--primary-50), var(--dark-surface-raised));
+}
+.orgPanel .registrationChoice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.registrationChoice small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-weight: 400;
+}
