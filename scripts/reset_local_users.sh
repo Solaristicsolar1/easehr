@@ -9,28 +9,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && $1 != --check && $1 != --delete-users ) ]]; then
     echo 'Usage: bash scripts/reset_local_users.sh [--check | --delete-users]' >&2
     exit 2
 fi
-if [[ -f .env ]] && grep -Eq '^[[:space:]]*EASEHR_ENVIRONMENT=' .env && ! grep -qx 'EASEHR_ENVIRONMENT=development' .env; then
-    echo 'Requires the local development environment.' >&2
-    exit 1
-fi
-endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
-if [[ ${DOCKER_HOST:-$endpoint} != unix://* || $endpoint != unix://* ||
-      ${EASEHR_ENVIRONMENT:-development} != development ||
-      $(docker compose port postgres 5432) != 127.0.0.1:5432 ]]; then
-    echo 'Only the local development Compose database is supported.' >&2
-    exit 1
-fi
-id=$(docker compose ps -q postgres)
-[[ -n $id && $(docker inspect --format '{{.Name}}' "$id") == /easehr-postgres ]] || exit 1
-db=(docker exec -i "$id")
-sql=("${db[@]}" psql -X -w -v ON_ERROR_STOP=1 -U easehr_app -d easehr)
-"${sql[@]}" <<'SQL'
-SELECT (SELECT count(*) FROM public.users) AS users,
-       (SELECT count(*) FROM public.signups) AS unfinished_signups,
-       (SELECT count(*) FROM public.company_requests) AS pending_companies,
-       (SELECT count(*) FROM public.organisations) AS companies,
-       (SELECT count(*) FROM public.memberships) AS memberships;
-SQL
+source scripts/local_reset_checks.sh
 [[ ${1:-} == --delete-users ]] || exit 0
 mkdir -p "$HOME/easehr-backups"
 backup=$(mktemp "$HOME/easehr-backups/before-registration-XXXXXXXX.dump")

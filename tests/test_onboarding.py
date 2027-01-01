@@ -936,3 +936,84 @@ async def test_stale_owner_mfa_cannot_verify(flow, account):
     assert (
         await post("verify", {"code": inbox["register"][1]}, token)
     ).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "host", ["gmail.com", "outlook.com", "yahoo.com", "example.org"]
+)
+async def test_personal_company_isolation(flow, account, mfa, host):
+    post, inbox, _ = flow
+    ids = [uuid4(), uuid4()]
+    sessions = []
+    codes = []
+    orgs = []
+    try:
+        for uid in ids:
+            email = f"{uid}@{host}"
+            async with account[1].begin() as db:
+                await db.execute(
+                    text(
+                        "INSERT INTO users(id,email,email_verified_at) VALUES (:uid,:email,now())"
+                    ),
+                    {"uid": uid, "email": email},
+                )
+                await db.execute(
+                    text(
+                        "INSERT INTO password_credentials(user_id,password_hash) SELECT :uid,password_hash FROM password_credentials WHERE user_id=:source"
+                    ),
+                    {"uid": uid, "source": account[0]},
+                )
+            async with mfa[0].sessions.begin() as db:
+                token = (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
+            sessions.append(token)
+            body = {
+                "name": "Green Farm",
+                "display_name": "Ada",
+                "personal": host == "example.org",
+            }
+            assert (await post("register", body, token)).status_code == 200
+            address, code, _ = inbox["register"]
+            assert address == email
+            codes.append(code)
+        assert (
+            await post("verify", {"code": codes[1]}, sessions[0])
+        ).status_code == 403
+        for token, code in zip(sessions, codes, strict=True):
+            result = await post("verify", {"code": code}, token)
+            assert result.status_code == 200
+            orgs.append(result.json()["organisation_id"])
+        assert orgs[0] != orgs[1]
+        async with account[1].begin() as db:
+            for uid, org in zip(ids, orgs, strict=True):
+                assert await db.scalar(
+                    text(
+                        "SELECT personal_workspace AND domain IS NULL FROM organisations WHERE id=:org"
+                    ),
+                    {"org": org},
+                )
+                access = await db.scalar(
+                    text(
+                        "SELECT public.company_access(id,NULL) FROM login_sessions WHERE user_id=:uid"
+                    ),
+                    {"uid": uid},
+                )
+                assert [item["id"] for item in access["companies"]] == [org]
+    finally:
+        async with account[1].begin() as db:
+            for uid in ids:
+                await db.execute(
+                    text("DELETE FROM company_requests WHERE applicant=:uid"),
+                    {"uid": uid},
+                )
+                await db.execute(
+                    text("DELETE FROM memberships WHERE user_id=:uid"), {"uid": uid}
+                )
+                await db.execute(
+                    text("DELETE FROM password_credentials WHERE user_id=:uid"),
+                    {"uid": uid},
+                )
+                await db.execute(text("DELETE FROM users WHERE id=:uid"), {"uid": uid})
+            for org in orgs:
+                await db.execute(
+                    text("DELETE FROM organisations WHERE id=:org"), {"org": org}
+                )

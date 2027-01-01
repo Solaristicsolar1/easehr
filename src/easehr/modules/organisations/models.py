@@ -39,6 +39,7 @@ class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     careers_id: Mapped[UUID] = mapped_column(
         unique=True, server_default=func.gen_random_uuid()
     )
+    personal_workspace: Mapped[bool] = mapped_column(server_default=text("false"))
     require_join_keys: Mapped[bool] = mapped_column(server_default=text("false"))
     reviewer_established: Mapped[bool] = mapped_column(server_default=text("false"))
     domain: Mapped[str | None] = mapped_column(String(253), unique=True)
@@ -144,6 +145,7 @@ class Signup(Base):
 class CompanyRequest(Base):
     __tablename__ = "company_requests"
     applicant: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_email: Mapped[str | None] = mapped_column(String(254))
     domain: Mapped[str] = mapped_column(String(253))
     name: Mapped[str] = mapped_column(String(150))
     display_name: Mapped[str] = mapped_column(String(100))

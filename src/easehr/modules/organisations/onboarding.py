@@ -42,6 +42,7 @@ class Complete(Proof):
 
 
 class Company(Input):
+    personal: bool = False
     name: Name
     display_name: Name
 
@@ -194,6 +195,8 @@ async def operate(
         "manager": getattr(request, "manager_id", None),
         "proof": None,
     }
+    if action == "register" and request.personal:
+        params["role"] = "personal"
     if action == "join-policy":
         params["label"] = "required" if request.required else "standard"
     if action in ("register", "approve"):

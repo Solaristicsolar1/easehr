@@ -48,7 +48,7 @@ type Screen =
 const titles = {
   picker: "Your companies",
   register: "Register a company",
-  verify: "Verify your domain",
+  verify: "Confirm your company",
   join: "Join a company",
   accept: "Review invitation",
   directory: "Overview",
@@ -470,8 +470,8 @@ export default function Companies() {
             {kind === "register" && (
               <div className="surface orgPanel narrow">
                 <p>
-                  We’ll send a code to the postmaster at your verified email
-                  domain.
+                  Gmail, Outlook and Yahoo users receive a code at their own
+                  email. For a work domain, we send it to the domain postmaster.
                 </p>
                 {!canRegister && (
                   <div className="orgNote">
@@ -497,6 +497,7 @@ export default function Companies() {
                           await companyPost(session.current, "register", {
                             name: text(f, "name"),
                             display_name: text(f, "owner"),
+                            personal: f.has("personal"),
                           });
                           open({ kind: "verify" });
                         })
@@ -509,6 +510,10 @@ export default function Companies() {
                       <label>
                         Your display name
                         <input name="owner" required maxLength={100} />
+                      </label>
+                      <label className="reportCheck">
+                        <input type="checkbox" name="personal" />
+                        Use my own inbox without claiming a company domain
                       </label>
                     </Submit>
                     <button
@@ -524,9 +529,10 @@ export default function Companies() {
             {kind === "verify" && (
               <div className="surface orgPanel narrow">
                 <p>
-                  Ask the postmaster to check your name and company before
-                  sharing the code. It expires in 30 minutes. Verification makes
-                  you the Root Owner and signs out other browsers.
+                  Open Mailpit and use the newest company code for your inbox or
+                  your domain postmaster. The code expires in 30 minutes.
+                  Verification makes you the owner and signs out your other
+                  browsers.
                 </p>
                 <Submit
                   label="Verify and create company"

@@ -148,6 +148,7 @@ commit and CI before continuing.
 - **Implemented** — [Groq for local HR vacancy drafting and a private graph check](EASEHR_ENGINEERING_PROGRESS_77.md). Verify live model access on WSL with a private key.
 - **Implemented** — [Live vacancy drafting steps and access recheck](EASEHR_ENGINEERING_PROGRESS_78.md). Groq GPT-OSS 20B passed the WSL command-line check. Live browser verification on WSL remains open.
 - **Implemented** — [Register a company with fresh MFA and domain confirmation](EASEHR_ENGINEERING_PROGRESS_79.md). Apply 0065_owner_registration and rebuild web. Privileged actions still require two device-bound keys.
+- **Implemented** — [Personal inbox registration and a full local reset](EASEHR_ENGINEERING_PROGRESS_80.md). Apply 0066_personal_companies and rebuild web. Reset only for a clean local test.
 - **Next** — Collect feedback from the HR tester and plan the approved handoff into onboarding.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.

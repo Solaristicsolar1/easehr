@@ -89,10 +89,12 @@ class LocalSmtpTransport:
     ) -> None:
         if action == "signup":
             message = "Create your local EaseHR account. Only enter this code yourself on the signup page within 15 minutes. This cannot reset an existing account."
+        elif action == "register" and details.get("personal"):
+            message = f"Use this code within 30 minutes to create {details['name']} with your personal email. This does not verify a company domain. Never share the code."
         elif action == "register":
             message = f"Only if you authorise {details['applicant']} as the first Root Owner of {details['name']}, give that person this company code through a trusted channel within 30 minutes."
         else:
-            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Check the domain independently. Choose Join with an invitation on EaseHR. Use this email address and enter your invitation code yourself within 24 hours."
+            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Confirm the company and sender independently. Choose Join with an invitation on EaseHR. Use this email address and enter your invitation code yourself within 24 hours."
         await self._alert(recipient, message + "\n\n" + code.get_secret_value())
 
     async def notify_security(self, recipient: str, reason: str, stage: str) -> None:
