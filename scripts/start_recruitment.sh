@@ -69,7 +69,7 @@ fi
 if [[ $groq == true ]]; then
     unset EASEHR_GEMINI_API_KEY
     export EASEHR_GROQ_ENV_FILE=true
-    export EASEHR_AI_PROVIDER=groq EASEHR_AI_MODEL=llama-3.3-70b-versatile
+    export EASEHR_AI_PROVIDER=groq EASEHR_AI_MODEL="${EASEHR_AI_MODEL:-llama-3.3-70b-versatile}"
     export EASEHR_AI_DRAFT_COMPANIES="$EASEHR_RECRUITMENT_COMPANIES"
     .venv/bin/python -m easehr.check_config ai
 fi

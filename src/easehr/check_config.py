@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
 from easehr.core.integration_config import (
+    GROQ_MODELS,
     AISettings,
     DeliverySettings,
     StorageSettings,
@@ -79,6 +80,28 @@ async def check_groq(settings: AISettings) -> bool:
     return result is not None
 
 
+async def list_models(config):
+    from easehr.integrations import groq
+    from easehr.integrations._model_http import probe_failures
+
+    failures = []
+    token = probe_failures.set(failures)
+    try:
+        models = await groq.available_models(config)
+    finally:
+        probe_failures.reset(token)
+    if models is None:
+        print(failures[0] if failures else "Cannot read Groq model catalog.")
+        return 1
+    if not models:
+        print("No supported models listed. Check Groq project permissions.")
+        return 1
+    print("Supported models listed by Groq. Confirm access with --live.")
+    for model in models:
+        print(model)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("service", choices=SERVICES)
@@ -95,7 +118,14 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--groq", action="store_true", help="Read the Groq key from private .env.ai"
     )
+    parser.add_argument(
+        "--list-models",
+        action="store_true",
+        help="Query Groq model catalog without sending a brief",
+    )
     args = parser.parse_args(argv)
+    if args.list_models and (not args.groq or args.live):
+        parser.error("Use ai --groq --list-models separately from --live")
     if args.groq and (args.service != "ai" or args.prompt_key):
         parser.error("Use ai --groq without --prompt-key")
     if args.service != "ai" and (args.live or args.prompt_key):
@@ -103,7 +133,7 @@ def main(argv=None) -> int:
     fields = (
         {
             "ai_provider": "groq",
-            "ai_model": "llama-3.3-70b-versatile",
+            "ai_model": os.getenv("EASEHR_AI_MODEL") or GROQ_MODELS[0],
             "groq_env_file": True,
         }
         if args.groq
@@ -150,6 +180,8 @@ def main(argv=None) -> int:
     except SettingsError:
         print("Unable to load service settings.")
         return 2
+    if args.list_models:
+        return asyncio.run(list_models(config))
     if not args.live:
         print(
             f"{args.service} settings are valid for {config.environment}. No network request sent."

@@ -47,6 +47,30 @@ It makes no automatic retries. Keep .env.ai private.
 | Connection failed or timed out | Check WSL connectivity to api.groq.com. Keep TLS verification on. |
 | EaseHR rejected the draft | Groq replied. The listed fields failed local validation. Keep the key and report the field names. |
 
+### If the model returns HTTP 404
+
+Keep the key. Ask [Groq for its model list](https://console.groq.com/docs/models).
+This sends no job and displays only models supported by EaseHR.
+
+```bash
+uv run --locked python -m easehr.check_config ai --groq --list-models
+```
+
+Pick one printed name. For example, if the smaller Llama model appears, run
+the following in the same WSL terminal you will use for the server.
+
+```bash
+export EASEHR_AI_MODEL=llama-3.1-8b-instant
+uv run --locked python -m easehr.check_config ai --groq --live
+```
+
+The list shows catalog entries. Only a live draft confirms permission to
+generate. Each live check makes one attempt. The launcher uses the same
+exported name until you close this shell or run `unset EASEHR_AI_MODEL`.
+Keep only the key in .env.ai. If every listed choice returns 404, check
+Groq project permissions. If the list itself returns 404, check access to
+api.groq.com from WSL before trying another model.
+
 ## 2. Use the signed-in application
 
 Stop practice mode first. Keep your existing database, role files and intake key.

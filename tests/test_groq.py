@@ -207,3 +207,66 @@ def test_safe_probe_failure(configured, monkeypatch, capsys, case, hint):
         configured not in out.out + out.err and "privateField" not in out.out + out.err
     )
     assert len(calls) == 1
+
+
+def test_groq_catalog(clean_env, tmp_path, monkeypatch, capsys):
+    secret = secrets.token_urlsafe(32)
+    path = tmp_path / ".env.ai"
+    path.write_text("EASEHR_GROQ_API_KEY=" + secret)
+    path.chmod(0o600)
+    model = "llama-3.1-8b-instant"
+
+    def handle(request):
+        assert str(request.url) == "https://api.groq.com/openai/v1/models"
+        assert request.method == "GET" and not request.content
+        assert request.headers["Authorization"] == "Bearer " + secret
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": model},
+                    {"id": secret},
+                    {"id": "openai/gpt-oss-20b", "active": False},
+                ]
+            },
+        )
+
+    real = groq.available_models
+
+    async def catalog(settings):
+        return await real(settings, transport=httpx.MockTransport(handle))
+
+    monkeypatch.setattr(groq, "available_models", catalog)
+    assert check_config.main(["ai", "--groq", "--list-models"]) == 0
+    out = capsys.readouterr().out
+    assert model in out and secret not in out and "gpt-oss" not in out
+    monkeypatch.setenv("EASEHR_AI_MODEL", model)
+
+    async def probe(settings):
+        return settings.ai_model == model
+
+    monkeypatch.setattr(check_config, "check_groq", probe)
+    assert check_config.main(["ai", "--groq", "--live"]) == 0
+    monkeypatch.setenv("EASEHR_AI_MODEL", "untrusted")
+    assert check_config.main(["ai", "--groq", "--live"]) == 2
+
+
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "openai/gpt-oss-120b"])
+def test_groq_oss(configured, model):
+    def handle(request):
+        data = json.loads(request.content)
+        assert data["model"] == model
+        assert data["include_reasoning"] is False
+        return reply(json.dumps(OUTPUT))
+
+    assert (
+        asyncio.run(
+            groq.draft(
+                AISettings(ai_model=model),
+                "Draft",
+                "Job",
+                transport=httpx.MockTransport(handle),
+            )
+        )
+        == OUTPUT
+    )

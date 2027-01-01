@@ -29,6 +29,12 @@ def _unique(pairs):
 
 
 async def post_json(settings, endpoint, headers, payload, transport):
+    return await request_json(
+        settings, endpoint, headers, payload, transport, method="POST"
+    )
+
+
+async def request_json(settings, endpoint, headers, payload, transport, *, method):
     try:
         async with (
             asyncio.timeout(settings.agent_timeout_seconds),
@@ -39,7 +45,7 @@ async def post_json(settings, endpoint, headers, payload, transport):
                 timeout=settings.agent_timeout_seconds,
             ) as client,
             client.stream(
-                "POST",
+                method,
                 endpoint,
                 json=payload,
                 headers={

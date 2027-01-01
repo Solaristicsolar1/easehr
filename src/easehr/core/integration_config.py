@@ -38,6 +38,14 @@ class ServiceSettings(EnvironmentSettings):
         return value
 
 
+GROQ_MODELS = (
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+)
+
+
 class AISettings(ServiceSettings):
     ai_policy_companies: frozenset[UUID] = Field(
         default_factory=frozenset, repr=False, exclude=True, max_length=100
@@ -116,7 +124,7 @@ class AISettings(ServiceSettings):
     def provider_credentials(self) -> Self:
         if self.ai_provider == "groq":
             if (
-                self.ai_model not in {"llama-3.3-70b-versatile", "llama-3.1-8b-instant"}
+                self.ai_model not in GROQ_MODELS
                 or self.ai_policy_companies
                 or self.environment != "development"
             ):
