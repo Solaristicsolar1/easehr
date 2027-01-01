@@ -1,16 +1,16 @@
 """Bounded Gemini JSON requests for the private probe and vacancy drafts."""
 
-import asyncio
 import json
 
 import httpx
 
 from easehr.core.integration_config import AISettings
+from easehr.integrations._model_http import _unique, post_json
 
 
 async def check_gemini(settings: AISettings, *, transport=None) -> bool:
     """Send no user content. Never print provider errors, headers or generated text."""
-    if settings.environment == "testing":
+    if settings.environment == "testing" or settings.ai_provider != "gemini":
         return False
     payload = {
         "contents": [
@@ -36,51 +36,20 @@ async def check_gemini(settings: AISettings, *, transport=None) -> bool:
     return result == {"title": "python developer", "mode": "remote"}
 
 
-def _unique(pairs):
-    result = {}
-    for name, value in pairs:
-        if name in result:
-            raise ValueError("Duplicate response field")
-        result[name] = value
-    return result
-
-
 async def generate_json(
     settings: AISettings, payload: dict, *, transport=None
 ) -> dict | None:
-    if settings.environment == "testing":
+    if settings.environment == "testing" or settings.ai_provider != "gemini":
         return None
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.ai_model}:generateContent"
     try:
-        async with (
-            asyncio.timeout(settings.agent_timeout_seconds),
-            httpx.AsyncClient(
-                trust_env=False,
-                follow_redirects=False,
-                transport=transport,
-                timeout=settings.agent_timeout_seconds,
-            ) as client,
-            client.stream(
-                "POST",
-                endpoint,
-                json=payload,
-                headers={
-                    "x-goog-api-key": settings.gemini_api_key.get_secret_value(),
-                    "Accept-Encoding": "identity",
-                },
-            ) as response,
-        ):
-            if (
-                response.status_code != 200
-                or response.headers.get("content-encoding", "identity") != "identity"
-            ):
-                return None
-            data = bytearray()
-            async for chunk in response.aiter_bytes():
-                if len(data) + len(chunk) > 65536:
-                    return None
-                data.extend(chunk)
-        envelope = json.loads(data, object_pairs_hook=_unique)
+        envelope = await post_json(
+            settings,
+            endpoint,
+            {"x-goog-api-key": settings.gemini_api_key.get_secret_value()},
+            payload,
+            transport,
+        )
         if not isinstance(envelope, dict) or envelope.get("promptFeedback", {}).get(
             "blockReason"
         ):

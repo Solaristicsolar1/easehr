@@ -1,5 +1,7 @@
 # Run recruitment yourself on WSL
 
+For a real model call, follow [the Groq guide](EASEHR_ENGINEERING_PROGRESS_77.md).
+
 Want to skip account setup? Use [temporary practice mode](EASEHR_ENGINEERING_PROGRESS_76.md) instead.
 
 Use this to enter a new job, apply in another window and confirm an

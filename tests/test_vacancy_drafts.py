@@ -208,3 +208,46 @@ async def test_tool_timeout_is_a_failed_attempt(
             )
             == "failed"
         )
+
+
+async def test_groq_hr_draft(draft, draft_provider, monkeypatch, companies):
+    from easehr.integrations import groq
+
+    monkeypatch.delenv("EASEHR_GEMINI_API_KEY")
+    monkeypatch.setenv("EASEHR_AI_PROVIDER", "groq")
+    monkeypatch.setenv("EASEHR_GROQ_API_KEY", secrets.token_urlsafe(32))
+    monkeypatch.setenv("EASEHR_AI_MODEL", "llama-3.3-70b-versatile")
+    calls = []
+
+    async def fake(settings, endpoint, headers, body, transport):
+        calls.append(body)
+        content = json.dumps(
+            {
+                "title": "Developer",
+                "summary": "Build tools.",
+                "requirements": [],
+                "questions": [],
+                "responsibilities": ["Write code."],
+            }
+        )
+        return {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": content},
+                }
+            ]
+        }
+
+    monkeypatch.setattr(groq, "post_json", fake)
+    assert (await draft()).status_code == 403
+    assert (await draft("owner", provider="groq")).status_code == 403
+    assert (
+        await draft(provider="groq", organisation_id=str(companies[2]))
+    ).status_code == 403
+    assert not calls
+    response = await draft(provider="groq")
+    assert response.status_code == 200
+    assert response.json()["title"] == "Developer"
+    assert len(calls) == 1 and not draft_provider
+    assert str(companies[0]) not in json.dumps(calls)

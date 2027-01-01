@@ -3,7 +3,9 @@
 import argparse
 import asyncio
 import getpass
+import os
 import warnings
+from uuid import uuid4
 
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
@@ -24,16 +26,41 @@ SERVICES = {
 }
 
 
+async def check_groq(settings: AISettings) -> bool:
+    """Run the real graph with an ephemeral organisation and no database access."""
+    from easehr.modules.organisations import (
+        agent_tools,
+        recruitment_graph,
+        vacancy_drafts,
+    )
+
+    if settings.agent_paused:
+        return False
+    company = uuid4()
+    local = settings.model_copy(update={"ai_draft_companies": frozenset({company})})
+    brief = "Hire a remote Python developer to maintain APIs for a fictional farm inventory app. Requires Python and PostgreSQL."
+    run = agent_tools.RecruitmentRun(
+        local, company, lambda: vacancy_drafts.generate(local, brief)
+    )
+    print("Sending one fictional job brief to Groq. No company records are read.")
+    result = await recruitment_graph.coordinate(
+        run, company, vacancy_drafts.Draft.model_validate
+    )
+    return result is not None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("service", choices=SERVICES)
     parser.add_argument(
-        "--live", action="store_true", help="Send a fixed fictional job to Gemini once"
+        "--live",
+        action="store_true",
+        help="Send a fixed fictional job to your provider once",
     )
     parser.add_argument(
         "--prompt-key",
         action="store_true",
-        help="Read the Gemini key privately from a terminal",
+        help="Read the provider key privately from a terminal",
     )
     args = parser.parse_args(argv)
     if args.service != "ai" and (args.live or args.prompt_key):
@@ -43,7 +70,14 @@ def main(argv=None) -> int:
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)
-                fields["gemini_api_key"] = getpass.getpass("Gemini API key (hidden) ")
+                provider = (
+                    "Groq"
+                    if os.getenv("EASEHR_AI_PROVIDER", "").lower() == "groq"
+                    else "Gemini"
+                )
+                fields[provider.lower() + "_api_key"] = getpass.getpass(
+                    f"{provider} API key (hidden) "
+                )
         except (EOFError, OSError, getpass.GetPassWarning):
             print("A private terminal is required.")
             return 2
@@ -77,6 +111,16 @@ def main(argv=None) -> int:
     if config.environment == "testing":
         print("Live checks are disabled in testing.")
         return 2
+    if config.ai_provider == "groq":
+        if not asyncio.run(check_groq(config)):
+            print(
+                "No valid draft. Check the key, model, network, quota and pause setting."
+            )
+            return 1
+        print(
+            "Groq draft received → validated → ready for HR review. Nothing saved or published."
+        )
+        return 0
     if not asyncio.run(check_gemini(config)):
         print(
             "Gemini check failed. Verify the key, model, connectivity, quota and output limit."

@@ -145,6 +145,7 @@ commit and CI before continuing.
 - **Completed** — [Workspace onboarding and duplicate signup protection](EASEHR_ENGINEERING_PROGRESS_74.md).
 - **Completed** — [Owner and invited employee journeys, recovery kits and invitation security](EASEHR_ENGINEERING_PROGRESS_75.md).
 - **Completed** — [Disposable interactive practice with three roles](EASEHR_ENGINEERING_PROGRESS_76.md).
+- **Implemented** — [Groq for local HR vacancy drafting and a private graph check](EASEHR_ENGINEERING_PROGRESS_77.md). Verify live model access on WSL with a private key.
 - **Next** — Collect feedback from the HR tester and plan the approved handoff into onboarding.
 - **Deferred** — 6.11L breaks, visits and terminal options. Start with
   break start and end, preserve the original events and avoid double counting.

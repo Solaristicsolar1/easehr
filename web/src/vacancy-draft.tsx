@@ -33,11 +33,11 @@ function message(error: unknown) {
       case 400:
         return "Use fictional job details only. Remove contact details, links and markup.";
       case 403:
-        return "Check that this company is enabled for drafting and sign in again with your HR passkey.";
+        return "Check the selected provider, make sure this company is enabled for drafting and sign in again with your HR passkey.";
       case 429:
         return "Draft limit reached. Wait a minute before retrying. The company also has a daily limit.";
       case 503:
-        return "Drafting is unavailable. Ask the server administrator to check Gemini settings.";
+        return "Drafting is unavailable. Ask the server administrator to check AI settings.";
     }
   }
   return "No usable draft came back. Review the brief or try again later.";
@@ -52,6 +52,7 @@ export function VacancyDraft({
   session: string;
   lock: () => void;
 }) {
+  const [provider, setProvider] = useState("gemini");
   const [brief, setBrief] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [draft, setDraft] = useState<Draft>();
@@ -81,6 +82,7 @@ export function VacancyDraft({
           organisation_id: company.id,
           action: "draft",
           fictional: confirmed,
+          provider,
           brief: brief.trim(),
         },
         controller.signal,
@@ -89,7 +91,9 @@ export function VacancyDraft({
       if (controller.signal.aborted) return;
       if (!valid(data)) throw new Error();
       setDraft(data);
-      setNotice("Draft ready for review. Nothing has been published.");
+      setNotice(
+        "Draft generated and validated. Ready for HR review. Nothing has been published.",
+      );
     } catch (e) {
       if (controller.signal.aborted) return;
       if (e instanceof AccessError && e.status === 401) lock();
@@ -112,10 +116,24 @@ export function VacancyDraft({
             <Sparkles size={20} aria-hidden />
           </div>
           <p>
-            Describe the role at {company.name}. Gemini receives the brief you
-            enter. Leave out real names, CVs and internal details.
+            Describe the role at {company.name}. Only the job brief goes to the
+            selected AI provider. Check what you enter. Leave out real names,
+            CVs and internal details.
           </p>
           <fieldset disabled={busy}>
+            <label>
+              AI provider configured by your administrator
+              <select
+                value={provider}
+                onChange={(event) => {
+                  setProvider(event.target.value);
+                  change(brief);
+                }}
+              >
+                <option value="gemini">Gemini</option>
+                <option value="groq">Groq</option>
+              </select>
+            </label>
             <label>
               Job brief
               <textarea
@@ -144,7 +162,8 @@ export function VacancyDraft({
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
-              I confirm this brief is fictional and can be sent to Gemini.
+              I confirm this brief is fictional and can be sent to{" "}
+              {provider === "groq" ? "Groq" : "Gemini"}.
             </label>
             <Button
               className="solid draftAction"

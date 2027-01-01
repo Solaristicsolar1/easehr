@@ -16,6 +16,15 @@ if [[ ${1:-} == --create-key ]]; then
     echo 'Saved a new local application key. Back it up privately.'
     exit 0
 fi
+groq=false
+if [[ ${1:-} == --groq ]]; then
+    shift
+    groq=true
+    if [[ $# -ne 1 || ! -t 0 ]]; then
+        echo 'Use bash scripts/start_recruitment.sh --groq COMPANY-UUID in a private terminal.' >&2
+        exit 1
+    fi
+fi
 if [[ $# -gt 1 || ( $# -eq 1 && ! $1 =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ) ]]; then
     echo 'Usage: bash scripts/start_recruitment.sh [company-uuid]' >&2
     exit 1
@@ -57,8 +66,18 @@ careers_pid=$!
 if [[ $# -eq 1 ]]; then
     export EASEHR_RECRUITMENT_COMPANIES="[\"$1\"]"
 fi
+if [[ $groq == true ]]; then
+    unset EASEHR_GEMINI_API_KEY
+    export EASEHR_AI_PROVIDER=groq EASEHR_AI_MODEL=llama-3.3-70b-versatile
+    export EASEHR_AI_DRAFT_COMPANIES="$EASEHR_RECRUITMENT_COMPANIES"
+    IFS= read -rs -p 'Groq API key (hidden) ' EASEHR_GROQ_API_KEY
+    echo
+    export EASEHR_GROQ_API_KEY
+    .venv/bin/python -m easehr.check_config ai
+fi
 .venv/bin/python -m uvicorn scripts.serve_accounts:app --port 8765 "${args[@]}" &
 accounts_pid=$!
+unset EASEHR_GROQ_API_KEY
 for ((attempt=0; attempt<60; attempt++)); do
     if ! kill -0 "$accounts_pid" 2>/dev/null || ! kill -0 "$careers_pid" 2>/dev/null; then break; fi
     if curl -fs --noproxy '*' --max-time 2 -o /dev/null -H 'Host: localhost:8765' http://127.0.0.1:8765/ &&

@@ -18,6 +18,7 @@ from pydantic_settings import SettingsError
 from sqlalchemy import text
 
 from easehr.core.integration_config import AISettings
+from easehr.integrations import groq
 from easehr.integrations.gemini import generate_json
 from easehr.modules.authentication.sessions import authenticate
 from easehr.modules.organisations import agent_tools, recruitment_graph
@@ -44,6 +45,7 @@ Line = Annotated[
 class Brief(Company):
     action: Literal["draft"]
     fictional: bool
+    provider: Literal["gemini", "groq"] = "gemini"
 
     @field_validator("fictional")
     @classmethod
@@ -89,6 +91,8 @@ GATE = text("SELECT public.vacancy_draft_gate(:sid,:org,:run,:step)")
 
 
 async def generate(settings: AISettings, brief: str) -> dict | None:
+    if settings.ai_provider == "groq":
+        return await groq.draft(settings, INSTRUCTIONS, brief)
     # Give the provider a small JSON schema. Apply stricter limits locally.
     properties = {
         name: {"type": "string"}
@@ -128,7 +132,9 @@ async def preview(
             settings = AISettings()
         except (ValidationError, SettingsError):
             return 503, None
-        if not agent_tools.enabled(settings, org):
+        if request.provider != settings.ai_provider or not agent_tools.enabled(
+            settings, org
+        ):
             return 403, None
         outcome = await db.scalar(GATE, {**params, "step": "start"})
         if outcome != "started":

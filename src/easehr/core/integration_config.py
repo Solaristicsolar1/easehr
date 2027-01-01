@@ -1,5 +1,6 @@
 """Separate, process-only service settings. No implicit dotenv or DB dependency."""
 
+import re
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -39,12 +40,49 @@ class AISettings(ServiceSettings):
     ai_policy_companies: frozenset[UUID] = Field(
         default_factory=frozenset, repr=False, exclude=True, max_length=100
     )
-    ai_provider: Literal["gemini"]
+    ai_provider: Literal["gemini", "groq"]
     ai_draft_companies: frozenset[UUID] = Field(
         default_factory=frozenset, repr=False, exclude=True, max_length=100
     )
-    ai_model: str = Field(pattern=r"^gemini-[a-z0-9][a-z0-9.\-]{0,95}$", repr=False)
-    gemini_api_key: Credential
+    ai_model: str = Field(max_length=103, repr=False)
+    gemini_api_key: SecretStr | None = Field(
+        default=None,
+        repr=False,
+        exclude=True,
+        min_length=1,
+        max_length=4096,
+        validate_default=True,
+    )
+    groq_api_key: SecretStr | None = Field(
+        default=None,
+        repr=False,
+        exclude=True,
+        min_length=1,
+        max_length=4096,
+        validate_default=True,
+    )
+
+    @field_validator("groq_api_key", "gemini_api_key")
+    @classmethod
+    def match_provider(cls, value, info):
+        selected = info.data.get("ai_provider")
+        if (info.field_name == f"{selected}_api_key") != (value is not None):
+            raise ValueError("Supply only the selected provider's key")
+        return value
+
+    @model_validator(mode="after")
+    def provider_credentials(self) -> Self:
+        if self.ai_provider == "groq":
+            if (
+                self.ai_model not in {"llama-3.3-70b-versatile", "llama-3.1-8b-instant"}
+                or self.ai_policy_companies
+                or self.environment != "development"
+            ):
+                raise ValueError("Use Groq only for local vacancy drafts")
+        elif not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.\-]{0,95}", self.ai_model):
+            raise ValueError("Check Gemini model")
+        return self
+
     agent_paused: bool = False
     agent_max_steps: int = Field(default=10, ge=1, le=20)
     agent_timeout_seconds: int = Field(default=30, ge=1, le=60)

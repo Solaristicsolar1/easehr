@@ -1,0 +1,81 @@
+# Try the recruitment agent with Groq on WSL
+
+Start with one fictional job. The first check calls a real model without reading
+the company database. The second uses the signed-in app. Keep your key private.
+Never send a real CV, employee record, password or contact detail in a brief.
+
+## 1. Watch a draft travel through LangGraph
+
+Create a key at [Groq Console](https://console.groq.com/keys). In a fresh WSL
+terminal run the following from the project root. The prompt hides your typing.
+The key is used by this process only. The provider may charge or limit requests.
+
+```bash
+uv sync --locked
+EASEHR_AI_PROVIDER=groq EASEHR_AI_MODEL=llama-3.3-70b-versatile \
+  uv run --locked python -m easehr.check_config ai --live --prompt-key
+```
+
+A pass ends with **Groq draft received → validated → ready for HR review**.
+That means one model call produced the right shape of answer. It does not
+prove every fact is correct or test your HR account. Nothing is stored by
+EaseHR. A failed check prints no provider response. Check the key, model
+availability, network and usage limits in Groq Console. An invalid draft
+also fails this check. The app does not automatically retry.
+
+## 2. Use the signed-in application
+
+Stop practice mode first. Keep your existing database, role files and intake key.
+Follow [the WSL guide](WSL_LIVE_RECRUITMENT.md) through step 3 for account
+setup, backups and migrations. Check that the owner and HR accounts are
+active. Find **Company ID** on the dashboard. Stop the normal launcher
+with Ctrl+C. Run the following, replacing YOUR-COMPANY-ID with that UUID.
+
+```bash
+(cd web && npm ci --ignore-scripts && npm run build)
+docker compose up -d --wait postgres mailpit
+uv run --locked alembic current --check-heads
+bash scripts/start_recruitment.sh --groq YOUR-COMPANY-ID
+```
+
+Enter the key again when prompted. It stays on the server and is not written
+to a file. Use a fresh terminal without existing AI environment variables.
+The launcher enables local recruitment monitoring and Groq drafts for one
+company. Practice mode stays offline. This option does not enable Groq for
+policy answers, CVs or hiring decisions.
+
+1. Open [accounts](http://localhost:8765/) and sign in as HR using a passkey.
+   Open the company and find **Draft a vacancy**. Sign in again if the
+   five-minute proof has expired. The owner cannot draft as HR.
+2. Select **Groq**, choose **Use example**, read the brief and tick the box.
+   Click **Generate draft** once. Switching provider clears the checkbox.
+   The server rejects a provider that differs from its configuration.
+3. Compare the draft with your brief. Did it add a salary, qualification or
+   location you never requested? Fix errors with **Edit generated draft**.
+   Add the missing fields and submit for a separate owner's approval.
+4. Continue [from publication to interview](WSL_LIVE_RECRUITMENT.md#4-book-an-interview).
+   After a candidate applies, refresh the Agent Activity Centre after about
+   30 seconds. Look for the task to read the application. This local routing
+   step does not call Groq. Check messages in [Mailpit](http://127.0.0.1:8025/).
+5. Stop with Ctrl+C. Restart without --groq to run without this key.
+   The signed-in app keeps its database records. Never share keys, codes or
+   private job information when reporting a problem.
+
+## Read the full implementation in order
+
+| File | What to look for |
+| --- | --- |
+| [HR screen](../web/src/vacancy-draft.tsx) | The checkbox records which provider HR agreed to use. |
+| [Vacancy endpoint](../src/easehr/modules/organisations/vacancy_drafts.py) | preview checks the account and company before and after the call. Draft defines the five allowed fields. |
+| [Database gate](../src/easehr/database/migrations/versions/0037_vacancy_drafts.py) | Limits requests and checks that the HR passkey sign-in is fresh. |
+| [Tools](../src/easehr/modules/organisations/agent_tools.py) | One run can ask for one draft. It cannot publish or hire. |
+| [LangGraph](../src/easehr/modules/organisations/recruitment_graph.py) | Follow draft → validate → review. A bad answer ends the run. Only status labels move between steps. |
+| [LangChain and Groq](../src/easehr/integrations/groq.py) | ChatPromptTemplate separates instructions from the fictional brief. The server requests JSON and rejects unexpected replies. |
+| [HTTP client](../src/easehr/integrations/_model_http.py) | Enforces timeout, response size and no redirects. |
+| [Recruitment monitor](../src/easehr/modules/organisations/recruitment_monitor.py) | Checks for work while the application is running. |
+| [Supervisor](../src/easehr/modules/organisations/supervisor.py) | Routes tasks by rules. An overdue reply takes priority over an unread application. |
+| [Model tests](../tests/test_groq.py) | Simulates the provider so CI needs no paid service or secret. |
+
+To see the graph succeed and fail without using a key, run
+`uv run --locked pytest -v tests/test_recruitment_graph.py tests/test_groq.py`
+from the project root. These ten tests need no database or live key.

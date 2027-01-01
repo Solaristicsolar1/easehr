@@ -7,6 +7,7 @@ from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from langsmith import tracing_context
 from pydantic import BaseModel, ValidationError
 
 from easehr.modules.organisations.agent_tools import RecruitmentRun, ToolDenied
@@ -81,9 +82,10 @@ async def coordinate[T: BaseModel](
     data = RequestData(run, company, validate_reply)
     try:
         async with asyncio.timeout_at(run.deadline):
-            result = await supervisor.ainvoke(
-                {"status": "start"}, context=data, config={"recursion_limit": 5}
-            )
+            with tracing_context(enabled=False):
+                result = await supervisor.ainvoke(
+                    {"status": "start"}, context=data, config={"recursion_limit": 5}
+                )
         if (
             result["status"] == "hr_review"
             and asyncio.get_running_loop().time() < run.deadline
