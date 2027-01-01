@@ -73,15 +73,17 @@ class AISettings(ServiceSettings):
         validate_default=True,
     )
 
-    @field_validator("groq_api_key", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def private_key_file(cls, value, info):
-        if not info.data.get("groq_env_file"):
-            return value
+    def private_key_file(cls, data):
+        if not isinstance(data, dict) or not TypeAdapter(bool).validate_python(
+            data.get("groq_env_file", False)
+        ):
+            return data
         if (
-            info.data.get("ai_provider") != "groq"
-            or info.data.get("environment") != "development"
-            or value is not None
+            data.get("ai_provider") != "groq"
+            or data.get("environment", "development") != "development"
+            or data.get("groq_api_key") is not None
         ):
             raise ValueError("Select only the local Groq file")
         try:
@@ -104,13 +106,23 @@ class AISettings(ServiceSettings):
             for line in lines
             if line.strip() and not line.lstrip().startswith("#")
         ]
-        if len(entries) != 1 or not (
-            match := re.fullmatch(
-                r"EASEHR_GROQ_API_KEY=([A-Za-z0-9._-]{1,4096})", entries[0]
-            )
-        ):
+        values = {}
+        for entry in entries:
+            name, _, value = entry.partition("=")
+            if name in values or name not in {"EASEHR_GROQ_API_KEY", "EASEHR_AI_MODEL"}:
+                raise ValueError("Unexpected or duplicate .env.ai setting")
+            values[name] = value
+        key = values.get("EASEHR_GROQ_API_KEY", "")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,4096}", key):
             raise ValueError("Expected one Groq key")
-        return match[1]
+        model = values.get("EASEHR_AI_MODEL", GROQ_MODELS[0])
+        if model not in GROQ_MODELS:
+            raise ValueError("Unsupported .env.ai model")
+        return {
+            **data,
+            "groq_api_key": SecretStr(key),
+            "ai_model": data.get("ai_model") or model,
+        }
 
     @field_validator("groq_api_key", "gemini_api_key")
     @classmethod

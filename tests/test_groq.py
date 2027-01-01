@@ -270,3 +270,28 @@ def test_groq_oss(configured, model):
         )
         == OUTPUT
     )
+
+
+def test_saved_model_for_probe_and_launcher(clean_env, tmp_path, monkeypatch, capsys):
+    secret = secrets.token_urlsafe(32)
+    path = tmp_path / ".env.ai"
+    model = "openai/gpt-oss-20b"
+    path.write_text(f"EASEHR_AI_MODEL={model}\nEASEHR_GROQ_API_KEY={secret}\n")
+    path.chmod(0o600)
+    assert check_config.main(["ai", "--groq"]) == 0
+    out = capsys.readouterr().out
+    assert model in out and secret not in out
+    monkeypatch.setenv("EASEHR_GROQ_ENV_FILE", "true")
+    monkeypatch.setenv("EASEHR_AI_PROVIDER", "groq")
+    assert AISettings().ai_model == model
+    monkeypatch.setenv("EASEHR_AI_MODEL", "openai/gpt-oss-120b")
+    assert AISettings().ai_model == "openai/gpt-oss-120b"
+    monkeypatch.delenv("EASEHR_AI_MODEL")
+    assert AISettings().ai_model == model
+    for extra in [
+        "EASEHR_AI_MODEL=invalid",
+        "EASEHR_AI_MODEL=" + model + "\nEASEHR_AI_MODEL=" + model,
+    ]:
+        path.write_text(f"EASEHR_GROQ_API_KEY={secret}\n{extra}\n")
+        assert check_config.main(["ai", "--groq"]) == 2
+        assert secret not in capsys.readouterr().out

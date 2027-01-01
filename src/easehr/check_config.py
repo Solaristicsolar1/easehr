@@ -11,7 +11,6 @@ from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
 from easehr.core.integration_config import (
-    GROQ_MODELS,
     AISettings,
     DeliverySettings,
     StorageSettings,
@@ -133,7 +132,6 @@ def main(argv=None) -> int:
     fields = (
         {
             "ai_provider": "groq",
-            "ai_model": os.getenv("EASEHR_AI_MODEL") or GROQ_MODELS[0],
             "groq_env_file": True,
         }
         if args.groq
@@ -159,7 +157,7 @@ def main(argv=None) -> int:
     except ValidationError as exc:
         if args.groq or os.getenv("EASEHR_GROQ_ENV_FILE") == "true":
             print(
-                "Check .env.ai in the repository root, chmod 600, and EASEHR_GROQ_API_KEY. Use only one key source."
+                "Check .env.ai in the repository root, chmod 600, EASEHR_GROQ_API_KEY and optional EASEHR_AI_MODEL. Use only one key source."
             )
         invalid = {
             str(e["loc"][0])
@@ -183,6 +181,8 @@ def main(argv=None) -> int:
     if args.list_models:
         return asyncio.run(list_models(config))
     if not args.live:
+        if args.service == "ai" and config.ai_provider == "groq":
+            print(f"Groq model selected: {config.ai_model}")
         print(
             f"{args.service} settings are valid for {config.environment}. No network request sent."
         )

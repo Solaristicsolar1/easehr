@@ -18,10 +18,11 @@ chmod 600 .env.ai
 nano .env.ai
 ```
 
-Enter this single line, replacing YOUR_KEY with the actual key without quotes.
+Enter these two lines, replacing YOUR_KEY with the actual key without quotes.
 
 ```dotenv
 EASEHR_GROQ_API_KEY=YOUR_KEY
+EASEHR_AI_MODEL=openai/gpt-oss-20b
 ```
 
 Press Ctrl+O, Enter, then Ctrl+X. Run the first command to check the file.
@@ -67,7 +68,9 @@ uv run --locked python -m easehr.check_config ai --groq --live
 The list shows catalog entries. Only a live draft confirms permission to
 generate. Each live check makes one attempt. The launcher uses the same
 exported name until you close this shell or run `unset EASEHR_AI_MODEL`.
-Keep only the key in .env.ai. If every listed choice returns 404, check
+To keep a working model across restarts, set EASEHR_AI_MODEL once in .env.ai.
+An exported model takes precedence. Run `unset EASEHR_AI_MODEL` to use the saved choice.
+The offline check prints the selected model. Older key-only files still default to llama-3.3-70b-versatile. If every listed choice returns 404, check
 Groq project permissions. If the list itself returns 404, check access to
 api.groq.com from WSL before trying another model.
 
