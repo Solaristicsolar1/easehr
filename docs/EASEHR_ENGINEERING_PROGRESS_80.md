@@ -68,3 +68,30 @@ Migration 0066 leaves existing companies unchanged. A pending shared-domain
 request from before the upgrade needs a fresh code. The tests check two
 owners with the same provider and company name, swapped codes, and separate
 membership lists. A generic access error alone cannot identify the cause.
+
+## Why can I see my name but not open my records?
+
+If you created and verified the company, you are already its **Root Owner**.
+The label under the company name confirms this. Your name in the people
+list opens your agreement history when allowed. It is not an admin menu.
+
+To manage invitations, choose **Open account security** and then **Add a
+passkey**. Register two device-bound passkeys and sign in with one. Return
+to your company and select **Manage invitations**. A six-digit code from
+Google Authenticator doesn't count as a passkey.
+
+Signing in with an authenticator lets you see your own name. Agreement
+history and private documents need an extra check. Register two device-bound
+passkeys, then sign in with one and open the record within five minutes.
+Your company role still decides whose records you can open.
+
+Previously, clicking your name could ask for agreement history even when
+that check was missing. The request failed and the page cleared the company
+list. This did not delete the company. The updated page shows the name as
+plain text when the sign-in check is missing. If time runs out while you
+are on the page, sign in again and reopen the company.
+
+If the company list itself fails, use **Refresh**. If it still fails, open
+the browser Network tab, refresh, and check the failed request name and
+status number. Keep headers, cookies, codes, and response bodies private.
+A database reset is unnecessary for this update.

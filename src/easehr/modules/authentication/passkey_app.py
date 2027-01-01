@@ -524,6 +524,14 @@ async def dispatch(
                     )
                 if result is None:
                     return denied()
+                if path == "/directory" and expected_session is not None:
+                    # UI hint only. Each record operation rechecks access in PostgreSQL.
+                    if not current.bound_pair:
+                        result["record_check"] = "passkeys"
+                    elif now >= current.created_at + timedelta(minutes=5):
+                        result["record_check"] = "expired"
+                    else:
+                        result["record_check"] = "recent"
                 if path == "/companies" and expected_session is not None:
                     invited, personal = (
                         await db.execute(

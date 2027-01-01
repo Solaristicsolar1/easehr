@@ -12,6 +12,8 @@ import {
 import { post, AccessError } from "../account";
 import {
   companyPost,
+  CompanyAccessError,
+  type RecordCheck,
   type Company,
   type AgreementHistory,
   type DocumentList,
@@ -37,7 +39,12 @@ type Screen =
       older: boolean;
     }
   | { kind: "documents"; company: Company; member: Member; data: DocumentList }
-  | { kind: "directory"; company: Company; members: Member[] }
+  | {
+      kind: "directory";
+      company: Company;
+      members: Member[];
+      recordCheck: RecordCheck;
+    }
   | {
       kind: "manage";
       company: Company;
@@ -197,6 +204,42 @@ export default function Companies() {
       }
       if (
         status === 403 &&
+        e instanceof CompanyAccessError &&
+        [
+          "list",
+          "directory",
+          "agreement-history",
+          "document-list",
+          "manage",
+        ].includes(e.action)
+      ) {
+        setCompanies([]);
+        open({ kind: "picker" });
+        if (e.action === "list") {
+          setCanRegister(false);
+          setInvited(false);
+          setError(
+            "We couldn’t load your company memberships. Refresh this page. If it happens again, sign out and sign back in.",
+          );
+        } else if (e.action === "directory") {
+          setError(
+            "We couldn’t open that company. Refresh to check which companies you can access.",
+          );
+        } else {
+          setError(
+            "We couldn’t open " +
+              (e.action === "manage"
+                ? "invitation management"
+                : e.action === "document-list"
+                  ? "private documents"
+                  : "agreement history") +
+              ". Check your role and sign in again with a passkey. This action requires two device-bound passkeys and a sign-in within five minutes.",
+          );
+        }
+        return;
+      }
+      if (
+        status === 403 &&
         (kind === "manage" ||
           kind === "directory" ||
           kind === "agreements" ||
@@ -290,7 +333,15 @@ export default function Companies() {
     const result = await companyPost(session.current, "directory", {
       organisation_id: company.id,
     });
-    open({ kind: "directory", company, members: result.members }, note);
+    open(
+      {
+        kind: "directory",
+        company,
+        members: result.members,
+        recordCheck: result.record_check,
+      },
+      note,
+    );
   }
   async function manage(company: Company, msg = "") {
     const data = await companyPost(session.current, "manage", {
@@ -668,18 +719,30 @@ export default function Companies() {
               <div className="orgGrid">
                 <div className="surface orgPanel">
                   <h2>People you can see</h2>
+                  {view.recordCheck !== "recent" && (
+                    <p className="orgNote">
+                      {view.recordCheck === "expired"
+                        ? "To open agreement history or private documents, sign in again with a passkey and open the record within five minutes."
+                        : "To open agreement history or private documents, sign in with a passkey after registering two device-bound passkeys."}{" "}
+                      <a href={practice ? "/" : "/#security"}>
+                        {practice ? "Switch role" : "Open account security"}
+                      </a>
+                    </p>
+                  )}
                   {view.members.map((m) => (
                     <Entry
                       key={m.id}
                       name={m.name}
                       choose={
-                        view.company.scope === "self" ||
-                        (view.company.role === "hr" &&
-                          view.company.scope === "directory") ||
-                        (view.company.role === "root_owner" &&
-                          (m.role === "employee" || m.role === "root_owner")) ||
-                        (view.company.scope === "team" &&
-                          m.role === view.company.role)
+                        view.recordCheck === "recent" &&
+                        (view.company.scope === "self" ||
+                          (view.company.role === "hr" &&
+                            view.company.scope === "directory") ||
+                          (view.company.role === "root_owner" &&
+                            (m.role === "employee" ||
+                              m.role === "root_owner")) ||
+                          (view.company.scope === "team" &&
+                            m.role === view.company.role))
                           ? () => void run(() => agreements(view.company, m))
                           : undefined
                       }
@@ -696,54 +759,55 @@ export default function Companies() {
                   )}
                 </div>
                 <div className="dashboardDetails">
-                  {(view.company.role === "employee" ||
-                    (view.company.role === "hr" &&
-                      view.company.scope === "directory")) && (
-                    <section className="surface orgPanel">
-                      <h2>Private documents</h2>
-                      {view.company.role === "employee" &&
-                      view.members.length === 1 ? (
-                        <Button
-                          onClick={() =>
-                            void run(() =>
-                              documents(view.company, view.members[0]),
-                            )
-                          }
-                        >
-                          View my documents
-                        </Button>
-                      ) : (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const id = new FormData(e.currentTarget).get(
-                              "member",
-                            );
-                            const member = view.members.find(
-                              (m) => m.id === id,
-                            );
-                            if (member)
-                              void run(() => documents(view.company, member));
-                          }}
-                        >
-                          <label>
-                            Worker
-                            <select required name="member" defaultValue="">
-                              <option value="" disabled>
-                                Choose a person
-                              </option>
-                              {view.members.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.name} · {m.id}
+                  {view.recordCheck === "recent" &&
+                    (view.company.role === "employee" ||
+                      (view.company.role === "hr" &&
+                        view.company.scope === "directory")) && (
+                      <section className="surface orgPanel">
+                        <h2>Private documents</h2>
+                        {view.company.role === "employee" &&
+                        view.members.length === 1 ? (
+                          <Button
+                            onClick={() =>
+                              void run(() =>
+                                documents(view.company, view.members[0]),
+                              )
+                            }
+                          >
+                            View my documents
+                          </Button>
+                        ) : (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const id = new FormData(e.currentTarget).get(
+                                "member",
+                              );
+                              const member = view.members.find(
+                                (m) => m.id === id,
+                              );
+                              if (member)
+                                void run(() => documents(view.company, member));
+                            }}
+                          >
+                            <label>
+                              Worker
+                              <select required name="member" defaultValue="">
+                                <option value="" disabled>
+                                  Choose a person
                                 </option>
-                              ))}
-                            </select>
-                          </label>
-                          <Button type="submit">View worker documents</Button>
-                        </form>
-                      )}
-                    </section>
-                  )}
+                                {view.members.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.name} · {m.id}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <Button type="submit">View worker documents</Button>
+                          </form>
+                        )}
+                      </section>
+                    )}
                   <CompanyOverview
                     members={view.members}
                     review={(member) =>

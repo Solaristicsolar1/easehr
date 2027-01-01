@@ -1,5 +1,6 @@
 import { AccessError } from "./account";
 export type Company = { id: string; name: string; role: string; scope: string };
+export type RecordCheck = "passkeys" | "expired" | "recent";
 export type Member = { id: string; name: string; role?: string };
 export type Position = { id: string; department: string; title: string };
 export type Invitation = {
@@ -77,7 +78,7 @@ type Result = {
     can_register: boolean;
     personal_email: boolean;
   };
-  directory: { members: Member[] };
+  directory: { members: Member[]; record_check: RecordCheck };
   manage: Management;
   "join-policy": { required: boolean };
   register: { sent: true };
@@ -167,6 +168,9 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
       );
     case "directory":
       return (
+        (r.record_check === "passkeys" ||
+          r.record_check === "expired" ||
+          r.record_check === "recent") &&
         Array.isArray(r.members) &&
         r.members.every(
           (m) =>
@@ -240,6 +244,13 @@ export async function companyPost<K extends keyof Result>(
   if (!result || !valid(action, result)) throw new AccessError(503);
   return result;
 }
+export class CompanyAccessError extends AccessError {
+  readonly action: string;
+  constructor(status: number, action: string) {
+    super(status);
+    this.action = action;
+  }
+}
 export async function companyRequest(
   session: string,
   action:
@@ -288,7 +299,7 @@ export async function companyRequest(
     },
     body: JSON.stringify(data),
   });
-  if (!response.ok) throw new AccessError(response.status);
+  if (!response.ok) throw new CompanyAccessError(response.status, action);
   return response;
 }
 export async function downloadDocument(session: string, data: object) {

@@ -690,7 +690,8 @@ async def test_reviewer_revocation(flow, account, mfa):
 
 
 @pytest.mark.parametrize(
-    "delivery", ["company", "personal", "gmail.com", "outlook.com", "yahoo.com"]
+    "delivery",
+    ["company", "expired", "personal", "gmail.com", "outlook.com", "yahoo.com"],
 )
 async def test_versioned_company_workspace(flow, mfa, account, delivery):
     import os
@@ -709,7 +710,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
     server.state.onboard = app.state.onboard
     _, inbox, weak = flow
     automatic = delivery.endswith(".com")
-    totp_only = delivery != "company"
+    totp_only = delivery not in {"company", "expired"}
     address = f"{account[0]}@{delivery if automatic else 'example.com'}"
     if automatic:
         async with account[1].begin() as db:
@@ -842,13 +843,50 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_label("Company code").fill(inbox["register"][1])
         await page.get_by_text("Verify and create company").click()
         await expect(page.locator("h1").first).to_have_text("Green Farm")
+        record = page.locator("button.orgEntry").filter(has_text="Ada")
         if totp_only:
+            await expect(record).to_have_count(0)
+            await expect(
+                page.get_by_text("You’re the Root Owner of Green Farm.", exact=False)
+            ).to_be_visible()
+            await expect(page.get_by_text("Ada", exact=True)).to_be_visible()
+            await expect(
+                page.get_by_text("To open agreement history", exact=False)
+            ).to_be_visible()
             await expect(
                 page.get_by_text("This session shows your own record", exact=False)
             ).to_be_visible()
             await expect(
                 page.get_by_role("button", name="Manage invitations")
             ).to_have_count(0)
+            await browser.close()
+            assert not errors
+            return
+        if delivery == "expired":
+            await record.click()
+            await expect(page.get_by_text("Ada · Agreement history")).to_be_visible()
+            await page.get_by_role("button", name="Company overview").click()
+            await expect(record).to_be_visible()
+            # The passkey check can age out while the company is already open.
+            async with account[1].begin() as db:
+                await db.execute(
+                    text(
+                        "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=:uid"
+                    ),
+                    {"uid": account[0]},
+                )
+            await record.click()
+            await expect(
+                page.get_by_role("alert").filter(
+                    has_text="We couldn’t open agreement history"
+                )
+            ).to_be_visible()
+            await page.goto(ORIGIN + "/companies#home")
+            await page.reload()
+            await expect(
+                page.get_by_text("open the record within five minutes", exact=False)
+            ).to_be_visible()
+            await expect(record).to_have_count(0)
             await browser.close()
             assert not errors
             return
@@ -918,6 +956,9 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_text("Joined Green Farm", exact=False).wait_for()
         await expect(page.locator("h1").first).to_have_text("Green Farm")
         await page.get_by_text("Ben", exact=True).wait_for()
+        await expect(
+            page.get_by_role("button", name="View my documents")
+        ).to_have_count(0)
         assert await page.get_by_role("button", name="Manage invitations").count() == 0
         assert await page.get_by_text("Ada", exact=True).count() == 0
         assert await page.evaluate(

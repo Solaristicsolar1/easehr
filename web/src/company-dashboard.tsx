@@ -182,8 +182,15 @@ export function CompanyOverview({
         </div>
         {privileged && company.scope === "self" ? (
           <p>
-            This session shows your own record. To manage other people, register
-            two device-bound passkeys and sign in with one of them.{" "}
+            {company.role === "root_owner" && (
+              <strong>You’re the Root Owner of {company.name}. </strong>
+            )}
+            This session shows your own record. To{" "}
+            {company.role === "root_owner"
+              ? "manage people and invitations"
+              : "use your role’s protected actions"}
+            , open account security and choose <b>Add a passkey</b>. Once you
+            have two device-bound passkeys, sign in with one of them.{" "}
             <a href="/#security">Open account security</a>
           </p>
         ) : canManage ? (
