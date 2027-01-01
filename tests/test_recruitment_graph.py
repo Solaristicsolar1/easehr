@@ -117,3 +117,37 @@ async def test_graph_does_not_reset_deadline(companies):
     await asyncio.sleep(1.05)
     assert await coordinate(run, a, Draft.model_validate) is None
     handler.assert_not_called()
+
+
+async def test_live_draft_progress_before_model_reply(companies):
+    import json
+
+    from easehr.modules.authentication.passkey_app import draft_events
+
+    settings, company, _ = companies
+    release = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def model():
+        try:
+            await release.wait()
+            return reply()
+        finally:
+            stopped.set()
+
+    async def finish(progress):
+        result = await coordinate(
+            RecruitmentRun(settings, company, model),
+            company,
+            Draft.model_validate,
+            progress=progress,
+        )
+        return 200, result
+
+    stream = draft_events(finish)
+    async with asyncio.timeout(3):
+        first = json.loads(await anext(stream))
+        assert first["stage"] == "draft" and set(first) == {"stage", "ms"}
+        assert not stopped.is_set()
+        await stream.aclose()
+        assert stopped.is_set()

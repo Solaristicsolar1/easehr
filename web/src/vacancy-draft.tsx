@@ -1,3 +1,5 @@
+import { DraftRun } from "./draft-run";
+import { readRun } from "./draft-stream";
 import { Vacancies } from "./vacancies";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
@@ -56,6 +58,8 @@ export function VacancyDraft({
   const [brief, setBrief] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [draft, setDraft] = useState<Draft>();
+  const [times, setTimes] = useState<number[]>([]);
+  const [finished, setFinished] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -65,6 +69,8 @@ export function VacancyDraft({
     setBrief(value);
     setConfirmed(false);
     setDraft(undefined);
+    setTimes([]);
+    setFinished(false);
     setNotice("");
   }
   async function generate() {
@@ -73,6 +79,8 @@ export function VacancyDraft({
     active.current = controller;
     setBusy(true);
     setDraft(undefined);
+    setTimes([]);
+    setFinished(false);
     setNotice("");
     try {
       const response = await companyRequest(
@@ -87,7 +95,22 @@ export function VacancyDraft({
         },
         controller.signal,
       );
-      const data: Draft = await response.json();
+      let stepsSeen = 0;
+      const result = await readRun(response, (steps) => {
+        stepsSeen = steps.length;
+        if (!controller.signal.aborted) setTimes(steps);
+      });
+      setFinished(true);
+      if (result.status === 502) {
+        setNotice(
+          stepsSeen === 3
+            ? "The draft failed the field checks. Clarify the brief and try again."
+            : "The provider returned no usable draft or the run timed out. Nothing was published.",
+        );
+        return;
+      }
+      if (result.status !== 200) throw new AccessError(result.status);
+      const data: Draft = result.draft;
       if (controller.signal.aborted) return;
       if (!valid(data)) throw new Error();
       setDraft(data);
@@ -178,6 +201,28 @@ export function VacancyDraft({
               </button>
             )}
           </fieldset>
+          {times.length > 0 && (
+            <DraftRun
+              times={times}
+              finished={finished}
+              busy={busy}
+              success={!!draft}
+              provider={provider}
+            />
+          )}
+          {busy && (
+            <p role="status">
+              {
+                [
+                  "Checking HR access…",
+                  "Generating the vacancy…",
+                  "Validating the draft…",
+                  "Preparing HR review…",
+                  "Rechecking HR access…",
+                ][times.length]
+              }
+            </p>
+          )}
           {notice && <p role="status">{notice}</p>}
           {draft && (
             <article aria-label="Private preview">

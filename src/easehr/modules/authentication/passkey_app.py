@@ -10,7 +10,7 @@ from uuid import UUID
 
 from asyncpg import PostgresError
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -28,7 +28,6 @@ from easehr.modules.authentication.passkeys import (
     Finish,
     Start,
     begin,
-    finish,
     start_login,
 )
 from easehr.modules.authentication.sessions import (
@@ -282,6 +281,38 @@ async def operation(request: Request):
     return await dispatch(request, request.url.path)
 
 
+async def draft_events(finish):
+    """One bounded stream per authorized POST. Only the final frame may carry a preview."""
+    events = asyncio.Queue(maxsize=5)
+    clock = asyncio.get_running_loop().time
+    started = clock()
+
+    def emit(**fields):
+        events.put_nowait({**fields, "ms": int((clock() - started) * 1000)})
+
+    async def run():
+        try:
+            status, draft = await finish(lambda stage: emit(stage=stage))
+            if status == 200 and draft is not None:
+                emit(status=200, draft=draft.model_dump())
+            else:
+                emit(status=status)
+        except Exception:  # noqa: BLE001 - convert stream failures to a fixed code
+            # The response has started. Never forward exception details.
+            emit(status=500)
+
+    task = asyncio.create_task(run())
+    try:
+        while True:
+            event = await events.get()
+            yield json.dumps(event) + "\n"
+            if "status" in event:
+                break
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 async def dispatch(
     request: Request, path: str, *, expected_session: UUID | None = None
 ):
@@ -303,12 +334,21 @@ async def dispatch(
         if path == "/vacancy-draft":
             if expected_session is None:
                 return denied(401)
-            status, draft = await vacancy_drafts.preview(
+            status, finish = await vacancy_drafts.prepare_preview(
                 service,
                 previous,
                 expected_session,
                 vacancy_drafts.Brief.model_validate_json(data),
             )
+            if finish is None:
+                return denied(status)
+            if request.headers.get("accept") == "application/x-ndjson":
+                return StreamingResponse(
+                    draft_events(finish),
+                    media_type="application/x-ndjson",
+                    headers={**HEADERS, "X-Accel-Buffering": "no"},
+                )
+            status, draft = await finish()
             if draft is None:
                 return denied(status)
             return JSONResponse(draft.model_dump(), headers=HEADERS)

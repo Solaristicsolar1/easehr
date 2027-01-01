@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -119,9 +120,7 @@ async def generate(settings: AISettings, brief: str) -> dict | None:
     )
 
 
-async def preview(
-    service, secret: str, sid: UUID, request: Brief
-) -> tuple[int, Draft | None]:
+async def prepare_preview(service, secret: str, sid: UUID, request: Brief):
     org = request.organisation_id
     params = {"sid": sid, "org": org, "run": uuid4()}
     async with service.sessions.begin() as db:
@@ -141,14 +140,27 @@ async def preview(
             return (429 if outcome == "limited" else 403), None
         identity[0].last_seen = max(identity[0].last_seen, identity[2])
 
+    return 200, partial(
+        _finish_preview, service, secret, sid, request, settings, params
+    )
+
+
+async def _finish_preview(
+    service, secret, sid, request, settings, params, progress=None
+) -> tuple[int, Draft | None]:
+    org = request.organisation_id
     # Never hold a transaction or account lock across a model call.
     try:
         run = agent_tools.RecruitmentRun(
             settings, org, lambda: generate(settings, request.brief)
         )
-        draft = await recruitment_graph.coordinate(run, org, Draft.model_validate)
+        draft = await recruitment_graph.coordinate(
+            run, org, Draft.model_validate, progress=progress
+        )
     except agent_tools.ToolDenied:
         draft = None
+    if draft and progress:
+        progress("access")
     async with service.sessions.begin() as db:
         identity = await authenticate(db, secret)
         valid = bool(identity and identity[0].id == sid)

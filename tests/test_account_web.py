@@ -1383,6 +1383,10 @@ async def test_vacancy_preview(
     await generate.click()
     await expect(panel.get_by_role("heading", name="Python developer")).to_be_visible()
     await expect(panel.get_by_text("What is the closing date?")).to_be_visible()
+    timeline = panel.get_by_role("region", name="Agent run")
+    await expect(timeline.locator('[data-state="Done"]')).to_have_count(4)
+    await expect(timeline.get_by_text("draft_vacancy")).to_be_visible()
+    assert await timeline.evaluate("(el) => el.scrollWidth <= el.clientWidth")
     assert len(draft_provider) == 1
     await capture_step("draft", panel.get_by_role("article"))
     queue = screen.get_by_role("region", name="Vacancy reviews")

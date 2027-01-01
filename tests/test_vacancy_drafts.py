@@ -105,9 +105,12 @@ async def test_draft_failure_budget(
         assert BRIEF not in str(rows)
 
 
+@pytest.mark.parametrize("stream", [False, True])
 async def test_draft_access_revoked_during_request(
-    draft, draft_provider, monkeypatch, account, companies
+    draft, draft_provider, monkeypatch, account, companies, attendance_api, stream
 ):
+    if stream:
+        attendance_api.headers["accept"] = "application/x-ndjson"
     fake = drafts.generate_json
 
     async def suspend(settings, payload):
@@ -122,7 +125,12 @@ async def test_draft_access_revoked_during_request(
 
     monkeypatch.setattr(drafts, "generate_json", suspend)
     result = await draft()
-    assert result.status_code == 403 and "Python" not in result.text
+    if stream:
+        last = json.loads(result.text.splitlines()[-1])
+        assert last["status"] == 403 and "draft" not in last
+    else:
+        assert result.status_code == 403
+    assert "Python" not in result.text
     async with account[1].begin() as db:
         assert (
             await db.scalar(
@@ -251,3 +259,32 @@ async def test_groq_hr_draft(draft, draft_provider, monkeypatch, companies):
     assert response.json()["title"] == "Developer"
     assert len(calls) == 1 and not draft_provider
     assert str(companies[0]) not in json.dumps(calls)
+
+
+async def test_vacancy_stream(draft, draft_provider, attendance_api, monkeypatch):
+    attendance_api.headers["accept"] = "application/x-ndjson"
+    assert (await draft("owner")).status_code == 403
+    assert not draft_provider
+    response = await draft()
+    assert response.headers["cache-control"] == "no-store"
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert [e["stage"] for e in events[:-1]] == [
+        "draft",
+        "validate",
+        "review",
+        "access",
+    ]
+    assert all(set(e) == {"stage", "ms"} for e in events[:-1])
+    assert [e["ms"] for e in events] == sorted(e["ms"] for e in events)
+    assert events[-1]["draft"]["title"] == "Python developer"
+    assert events[-1]["status"] == 200 and len(draft_provider) == 1
+
+    async def bad(*args):
+        return {"unexpected": BRIEF}
+
+    monkeypatch.setattr(drafts, "generate_json", bad)
+    result = await draft()
+    assert BRIEF not in result.text
+    rows = [json.loads(line) for line in result.text.splitlines()]
+    assert [e.get("stage") for e in rows] == ["draft", "validate", None]
+    assert rows[-1]["status"] == 502 and "draft" not in rows[-1]

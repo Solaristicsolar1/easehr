@@ -278,6 +278,7 @@ export async function companyRequest(
     headers: {
       "Content-Type": "application/json",
       "X-EaseHR-Session": session,
+      ...(action === "vacancy-draft" ? { Accept: "application/x-ndjson" } : {}),
     },
     body: JSON.stringify(data),
   });

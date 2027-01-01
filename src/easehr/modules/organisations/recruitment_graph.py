@@ -12,6 +12,9 @@ from pydantic import BaseModel, ValidationError
 
 from easehr.modules.organisations.agent_tools import RecruitmentRun, ToolDenied
 
+Stage = Literal["draft", "validate", "review", "access"]
+Progress = Callable[[Stage], None]
+
 
 class State(TypedDict):
     status: Literal["start", "received", "valid", "hr_review", "failed"]
@@ -25,7 +28,9 @@ class RequestData[T: BaseModel]:
         run: RecruitmentRun[dict | None],
         company: UUID,
         validate: Callable[[dict], T],
+        progress: Progress | None = None,
     ):
+        self.progress = progress
         self.run = run
         self.company = company
         self.validate = validate
@@ -37,6 +42,8 @@ async def draft(state: State, runtime: Runtime[RequestData]) -> State:
     data = runtime.context
     if state["status"] != "start":
         return {"status": "failed"}
+    if data.progress:
+        data.progress("draft")
     try:
         data.raw = await data.run.invoke(data.company, "draft_vacancy")
     except ToolDenied:
@@ -49,6 +56,8 @@ async def validate(state: State, runtime: Runtime[RequestData]) -> State:
     raw, data.raw = data.raw, None
     if state["status"] != "received" or raw is None:
         return {"status": "failed"}
+    if data.progress:
+        data.progress("validate")
     try:
         data.preview = data.validate(raw)
     except ValidationError:
@@ -56,7 +65,9 @@ async def validate(state: State, runtime: Runtime[RequestData]) -> State:
     return {"status": "valid"}
 
 
-async def review(state: State) -> State:
+async def review(state: State, runtime: Runtime[RequestData]) -> State:
+    if runtime.context.progress:
+        runtime.context.progress("review")
     # This is a handoff only. The endpoint must recheck access before display.
     return {"status": "hr_review" if state["status"] == "valid" else "failed"}
 
@@ -77,9 +88,13 @@ supervisor = builder.compile(checkpointer=False)
 
 
 async def coordinate[T: BaseModel](
-    run: RecruitmentRun[dict | None], company: UUID, validate_reply: Callable[[dict], T]
+    run: RecruitmentRun[dict | None],
+    company: UUID,
+    validate_reply: Callable[[dict], T],
+    *,
+    progress: Progress | None = None,
 ) -> T | None:
-    data = RequestData(run, company, validate_reply)
+    data = RequestData(run, company, validate_reply, progress)
     try:
         async with asyncio.timeout_at(run.deadline):
             with tracing_context(enabled=False):
