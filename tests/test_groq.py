@@ -115,3 +115,44 @@ def test_live_probe(configured, monkeypatch, capsys):
         and configured not in output
         and OUTPUT["title"] not in output
     )
+
+
+def test_private_file_probe_and_server(clean_env, tmp_path, monkeypatch, capsys):
+    path = tmp_path / ".env.ai"
+    secret = secrets.token_urlsafe(32)
+    path.write_text(f"EASEHR_GROQ_API_KEY={secret}\n")
+    path.chmod(0o600)
+
+    async def probe(config):
+        return config.groq_api_key.get_secret_value() == secret
+
+    monkeypatch.setattr(check_config, "check_groq", probe)
+    assert check_config.main(["ai", "--groq", "--live"]) == 0
+    monkeypatch.setenv("EASEHR_AI_PROVIDER", "groq")
+    monkeypatch.setenv("EASEHR_AI_MODEL", "llama-3.3-70b-versatile")
+    with pytest.raises(ValidationError):
+        AISettings()
+    monkeypatch.setenv("EASEHR_GROQ_ENV_FILE", "true")
+    assert AISettings().groq_api_key.get_secret_value() == secret
+    assert secret not in capsys.readouterr().out
+
+
+def test_invalid_private_files(clean_env, tmp_path, capsys):
+    path = tmp_path / ".env.ai"
+    secret = secrets.token_urlsafe(32)
+    entry = f"EASEHR_GROQ_API_KEY={secret}"
+    for content, mode in [
+        (entry, 0o644),
+        ("", 0o600),
+        (entry + "\n" + entry, 0o600),
+        (entry + "\nEASEHR_AGENT_PAUSED=false", 0o600),
+        ("EASEHR_GROQ_API_KEY=$(touch bad)", 0o600),
+    ]:
+        path.write_text(content)
+        path.chmod(mode)
+        assert check_config.main(["ai", "--groq"]) == 2
+    assert not (tmp_path / "bad").exists()
+    path.rename(tmp_path / "target")
+    path.symlink_to(tmp_path / "target")
+    assert check_config.main(["ai", "--groq"]) == 2
+    assert secret not in capsys.readouterr().out

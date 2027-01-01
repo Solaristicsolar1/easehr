@@ -6,14 +6,31 @@ Never send a real CV, employee record, password or contact detail in a brief.
 
 ## 1. Watch a draft travel through LangGraph
 
-Create a key at [Groq Console](https://console.groq.com/keys). In a fresh WSL
-terminal run the following from the project root. The prompt hides your typing.
-The key is used by this process only. The provider may charge or limit requests.
+Create a key at [Groq Console](https://console.groq.com/keys).
+Save it once in a private env file beside the main .env in the project root.
+Git and Docker ignore this file. Keep it out of screenshots.
 
 ```bash
+cd ~/projects/easehr
 uv sync --locked
-EASEHR_AI_PROVIDER=groq EASEHR_AI_MODEL=llama-3.3-70b-versatile \
-  uv run --locked python -m easehr.check_config ai --live --prompt-key
+touch .env.ai
+chmod 600 .env.ai
+nano .env.ai
+```
+
+Enter this single line, replacing YOUR_KEY with the actual key without quotes.
+
+```dotenv
+EASEHR_GROQ_API_KEY=YOUR_KEY
+```
+
+Press Ctrl+O, Enter, then Ctrl+X. Run the first command to check the file.
+The second sends a fictional job to Groq and may use provider quota.
+Do not export another Groq key in this terminal.
+
+```bash
+uv run --locked python -m easehr.check_config ai --groq
+uv run --locked python -m easehr.check_config ai --groq --live
 ```
 
 A pass ends with **Groq draft received → validated → ready for HR review**.
@@ -38,8 +55,8 @@ uv run --locked alembic current --check-heads
 bash scripts/start_recruitment.sh --groq YOUR-COMPANY-ID
 ```
 
-Enter the key again when prompted. It stays on the server and is not written
-to a file. Use a fresh terminal without existing AI environment variables.
+The accounts server reads .env.ai automatically. The key stays in that file
+after shutdown. Keep it private and rotate it if exposed.
 The launcher enables local recruitment monitoring and Groq drafts for one
 company. Practice mode stays offline. This option does not enable Groq for
 policy answers, CVs or hiring decisions.
@@ -78,4 +95,4 @@ policy answers, CVs or hiring decisions.
 
 To see the graph succeed and fail without using a key, run
 `uv run --locked pytest -v tests/test_recruitment_graph.py tests/test_groq.py`
-from the project root. These ten tests need no database or live key.
+from the project root. These tests need no database or live key.

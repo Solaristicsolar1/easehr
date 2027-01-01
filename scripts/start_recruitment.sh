@@ -20,7 +20,7 @@ groq=false
 if [[ ${1:-} == --groq ]]; then
     shift
     groq=true
-    if [[ $# -ne 1 || ! -t 0 ]]; then
+    if [[ $# -ne 1 ]]; then
         echo 'Use bash scripts/start_recruitment.sh --groq COMPANY-UUID in a private terminal.' >&2
         exit 1
     fi
@@ -68,11 +68,9 @@ if [[ $# -eq 1 ]]; then
 fi
 if [[ $groq == true ]]; then
     unset EASEHR_GEMINI_API_KEY
+    export EASEHR_GROQ_ENV_FILE=true
     export EASEHR_AI_PROVIDER=groq EASEHR_AI_MODEL=llama-3.3-70b-versatile
     export EASEHR_AI_DRAFT_COMPANIES="$EASEHR_RECRUITMENT_COMPANIES"
-    IFS= read -rs -p 'Groq API key (hidden) ' EASEHR_GROQ_API_KEY
-    echo
-    export EASEHR_GROQ_API_KEY
     .venv/bin/python -m easehr.check_config ai
 fi
 .venv/bin/python -m uvicorn scripts.serve_accounts:app --port 8765 "${args[@]}" &

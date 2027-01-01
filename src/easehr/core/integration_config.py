@@ -1,6 +1,8 @@
 """Separate, process-only service settings. No implicit dotenv or DB dependency."""
 
+import os
 import re
+import stat
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -53,6 +55,7 @@ class AISettings(ServiceSettings):
         max_length=4096,
         validate_default=True,
     )
+    groq_env_file: bool = False
     groq_api_key: SecretStr | None = Field(
         default=None,
         repr=False,
@@ -61,6 +64,45 @@ class AISettings(ServiceSettings):
         max_length=4096,
         validate_default=True,
     )
+
+    @field_validator("groq_api_key", mode="before")
+    @classmethod
+    def private_key_file(cls, value, info):
+        if not info.data.get("groq_env_file"):
+            return value
+        if (
+            info.data.get("ai_provider") != "groq"
+            or info.data.get("environment") != "development"
+            or value is not None
+        ):
+            raise ValueError("Select only the local Groq file")
+        try:
+            # Never source shell code or allow the file to change tenant permissions.
+            fd = os.open(".env.ai", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                meta = os.fstat(fd)
+                if (
+                    not stat.S_ISREG(meta.st_mode)
+                    or meta.st_uid != os.getuid()
+                    or meta.st_mode & 0o077
+                    or meta.st_size > 8192
+                ):
+                    raise ValueError("Use a private .env.ai file")
+                lines = stream.read(8193).decode("ascii").splitlines()
+        except (OSError, UnicodeError):
+            raise ValueError("Cannot read private .env.ai") from None
+        entries = [
+            line.strip()
+            for line in lines
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        if len(entries) != 1 or not (
+            match := re.fullmatch(
+                r"EASEHR_GROQ_API_KEY=([A-Za-z0-9._-]{1,4096})", entries[0]
+            )
+        ):
+            raise ValueError("Expected one Groq key")
+        return match[1]
 
     @field_validator("groq_api_key", "gemini_api_key")
     @classmethod

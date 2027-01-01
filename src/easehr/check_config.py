@@ -62,10 +62,23 @@ def main(argv=None) -> int:
         action="store_true",
         help="Read the provider key privately from a terminal",
     )
+    parser.add_argument(
+        "--groq", action="store_true", help="Read the Groq key from private .env.ai"
+    )
     args = parser.parse_args(argv)
+    if args.groq and (args.service != "ai" or args.prompt_key):
+        parser.error("Use ai --groq without --prompt-key")
     if args.service != "ai" and (args.live or args.prompt_key):
         parser.error("Only ai supports --live and --prompt-key")
-    fields = {}
+    fields = (
+        {
+            "ai_provider": "groq",
+            "ai_model": "llama-3.3-70b-versatile",
+            "groq_env_file": True,
+        }
+        if args.groq
+        else {}
+    )
     if args.prompt_key:
         try:
             with warnings.catch_warnings():
@@ -84,6 +97,10 @@ def main(argv=None) -> int:
     try:
         config = SERVICES[args.service](**fields)
     except ValidationError as exc:
+        if args.groq or os.getenv("EASEHR_GROQ_ENV_FILE") == "true":
+            print(
+                "Check .env.ai in the repository root, chmod 600, and EASEHR_GROQ_API_KEY. Use only one key source."
+            )
         invalid = {
             str(e["loc"][0])
             for e in exc.errors(include_input=False, include_context=False)
