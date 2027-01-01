@@ -55,3 +55,18 @@ for owner approval. No job is published by generating a draft.
    [The panel](../web/src/draft-run.tsx) shows the result. Changing the brief
    or provider clears it. The timeline is temporary and separate from the
    Agent Activity Centre.
+
+## If passkey setup stopped after the agent panel update
+
+In commit 7247b1d, the vacancy handler used the same Python name as the
+passkey verification function. This caused an UnboundLocalError before the
+server could check the credential. The fix calls passkeys.finish explicitly
+and uses finish_preview for the separate vacancy operation.
+
+Stop the old launcher with Ctrl+C. Pull fix/live-signup and run the same
+launcher command again. This fix needs no database migration or web rebuild.
+Open http://localhost:8765/ and start the interrupted step again. An old
+challenge expires after three minutes. If you were adding your first passkey,
+wait for a fresh authenticator code, then complete Register key and Verify key
+with the same device. For sign-in, use your existing registered key.
+Do not delete keys or reset your account to resolve this server error.

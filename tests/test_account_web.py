@@ -2242,3 +2242,15 @@ async def test_replace_codes(server, mfa, setup_key, account):
         assert (await api.post(BASE + "sessions", json={})).status_code == 401
         assert (await api.post(url, json=data)).status_code == 403
         assert await service.begin(uid, password, setup_key[1]) is None
+
+
+@pytest.mark.parametrize("route", ["keys/finish", "login/finish"])
+async def test_passkey_finish_rejects_missing_proof(server, mfa, route):
+    """Both account routes must reach passkey verification without a vacancy request."""
+    server.state.service = mfa[0]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=server), base_url=ORIGIN
+    ) as api:
+        reply = await api.post(BASE + route, json={}, headers={"origin": ORIGIN})
+        assert reply.status_code == 400
+        assert "set-cookie" not in reply.headers

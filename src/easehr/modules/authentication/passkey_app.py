@@ -20,7 +20,7 @@ from easehr.database.session import create_database_engine, create_session_facto
 from easehr.integrations import r2
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
-from easehr.modules.authentication import clock, recovery
+from easehr.modules.authentication import clock, passkeys, recovery
 from easehr.modules.authentication.mfa import MfaService, ReplaceCodes
 from easehr.modules.authentication.passkeys import (
     ORIGIN,
@@ -281,7 +281,7 @@ async def operation(request: Request):
     return await dispatch(request, request.url.path)
 
 
-async def draft_events(finish):
+async def draft_events(finish_preview):
     """One bounded stream per authorized POST. Only the final frame may carry a preview."""
     events = asyncio.Queue(maxsize=5)
     clock = asyncio.get_running_loop().time
@@ -292,7 +292,7 @@ async def draft_events(finish):
 
     async def run():
         try:
-            status, draft = await finish(lambda stage: emit(stage=stage))
+            status, draft = await finish_preview(lambda stage: emit(stage=stage))
             if status == 200 and draft is not None:
                 emit(status=200, draft=draft.model_dump())
             else:
@@ -334,21 +334,21 @@ async def dispatch(
         if path == "/vacancy-draft":
             if expected_session is None:
                 return denied(401)
-            status, finish = await vacancy_drafts.prepare_preview(
+            status, finish_preview = await vacancy_drafts.prepare_preview(
                 service,
                 previous,
                 expected_session,
                 vacancy_drafts.Brief.model_validate_json(data),
             )
-            if finish is None:
+            if finish_preview is None:
                 return denied(status)
             if request.headers.get("accept") == "application/x-ndjson":
                 return StreamingResponse(
-                    draft_events(finish),
+                    draft_events(finish_preview),
                     media_type="application/x-ndjson",
                     headers={**HEADERS, "X-Accel-Buffering": "no"},
                 )
-            status, draft = await finish()
+            status, draft = await finish_preview()
             if draft is None:
                 return denied(status)
             return JSONResponse(draft.model_dump(), headers=HEADERS)
@@ -675,7 +675,7 @@ async def dispatch(
         elif path == "/start":
             result = await begin(service, Start.model_validate_json(data))
         elif path in {"/finish", "/login/finish", "/keys/add/finish"}:
-            result = await finish(
+            result = await passkeys.finish(
                 service,
                 Finish.model_validate_json(data),
                 login=path == "/login/finish",
