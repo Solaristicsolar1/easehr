@@ -281,7 +281,13 @@ export default function Preview() {
       </Head>
       <main className={"desk" + (collapsed ? " compact" : "")}>
         <aside className="rail">
-          <Brand />
+          <button
+            className="homeBrand"
+            aria-label="EaseHR overview"
+            onClick={() => go("Overview")}
+          >
+            <Brand />
+          </button>
           <div className="company inline">
             <Building2 size={21} />
             <div>

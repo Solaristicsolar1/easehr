@@ -1,3 +1,4 @@
+import { OnboardingAgent } from "./onboarding-agent";
 import { AgentActivity } from "./agent-activity";
 import { Policies } from "./policies";
 import { FileAccess } from "./file-access";
@@ -74,6 +75,14 @@ export function CompanyOverview({
           tabIndex={-1}
           data-founder="AI Agent Centre"
         >
+          {company.role === "root_owner" && (
+            <OnboardingAgent
+              session={session}
+              org={company.id}
+              lock={lock}
+              manage={manage}
+            />
+          )}
           <AgentActivity
             key={"activity-" + company.id + session + company.role}
             company={company}

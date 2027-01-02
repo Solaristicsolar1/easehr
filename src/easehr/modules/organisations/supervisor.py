@@ -20,7 +20,13 @@ class RecruitmentSignals(TypedDict):
     unreviewed: bool
 
 
+class OnboardingSignals(TypedDict):
+    mode: Literal["disabled", "observe", "suggest", "approval", "autonomous"]
+    confirmed: bool
+
+
 class Routing(TypedDict):
+    onboarding: NotRequired[OnboardingSignals]
     hiring: NotRequired[RecruitmentSignals]
     policy: NotRequired[PolicySignals]
     urgent: NotRequired[bool]
@@ -38,7 +44,17 @@ class State(Routing, Result):
 
 def supervise(
     state: Routing,
-) -> Literal["hold", "escalate", "routine", "contract", "policy_checks", "recruitment"]:
+) -> Literal[
+    "onboarding",
+    "hold",
+    "escalate",
+    "routine",
+    "contract",
+    "policy_checks",
+    "recruitment",
+]:
+    if "onboarding" in state:
+        return "onboarding"
     if "hiring" in state:
         return "recruitment"
     if "policy" in state:
@@ -82,7 +98,23 @@ def recruitment_review(state: Routing) -> Result:
     return {"destination": "clear"}
 
 
+def onboarding_review(state: Routing) -> Result:
+    signals = state["onboarding"]
+    if signals["confirmed"]:
+        return {
+            "destination": "send_invitation"
+            if signals["mode"] in ("approval", "autonomous")
+            else "held"
+        }
+    return {
+        "destination": "policy_search"
+        if signals["mode"] in ("suggest", "approval", "autonomous")
+        else "held"
+    }
+
+
 builder = StateGraph(State, input_schema=Routing, output_schema=Result)
+builder.add_node("onboarding", onboarding_review)
 builder.add_node("recruitment", recruitment_review)
 builder.add_node("policy_checks", policy_checks)
 builder.add_node("contract", contract_review)
@@ -91,6 +123,7 @@ builder.add_node("escalate", lambda _: {"destination": "priority"})
 builder.add_node("routine", lambda _: {"destination": "review"})
 builder.add_conditional_edges(START, supervise)
 for route in (
+    "onboarding",
     "hold",
     "escalate",
     "routine",

@@ -265,7 +265,7 @@ export default function Account() {
           "/companies#" +
             (journey === "owner"
               ? "register"
-              : journey === "employee"
+              : journey === "employee" || location.hash === "#invite"
                 ? "join"
                 : "home"),
         );
@@ -274,14 +274,22 @@ export default function Account() {
       setFromSecurity(true);
       open({ page: "sessions", sessions: list.sessions });
     } catch (e) {
-      if (e instanceof AccessError && e.status === 401) login();
-      else {
+      if (e instanceof AccessError && e.status === 401) {
+        if (location.hash === "#invite") {
+          history.replaceState(history.state, "", "/");
+          open(
+            { page: "register" },
+            "Use the email address on your invitation.",
+          );
+        } else login();
+      } else {
         open({ page: "loading" });
         setError("We couldn’t check your session. Please retry.");
       }
     }
   }
   useEffect(() => {
+    if (location.hash === "#invite") setJourney("employee");
     void refresh();
     function clear() {
       document.querySelector<HTMLFormElement>(".access form")?.reset();
@@ -464,7 +472,17 @@ export default function Account() {
       <main className="access">
         <section>
           <header>
-            <Brand />
+            {page === "sessions" ? (
+              <a
+                className="homeBrand"
+                aria-label="EaseHR overview"
+                href="/companies#overview"
+              >
+                <Brand />
+              </a>
+            ) : (
+              <Brand />
+            )}
             <ThemeButton />
           </header>
           <div className="content">

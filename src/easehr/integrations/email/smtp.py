@@ -91,7 +91,7 @@ class LocalSmtpTransport:
         elif action == "register":
             message = f"Only if you authorise {details['applicant']} as the first Root Owner of {details['name']}, give that person this company code through a trusted channel within 30 minutes."
         else:
-            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Confirm the company and sender independently. Choose Join with an invitation on EaseHR. Use this email address and enter your invitation code yourself within 24 hours."
+            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Confirm the company and sender independently. Open http://localhost:8765/#invite on the computer running EaseHR. Use this email address and enter your invitation code yourself within 24 hours."
         await self._alert(recipient, message + "\n\n" + code.get_secret_value())
 
     async def notify_security(self, recipient: str, reason: str, stage: str) -> None:

@@ -36,7 +36,7 @@ uv run --locked uvicorn scripts.serve_accounts:app --host 127.0.0.1 --port 8765 
 The configuration check validates settings locally. A successful live request
 is still needed to confirm the key, model and provider quota.
 
-1. Sign in as the owner with a fresh passkey. Open file permissions, enable
+1. Sign in as the owner with a fresh authenticator code. Open file permissions, enable
    policies, policy search and Gemini review, then save.
 2. Have HR submit a policy called “Garden gate” with the text “Close the garden
    gate. Use the side door.” Have the owner approve it.

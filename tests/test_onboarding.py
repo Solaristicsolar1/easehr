@@ -987,11 +987,13 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await browser.close()
             assert not errors
             return
-        if await nav.locator(".founderToggle").is_visible():
-            await nav.locator(".founderToggle").click()
-        await (
-            nav.locator("#founderLinks").get_by_role("button", name="Settings").click()
-        )
+        await nav.get_by_role("button", name="AI Agent Centre").click()
+        await page.get_by_label("Onboarding mode").select_option("autonomous")
+        await page.get_by_text("Save onboarding mode").click()
+        await expect(page.get_by_text("Onboarding settings saved.")).to_be_visible()
+        await nav.get_by_role("button", name="EaseHR overview").click()
+        await expect(page.get_by_text("Company snapshot", exact=True)).to_be_visible()
+        await nav.get_by_role("button", name="Onboarding", exact=True).click()
         await page.get_by_role("button", name="Manage invitations").click()
         async with account[1].begin() as db:
             org = str(
@@ -1019,13 +1021,19 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_text("Propose invitation").click()
         await page.get_by_text("Ben", exact=True).click()
         assert "approve" not in inbox
-        await page.get_by_text("Approve and send").click()
+        await expect(
+            page.get_by_text("Policy search or the model is unavailable.", exact=False)
+        ).to_be_visible()
+        assert "approve" not in inbox
+        await page.get_by_text("Approve and send invitation link", exact=True).click()
         await page.get_by_text("Invitation sent", exact=False).wait_for()
         assert inbox["approve"][0] == email
         code = inbox["approve"][1]
         await page.context.clear_cookies()
-        await page.goto(ORIGIN + "/")
-        await page.get_by_text("Join with an invitation").click()
+        await page.goto(ORIGIN + "/#invite")
+        await expect(
+            page.get_by_text("Use the email address on your invitation.")
+        ).to_be_visible()
         await page.fill("#email", email)
         await page.click("form .primary")
         await page.wait_for_selector("#code")
@@ -1082,6 +1090,11 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.goto(ORIGIN + "/companies#join")
         await expect(page.locator("h1").first).to_have_text("Green Farm")
         await expect(page.get_by_label("Invitation code")).to_have_count(0)
+        await page.get_by_role("button", name="Sign out", exact=True).click()
+        await expect(page.locator("h1").first).to_have_text("Welcome back")
+        assert (
+            await api.post("/api/v1/auth/sessions", headers=employee_headers, json={})
+        ).status_code == 401
         assert not errors
         await browser.close()
 

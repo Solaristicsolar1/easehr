@@ -1,3 +1,4 @@
+import { OnboardingAgent } from "../onboarding-agent";
 import { Permissions } from "../permissions";
 import { FounderShortcuts, Snapshot, useFounderNavigation } from "../founder";
 import Head from "next/head";
@@ -428,13 +429,39 @@ export default function Companies() {
           ) : founder ? (
             <strong>{founder.name}</strong>
           ) : (
-            <Brand />
+            <button
+              className="homeBrand"
+              disabled={busy}
+              aria-label="EaseHR overview"
+              onClick={() => {
+                history.replaceState(history.state, "", "/companies#overview");
+                void run(() => picker());
+              }}
+            >
+              <Brand />
+            </button>
           )}
           <div className="inline">
             <a href={practice ? "/" : "/#security"}>
               <UserCircle size={18} />
               {practice ? "Switch role" : "Account security"}
             </a>
+            {!practice && session.current && (
+              <button
+                className="link signOut"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await post("logout");
+                    if (!result.signed_out) throw new AccessError(503);
+                    lock();
+                    location.replace("/");
+                  })
+                }
+              >
+                Sign out
+              </button>
+            )}
             <ThemeButton />
           </div>
         </div>
@@ -781,6 +808,11 @@ export default function Companies() {
                   ) : (
                     <>
                       {" "}
+                      <Button
+                        onClick={() => void run(() => manage(view.company))}
+                      >
+                        Manage invitations
+                      </Button>
                       <details open>
                         <summary>
                           View and add positions{" "}
@@ -1076,6 +1108,13 @@ export default function Companies() {
             )}
             {view.kind === "manage" && (
               <ManagementPanel
+                session={session.current}
+                lock={lock}
+                sent={() =>
+                  void run(() =>
+                    manage(view.company, "Invitation sent to the local inbox."),
+                  )
+                }
                 view={view}
                 open={open}
                 change={(action, fields, msg) =>
@@ -1090,10 +1129,16 @@ export default function Companies() {
   );
 }
 function ManagementPanel({
+  session,
+  lock,
+  sent,
   view,
   open,
   change,
 }: {
+  session: string;
+  lock: () => void;
+  sent: () => void;
   view: Extract<Screen, { kind: "manage" }>;
   open: (v: Screen) => void;
   change: (
@@ -1161,20 +1206,43 @@ function ManagementPanel({
           {review.issuer}
         </p>
         <p>Expires {new Date(review.expires_at).toLocaleString()}</p>
-        {owner && review.state === "requested" && job && (
-          <Button
-            className="solid"
-            onClick={() =>
-              change(
-                "approve",
-                { id: review.id },
-                "Invitation sent to the local inbox.",
-              )
-            }
-          >
-            Approve and send
-          </Button>
-        )}
+        {owner &&
+          review.state === "requested" &&
+          job &&
+          review.role === "employee" && (
+            <OnboardingAgent
+              key={review.id}
+              session={session}
+              org={view.company.id}
+              item={review.id}
+              lock={lock}
+              manual={() =>
+                change(
+                  "approve",
+                  { id: review.id },
+                  "Invitation sent to the local inbox.",
+                )
+              }
+              sent={sent}
+            />
+          )}
+        {owner &&
+          review.state === "requested" &&
+          job &&
+          review.role !== "employee" && (
+            <Button
+              className="solid"
+              onClick={() =>
+                change(
+                  "approve",
+                  { id: review.id },
+                  "Invitation sent to the local inbox.",
+                )
+              }
+            >
+              Approve and send
+            </Button>
+          )}
         <Button
           onClick={() => {
             if (

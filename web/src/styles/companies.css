@@ -1373,3 +1373,84 @@
   line-height: 1.8;
   margin: 0;
 }
+.homeBrand,
+.organisations .toolbar .homeBrand {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.organisations .toolbar .inline {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.signOut {
+  white-space: nowrap;
+}
+.inviteAgent {
+  overflow-wrap: anywhere;
+  margin-block: 12px;
+  min-width: 0;
+}
+.inviteAgent h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inviteAgent h2 svg {
+  color: light-dark(var(--ai-700), var(--dark-ai));
+}
+.inviteAgent fieldset,
+.inviteAgent form {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.inviteAgent blockquote {
+  margin: 0;
+  padding: 16px;
+  background: light-dark(var(--ai-50), var(--dark-surface-raised));
+  border-inline-start: 3px solid light-dark(var(--ai-600), var(--dark-ai));
+}
+.inviteAgent .inviteChoice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.inviteAgent .inviteChoice input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .organisations .toolbar,
+  .founderDesk .toolbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .organisations .toolbar .inline {
+    gap: 10px;
+  }
+}
+.organisations .toolbar .homeBrand,
+.organisations .toolbar .signOut {
+  width: auto;
+  height: auto;
+  min-height: 40px;
+}
+.organisations .toolbar .inline:last-child {
+  position: static;
+}
+@media (max-width: 600px) {
+  .organisations .toolbar {
+    padding-block: 10px;
+  }
+  .organisations .toolbar .inline:last-child {
+    gap: 12px;
+    margin-inline-start: auto;
+  }
+}

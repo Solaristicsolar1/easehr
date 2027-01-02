@@ -296,6 +296,7 @@ export async function companyRequest(
     | "vacancies"
     | "vacancy-draft"
     | "permissions"
+    | "onboarding-agent"
     | "file-access"
     | "policies"
     | "clock"
@@ -312,6 +313,7 @@ export async function companyRequest(
   const timeout = AbortSignal.timeout(
     action === "applications" ||
       action === "vacancy-draft" ||
+      action === "onboarding-agent" ||
       (action === "policies" &&
         (data as { action?: string }).action === "answer")
       ? 70000

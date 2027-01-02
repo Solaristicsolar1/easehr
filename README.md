@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Onboarding agent, invitation links and policy evidence](docs/EASEHR_ENGINEERING_PROGRESS_86.md)
+
 - [Limit tasks by department or site, review position requests and pause vacancy AI](docs/EASEHR_ENGINEERING_PROGRESS_85.md)
 
 - [Open one workspace and assign permissions](docs/EASEHR_ENGINEERING_PROGRESS_84.md)

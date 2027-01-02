@@ -276,3 +276,24 @@ def test_interview_mailpit(clean_env, monkeypatch):
             api.get(f"/api/v1/message/{captured[0]['ID']}").json()["Text"].strip()
             == body
         )
+
+
+def test_employee_link_separates_invitation_secret(clean_env, monkeypatch):
+    sender = LocalSmtpTransport(LocalEmailSettings())
+    messages = []
+
+    async def capture(recipient, message):
+        messages.append(message)
+
+    monkeypatch.setattr(sender, "_alert", capture)
+    secret = secrets.token_hex(32)
+    asyncio.run(
+        sender.onboard(
+            "worker@example.org",
+            "approve",
+            SecretStr(secret),
+            {"name": "Example", "domain": "example.com", "role": "employee"},
+        )
+    )
+    assert "http://localhost:8765/#invite " in messages[0]
+    assert messages[0].endswith("\n\n" + secret)

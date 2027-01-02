@@ -106,7 +106,14 @@ export function useFounderNavigation(
         if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false);
       }}
     >
-      <Brand />
+      <button
+        className="homeBrand"
+        aria-label="EaseHR overview"
+        disabled={busy}
+        onClick={() => go("Overview")}
+      >
+        <Brand />
+      </button>
       <button
         type="button"
         className="founderToggle"

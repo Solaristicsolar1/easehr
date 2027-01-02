@@ -25,6 +25,10 @@ from easehr.database.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    onboarding_mode: Mapped[str] = mapped_column(
+        Text, server_default=text("'disabled'")
+    )
+    onboarding_revision: Mapped[int] = mapped_column(server_default=text("1"))
     vacancy_ai_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
     """Represent an organisation registered on EaseHR."""
 

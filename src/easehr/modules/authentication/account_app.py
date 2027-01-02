@@ -50,6 +50,7 @@ from easehr.modules.organisations import (
     location_groups,
     locations,
     onboarding,
+    onboarding_agent,
     partial_leave,
     policies,
     policy_answers,
@@ -627,6 +628,15 @@ async def dispatch(
                         "Content-Security-Policy": "default-src 'none'; sandbox",
                     },
                 )
+        elif path == "/onboarding-agent":
+            result = await onboarding_agent.operate(
+                service,
+                previous,
+                expected_session,
+                data,
+                getattr(request.app.state, "onboard", None),
+                getattr(request.app.state, "document_key", None),
+            )
         elif path.startswith("/onboarding/"):
             action = path.rsplit("/", 1)[1]
             if action not in onboarding.MODELS:

@@ -192,7 +192,14 @@ async def signup(service, action, request, send):
 
 
 async def operate(
-    service, cookie, action, data, send, *, expected_session: UUID | None = None
+    service,
+    cookie,
+    action,
+    data,
+    send,
+    *,
+    expected_session: UUID | None = None,
+    before_approve=None,
 ):
     request = MODELS[action].model_validate_json(data)
     if action in (
@@ -234,6 +241,10 @@ async def operate(
         if not identity:
             return None
         current, _, _ = identity
+        if before_approve is not None and (
+            action != "approve" or not await before_approve(db, current.id, request)
+        ):
+            return None
         if action == "add-position":
             return await db.scalar(
                 text("SELECT public.owner_workspace(:sid,:org,:dept,:job)"),
