@@ -293,3 +293,19 @@ async def test_vacancy_stream(draft, draft_provider, attendance_api, monkeypatch
     rows = [json.loads(line) for line in result.text.splitlines()]
     assert [e.get("stage") for e in rows] == ["draft", "validate", None]
     assert rows[-1]["status"] == 502 and "draft" not in rows[-1]
+
+
+async def test_draft_access_paused_before_delivery(
+    draft, draft_provider, monkeypatch, schedule_api
+):
+    fake = drafts.generate_json
+
+    async def pause(settings, payload):
+        result = await schedule_api("owner", "pause", "permissions")
+        assert result.json()["ai_enabled"] is False
+        return await fake(settings, payload)
+
+    monkeypatch.setattr(drafts, "generate_json", pause)
+    result = await draft()
+    assert result.status_code == 403
+    assert "Python" not in result.text

@@ -25,6 +25,7 @@ from easehr.database.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class Organisation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    vacancy_ai_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
     """Represent an organisation registered on EaseHR."""
 
     __tablename__ = "organisations"
@@ -1050,6 +1051,9 @@ class RecruitmentObservation(Base):
 
 
 class AccessPolicy(Base):
+    department: Mapped[str | None] = mapped_column(Text)
+    site: Mapped[str | None] = mapped_column(Text)
+    review: Mapped[bool] = mapped_column(server_default=text("false"))
     __tablename__ = "access_policies"
     __table_args__ = (UniqueConstraint("organisation_id", "label"),)
     organisation_id: Mapped[UUID] = mapped_column(
@@ -1082,6 +1086,8 @@ class PolicyGrant(Base):
 
 
 class PermissionLog(Base):
+    request_id: Mapped[UUID | None]
+    scope: Mapped[dict | None] = mapped_column(JSONB)
     rights: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     __tablename__ = "permission_log"
     id: Mapped[UUID] = mapped_column(
@@ -1093,5 +1099,32 @@ class PermissionLog(Base):
     member_id: Mapped[UUID | None]
     policy_id: Mapped[UUID | None]
     occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class PositionRequest(Base):
+    __tablename__ = "position_requests"
+    __table_args__ = (
+        UniqueConstraint("organisation_id", "member_id", "department", "title"),
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id", "policy_id"],
+            [
+                "policy_grants.organisation_id",
+                "policy_grants.member_id",
+                "policy_grants.policy_id",
+            ],
+            ondelete="CASCADE",
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    organisation_id: Mapped[UUID]
+    member_id: Mapped[UUID]
+    policy_id: Mapped[UUID]
+    department: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

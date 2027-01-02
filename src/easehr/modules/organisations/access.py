@@ -13,7 +13,7 @@ Name = Annotated[
     StringConstraints(
         strip_whitespace=True,
         min_length=1,
-        max_length=60,
+        max_length=100,
         pattern=r"^[\p{L}\p{M}\p{N} .,'&()/_-]+$",
     ),
 ]
@@ -24,8 +24,11 @@ class View(Company):
 
 
 class Create(Company):
+    department: Name | None = Field(default=None, max_length=80)
+    site: str | None = Field(default=None, min_length=1, max_length=32)
+    review: bool = False
     action: Literal["create"]
-    name: Name
+    name: Name = Field(max_length=60)
     rights: list[Right] = Field(min_length=1, max_length=4)
 
     @field_validator("rights")
@@ -49,14 +52,26 @@ class Remove(Company):
 
 class Position(Company):
     action: Literal["position"]
-    department: Name
+    department: Name = Field(max_length=80)
     title: Name
 
 
+class Decision(Company):
+    action: Literal["approve", "reject"]
+    ticket: UUID
+
+
+class Switch(Company):
+    action: Literal["pause", "resume"]
+
+
 INPUT = TypeAdapter(
-    Annotated[View | Create | Grant | Remove | Position, Field(discriminator="action")]
+    Annotated[
+        View | Create | Grant | Remove | Position | Decision | Switch,
+        Field(discriminator="action"),
+    ]
 )
-QUERY = "SELECT public.job_access(:sid,:company,:action,:policy,:member,:name,CAST(:rights AS text[]),:department,:title)"
+QUERY = "SELECT public.job_access(:sid,:company,:action,:policy,:member,:name,CAST(:rights AS text[]),:department,:title,:site,:review,:ticket)"
 
 
 def parameters(data):
@@ -71,5 +86,8 @@ def parameters(data):
             "rights",
             "department",
             "title",
+            "site",
+            "review",
+            "ticket",
         )
     }

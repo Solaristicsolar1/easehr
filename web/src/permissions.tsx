@@ -17,9 +17,28 @@ const actions = {
   "vacancy.draft": "Generate AI vacancy previews",
 };
 type Right = keyof typeof actions;
-type Policy = { id: string; name: string; rights: Right[]; members: string[] };
+type Policy = {
+  department: string | null;
+  site: string | null;
+  review: boolean;
+  id: string;
+  name: string;
+  rights: Right[];
+  members: string[];
+};
 type Access = {
   policies?: Policy[];
+  grants?: Omit<Policy, "members">[];
+  departments?: string[];
+  sites?: { code: string; name: string }[];
+  ai_enabled?: boolean;
+  queued?: boolean;
+  requests?: {
+    id: string;
+    member: string;
+    department: string;
+    title: string;
+  }[];
   rights: Right[];
   positions?: Position[];
   people?: number;
@@ -40,6 +59,8 @@ export function Permissions({
   const [data, setData] = useState<Access>();
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
+  const [scope, setScope] = useState("company");
+  const [create, setCreate] = useState(false);
   const [open, setOpen] = useState(false);
   async function request(
     action: string,
@@ -64,7 +85,9 @@ export function Permissions({
       )
         throw new Error();
       setData(result);
-      setMessage(success);
+      setMessage(
+        result.queued ? "Sent to the Root Owner for approval." : success,
+      );
       setOpen(false);
     } catch (error) {
       if (signal?.aborted) return;
@@ -86,6 +109,9 @@ export function Permissions({
     return () => controller.abort();
   }, [company.id, session]);
   if (!owner && !data?.rights.length && !message) return null;
+  const creators =
+    data?.grants?.filter((g) => g.rights.includes("positions.create")) ?? [];
+  const departments = [...new Set(creators.map((g) => g.department))];
   return (
     <section
       className="surface orgPanel permissionPanel"
@@ -99,7 +125,8 @@ export function Permissions({
         <p>
           Give people specific tasks without changing their company role.
           Removing a policy leaves their existing role and other policies in
-          place.
+          place. If two policies cover the same department, direct creation
+          takes priority over a request for approval.
         </p>
       )}
       {message && <p role="status">{message}</p>}
@@ -108,6 +135,87 @@ export function Permissions({
       )}
       {busy && <p role="status">Checking permissions…</p>}
       <fieldset disabled={busy}>
+        {data?.grants?.map((g) => (
+          <div key={g.id}>
+            <strong>
+              {g.name} · {g.department || g.site || "Whole company"}
+            </strong>
+            <p>
+              {g.rights.map((r) => actions[r]).join(", ")}
+              {g.review ? " · Owner approval required for new positions" : ""}
+            </p>
+          </div>
+        ))}
+        {data?.policies && (
+          <>
+            <div className="split">
+              <div>
+                <h3>AI vacancy previews</h3>
+                <p>
+                  {data.ai_enabled
+                    ? "Allowed for authorised people"
+                    : "Paused for everyone"}
+                </p>
+              </div>
+              <Button
+                onClick={() =>
+                  void request(
+                    data.ai_enabled ? "pause" : "resume",
+                    {},
+                    "AI setting updated.",
+                  )
+                }
+              >
+                {data.ai_enabled ? "Pause previews" : "Resume previews"}
+              </Button>
+            </div>
+            {!!data.requests?.length && (
+              <div>
+                <h3>Position requests</h3>
+                {data.requests.map((q) => (
+                  <article key={q.id}>
+                    <strong>
+                      {q.title} · {q.department}
+                    </strong>
+                    <span>
+                      Requested by{" "}
+                      {members.find((m) => m.id === q.member)?.name ?? q.member}{" "}
+                      · {q.member.slice(0, 8)}
+                    </span>
+                    <div className="split">
+                      <Button
+                        onClick={() =>
+                          void request(
+                            "reject",
+                            { ticket: q.id },
+                            "Request rejected.",
+                          )
+                        }
+                      >
+                        Reject request
+                      </Button>
+                      <Button
+                        className="solid"
+                        onClick={() =>
+                          void request(
+                            "approve",
+                            { ticket: q.id },
+                            "Position approved and created.",
+                          )
+                        }
+                      >
+                        Approve position
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            <Button onClick={() => void request("view")}>
+              Refresh requests
+            </Button>
+          </>
+        )}
         {data?.policies && (
           <>
             <div className="split">
@@ -115,7 +223,14 @@ export function Permissions({
                 {data.policies.length}{" "}
                 {data.policies.length === 1 ? "policy" : "policies"}
               </strong>
-              <Button className="solid" onClick={() => setOpen(!open)}>
+              <Button
+                className="solid"
+                onClick={() => {
+                  setOpen(!open);
+                  setScope("company");
+                  setCreate(false);
+                }}
+              >
                 {open ? (
                   "Cancel"
                 ) : (
@@ -137,7 +252,13 @@ export function Permissions({
                   }
                   void request(
                     "create",
-                    { name: form.get("name"), rights: form.getAll("rights") },
+                    {
+                      name: form.get("name"),
+                      rights: form.getAll("rights"),
+                      department: form.get("department"),
+                      site: form.get("site"),
+                      review: form.has("review"),
+                    },
                     "Policy created. Assign it to a person below.",
                   );
                 }}
@@ -151,16 +272,85 @@ export function Permissions({
                     placeholder="Hiring coordinator"
                   />
                 </label>
-                {Object.entries(actions).map(([id, label]) => (
-                  <label key={id} className="permissionChoice">
-                    <input type="checkbox" name="rights" value={id} />
-                    {label}
+                <label>
+                  Scope
+                  <select
+                    value={scope}
+                    onChange={(e) => {
+                      setScope(e.target.value);
+                      setCreate(false);
+                    }}
+                  >
+                    <option value="company">Whole company</option>
+                    <option value="department">One department</option>
+                    <option value="site">One work site</option>
+                  </select>
+                </label>
+                {scope === "department" && (
+                  <label>
+                    Department
+                    <select required name="department" defaultValue="">
+                      <option value="" disabled>
+                        Choose an existing department
+                      </option>
+                      {data.departments?.map((d) => (
+                        <option key={d}>{d}</option>
+                      ))}
+                    </select>
+                    Departments come from active positions in Onboarding.
                   </label>
-                ))}
-                <p>
-                  AI previews can send a fictional job brief to the configured
-                  provider. They cannot publish jobs or open applications.
-                </p>
+                )}
+                {scope === "site" && (
+                  <label>
+                    Work site
+                    <select required name="site" defaultValue="">
+                      <option value="" disabled>
+                        Choose an active site
+                      </option>
+                      {data.sites?.map((s) => (
+                        <option value={s.code} key={s.code}>
+                          {s.name} · {s.code}
+                        </option>
+                      ))}
+                    </select>
+                    Counts current primary site assignments only. Set up sites
+                    in Attendance.
+                  </label>
+                )}
+                {Object.entries(actions)
+                  .filter(
+                    ([id]) =>
+                      scope === "company" ||
+                      (scope === "department"
+                        ? id !== "vacancy.draft"
+                        : id === "people.count"),
+                  )
+                  .map(([id, label]) => (
+                    <label key={scope + id} className="permissionChoice">
+                      <input
+                        type="checkbox"
+                        name="rights"
+                        value={id}
+                        onChange={(e) => {
+                          if (id === "positions.create")
+                            setCreate(e.target.checked);
+                        }}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                {create && (
+                  <label className="permissionChoice">
+                    <input type="checkbox" name="review" defaultChecked />
+                    Require owner approval for new positions
+                  </label>
+                )}
+                {scope === "company" && (
+                  <p>
+                    AI previews can send a fictional job brief to the configured
+                    provider. They cannot publish jobs or open applications.
+                  </p>
+                )}
                 <Button className="solid" type="submit">
                   Save policy
                 </Button>
@@ -175,6 +365,17 @@ export function Permissions({
             {data.policies.map((p) => (
               <article key={p.id}>
                 <h3>{p.name}</h3>
+                <p>
+                  {p.department
+                    ? "Department · " + p.department
+                    : p.site
+                      ? "Site · " + p.site
+                      : "Whole company"}
+                  {p.rights.includes("positions.create") &&
+                    (p.review
+                      ? " · Owner approval required"
+                      : " · Direct creation")}
+                </p>
                 <ul>
                   {p.rights.map((r) => (
                     <li key={r}>{actions[r]}</li>
@@ -281,23 +482,33 @@ export function Permissions({
           >
             <label>
               Department
-              <input required name="department" maxLength={60} />
+              {departments.includes(null) ? (
+                <input required name="department" maxLength={80} />
+              ) : (
+                <select required name="department">
+                  {departments.map((d) => d && <option key={d}>{d}</option>)}
+                </select>
+              )}
             </label>
             <label>
               Job title
-              <input required name="title" maxLength={60} />
+              <input required name="title" maxLength={100} />
             </label>
-            <Button type="submit">Create position</Button>
+            <Button type="submit">Submit position</Button>
           </form>
         )}
-        {data?.rights.includes("vacancy.draft") && company.role !== "hr" && (
-          <VacancyDraft
-            company={company}
-            session={session}
-            lock={lock}
-            previewOnly
-          />
-        )}
+        {data?.rights.includes("vacancy.draft") &&
+          company.role !== "hr" &&
+          (data.ai_enabled ? (
+            <VacancyDraft
+              company={company}
+              session={session}
+              lock={lock}
+              previewOnly
+            />
+          ) : (
+            <p>AI vacancy previews are paused.</p>
+          ))}
       </fieldset>
     </section>
   );
