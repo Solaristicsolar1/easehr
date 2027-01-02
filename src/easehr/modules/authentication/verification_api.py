@@ -222,9 +222,9 @@ async def confirmation_page() -> HTMLResponse:
     return HTMLResponse(
         f"""<!doctype html><html lang="en"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Verify your email | EaseHR</title>
+        <title>Verify your email | EaseHive HR</title>
         <style>{_STYLE}</style>
-        <main><strong>EaseHR</strong><h1>Verify your email address</h1>
+        <main><strong>EaseHive HR</strong><h1>Verify your email address</h1>
         <p role="status" id="note">Enable JavaScript to verify your email.</p>
         <button disabled>Confirm my email</button></main>
         <script>{_SCRIPT}</script></html>""",

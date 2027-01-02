@@ -1,4 +1,5 @@
 import smtplib
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from email.headerregistry import Address
 from email.message import EmailMessage
@@ -11,7 +12,11 @@ from email_validator import EmailNotValidError, validate_email
 from pydantic import SecretStr
 
 from easehr.integrations.email.config import LocalEmailSettings
-from easehr.integrations.email.templates import verification_html, verification_text
+from easehr.integrations.email.templates import (
+    account_html,
+    verification_html,
+    verification_text,
+)
 from easehr.modules.authentication.email_verification import VerificationMail
 
 _LIMIT = CapacityLimiter(2)
@@ -34,7 +39,7 @@ def build_verification_message(
     )
 
     message = EmailMessage()
-    message["Subject"] = "Verify your EaseHR email"
+    message["Subject"] = "Verify your EaseHive HR email"
     message["From"] = str(settings.mail_from)
     message["To"] = Address(username=address.local_part, domain=address.domain)
     message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)
@@ -49,7 +54,13 @@ def build_verification_message(
 class LocalSmtpTransport:
     """Send email through a loopback SMTP capture service such as Mailpit."""
 
-    def __init__(self, settings: LocalEmailSettings) -> None:
+    def __init__(
+        self,
+        settings: LocalEmailSettings,
+        *,
+        account_sender: Callable[[str, str, str, str], Awaitable[None]] | None = None,
+    ) -> None:
+        self._account_sender = account_sender
         self._settings = settings
 
     async def __call__(self, mail: VerificationMail) -> None:
@@ -85,14 +96,16 @@ class LocalSmtpTransport:
         self, recipient: str, action: str, code: SecretStr, details: dict
     ) -> None:
         if action == "signup":
-            message = "Create your local EaseHR account. Only enter this code yourself on the signup page within 15 minutes. This cannot reset an existing account."
+            message = "Create your local EaseHive HR account. Only enter this code yourself on the signup page within 15 minutes. This cannot reset an existing account."
         elif action == "register" and details.get("personal"):
             message = f"Use this code within 30 minutes to create {details['name']} with your personal email. This does not verify a company domain. Never share the code."
         elif action == "register":
             message = f"Only if you authorise {details['applicant']} as the first Root Owner of {details['name']}, give that person this company code through a trusted channel within 30 minutes."
         else:
-            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Confirm the company and sender independently. Open http://localhost:8765/#invite on the computer running EaseHR. Use this email address and enter your invitation code yourself within 24 hours."
-        await self._alert(recipient, message + "\n\n" + code.get_secret_value())
+            message = f"You have an invitation from {details['name']} ({details['domain']}) for the role {details['role']}. Confirm the company and sender independently. Open http://localhost:8765/#invite on the computer running EaseHive HR. Use this email address and enter your invitation code yourself within 24 hours."
+        await self._alert(
+            recipient, message + "\n\n" + code.get_secret_value(), kind=action
+        )
 
     async def notify_security(self, recipient: str, reason: str, stage: str) -> None:
         if stage == "escalated":
@@ -111,7 +124,7 @@ class LocalSmtpTransport:
         await self._alert(
             recipient,
             message
-            + " Open EaseHR directly and check Security activity. Never share your password or codes.",
+            + " Open EaseHive HR directly and check Security activity. Never share your password or codes.",
         )
 
     async def notify_ownership(
@@ -138,30 +151,44 @@ class LocalSmtpTransport:
     async def candidate_code(self, recipient: str, code: SecretStr) -> None:
         await self._alert(
             recipient,
-            "Enter this code only on your EaseHR job application within 15 minutes. Never share it.\n\n"
+            "Enter this code only on your EaseHive HR job application within 15 minutes. Never share it.\n\n"
             + code.get_secret_value()
             + "\n",
             candidate=True,
         )
 
-    async def _alert(self, recipient: str, action: str, *, candidate=False) -> None:
+    async def _alert(
+        self, recipient: str, action: str, *, candidate=False, kind="security"
+    ) -> None:
         address = validate_email(recipient, check_deliverability=False)
-        message = EmailMessage()
-        message["Subject"] = (
-            "EaseHR application code" if candidate else "EaseHR account security alert"
+        subject = "EaseHive HR " + (
+            "application code"
+            if candidate
+            else {
+                "signup": "signup code",
+                "register": "company registration code",
+                "approve": "company invitation",
+                "security": "account security alert",
+            }[kind]
         )
+        body = action + (
+            "\nIgnore this email if you did not request a code."
+            if candidate or kind == "signup"
+            else "\nIf this was unexpected, contact your administrator immediately."
+        )
+        html = account_html(subject, body, invitation=kind == "approve")
+        if self._account_sender and not candidate:
+            await self._account_sender(address.normalized, subject, body, html)
+            return
+        message = EmailMessage()
+        message["Subject"] = subject
         message["From"] = str(self._settings.mail_from)
         message["To"] = Address(username=address.local_part, domain=address.domain)
         message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)
         message["Message-ID"] = make_msgid("easehr", "example.com")
-        message.set_content(
-            action
-            + (
-                "\nIgnore this email if you did not request a code."
-                if candidate
-                else "\nIf this was unexpected, contact your administrator immediately."
-            )
-        )
+        message.set_content(body)
+        if not candidate:
+            message.add_alternative(html, subtype="html")
         await to_thread.run_sync(self._send, message, limiter=_LIMIT)
 
     async def interview(
@@ -178,7 +205,7 @@ class LocalSmtpTransport:
             "cancellation": "cancelled",
             "reminder": "reminder",
         }[notice]
-        message["Subject"] = f"EaseHR practice interview {label}"
+        message["Subject"] = f"EaseHive HR practice interview {label}"
         message["From"] = str(self._settings.mail_from)
         message["To"] = Address(username=address.local_part, domain=address.domain)
         message["Date"] = format_datetime(datetime.now(UTC), usegmt=True)

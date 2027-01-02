@@ -153,7 +153,7 @@ function PairAuthenticator({ setup }: { setup: Setup }) {
         {manual ? (
           <>
             <p>
-              Choose <strong>Enter a setup key</strong>. Name it EaseHR and
+              Choose <strong>Enter a setup key</strong>. Name it EaseHive HR and
               choose <strong>Time based</strong>.
             </p>
             <code className="private" id="seed">
@@ -466,7 +466,7 @@ export default function Account() {
   return (
     <>
       <Head>
-        <title>{title + " · EaseHR"}</title>
+        <title>{title + " · EaseHive HR"}</title>
         <link rel="icon" href="/icon.svg" />
       </Head>
       <main className="access">
@@ -475,7 +475,7 @@ export default function Account() {
             {page === "sessions" ? (
               <a
                 className="homeBrand"
-                aria-label="EaseHR overview"
+                aria-label="EaseHive HR overview"
                 href="/companies#overview"
               >
                 <Brand />

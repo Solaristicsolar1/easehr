@@ -1,8 +1,10 @@
-# Where we left EaseHR
+# Where we left EaseHive HR
 
 Read this when resuming work. Update the checkpoint, open work and tests
 with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
+
+- **Phase 1.1** — [Resend and the EaseHive HR name](EASEHR_ENGINEERING_PROGRESS_87.md). Live inbox verification pending. See the [roadmap](../DEVELOPMENT_ROADMAP.md).
 
 - **Onboarding agent** — [Controls, policy retrieval, invitation links and logout](EASEHR_ENGINEERING_PROGRESS_86.md). Apply 0071_onboarding_agent and rebuild web. Local delivery only. Next, verify the owner and employee journey with a reviewer before hosted delivery.
 

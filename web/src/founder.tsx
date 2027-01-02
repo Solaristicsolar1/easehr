@@ -108,7 +108,7 @@ export function useFounderNavigation(
     >
       <button
         className="homeBrand"
-        aria-label="EaseHR overview"
+        aria-label="EaseHive HR overview"
         disabled={busy}
         onClick={() => go("Overview")}
       >
@@ -117,6 +117,7 @@ export function useFounderNavigation(
       <button
         type="button"
         className="founderToggle"
+        disabled={busy}
         aria-expanded={menu}
         aria-controls="founderLinks"
         onClick={() => setMenu(!menu)}

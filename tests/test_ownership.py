@@ -301,7 +301,7 @@ async def test_ownership_notice(team, monkeypatch):
     plan = await step("owner", "designate", send=mailer.notify_ownership)
     assert len(messages) == 4
     for message in messages:
-        body = message.get_content()
+        body = message.get_body(preferencelist=("plain",)).get_content()
         assert plan["plan_id"] in body and str(ids["nominee"]) in body
         assert "@example.com" not in body
 

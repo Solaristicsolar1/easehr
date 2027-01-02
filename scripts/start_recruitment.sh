@@ -16,6 +16,12 @@ if [[ ${1:-} == --create-key ]]; then
     echo 'Saved a new local application key. Back it up privately.'
     exit 0
 fi
+export EASEHR_EMAIL_PROVIDER=mailpit
+if [[ ${1:-} == --resend ]]; then
+    shift
+    export EASEHR_EMAIL_PROVIDER=resend
+    echo 'LIVE account email via Resend. Careers and interviews stay in Mailpit.'
+fi
 groq=false
 if [[ ${1:-} == --groq ]]; then
     shift
@@ -26,7 +32,7 @@ if [[ ${1:-} == --groq ]]; then
     fi
 fi
 if [[ $# -gt 1 || ( $# -eq 1 && ! $1 =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ) ]]; then
-    echo 'Usage: bash scripts/start_recruitment.sh [company-uuid]' >&2
+    echo 'Usage: bash scripts/start_recruitment.sh [--resend] [--groq] [company-uuid]' >&2
     exit 1
 fi
 if [[ -z ${EASEHR_APPLICATION_KEY:-} && -f "$key_file" ]]; then

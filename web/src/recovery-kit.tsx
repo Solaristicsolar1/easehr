@@ -14,7 +14,7 @@ export function RecoveryKit({
   function download() {
     const file = new Blob(
       [
-        "EaseHR recovery codes\nKeep private. Each code works once for authenticator recovery.\n\n",
+        "EaseHive HR recovery codes\nKeep private. Each code works once for authenticator recovery.\n\n",
         codes.join("\n"),
         "\n",
       ],
@@ -23,7 +23,7 @@ export function RecoveryKit({
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "EaseHR-recovery-codes.txt";
+    link.download = "EaseHiveHR-recovery-codes.txt";
     link.click();
     setAccessed(true);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);

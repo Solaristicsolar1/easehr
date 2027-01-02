@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Getting started · EaseHR Local</title>
+<title>Getting started · EaseHive HR Local</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eff5f3;color:#142e35;font:16px/1.5 system-ui,sans-serif}
 main{max-width:670px;margin:4vh auto;padding:clamp(18px,5vw,36px);background:white;border-radius:18px}
@@ -18,7 +18,7 @@ button:disabled{opacity:.55}section,article{border-top:1px solid #cfdfda;padding
 pre{background:#eff5f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
 </style>
 <main>
-<header><strong>EaseHR · Local test accounts</strong><a href="/login">Sign in</a></header>
+<header><strong>EaseHive HR · Local test accounts</strong><a href="/login">Sign in</a></header>
 <h1>Get started</h1>
 <nav aria-label="Onboarding">
 <button data-tab="signup">New account</button>
@@ -145,7 +145,7 @@ async function sendCompanies(){
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 submit('request',async()=>{
- await send('signup',{email:el('email').value});message('Check Mailpit for a setup code. It expires in 15 minutes.');
+ await send('signup',{email:el('email').value});message('Check your inbox for a setup code. It expires in 15 minutes.');
 });
 submit('setup',async()=>{
  const result=await send('setup',{code:el('proof').value});

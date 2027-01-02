@@ -135,7 +135,7 @@ async def check_session(page, owner=False):
             page.get_by_role("button", name="Send company code")
         ).to_be_visible()
         await page.get_by_text("Back").click()
-    await expect(page.locator("h1")).to_have_text("Welcome to EaseHR")
+    await expect(page.locator("h1")).to_have_text("Welcome to EaseHive HR")
     assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await page.get_by_role("button", name="Join a company").click()
     await expect(page.get_by_text("Review invitation", exact=True)).to_be_visible()
@@ -220,7 +220,7 @@ async def test_signup_and_totp(screen, server, account, expire):
         async with page.expect_download() as transfer:
             await page.get_by_text("Download recovery codes").click()
         download = await transfer.value
-        assert download.suggested_filename == "EaseHR-recovery-codes.txt"
+        assert download.suggested_filename == "EaseHiveHR-recovery-codes.txt"
         await page.get_by_text("View codes", exact=True).click()
         codes = await page.locator(".codes code").all_text_contents()
         assert (await download.path()).read_text().splitlines()[-10:] == codes

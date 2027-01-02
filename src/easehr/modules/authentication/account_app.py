@@ -18,8 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from easehr.core.config import MfaSettings
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations import r2
-from easehr.integrations.email.config import LocalEmailSettings
-from easehr.integrations.email.smtp import LocalSmtpTransport
+from easehr.integrations.email.resend import account_mailer
 from easehr.modules.authentication import clock, recovery
 from easehr.modules.authentication.login import (
     ORIGIN,
@@ -98,7 +97,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Local account service only")
     engine = create_database_engine(settings.database_url)
     try:
-        mailer = LocalSmtpTransport(LocalEmailSettings())
+        mailer = account_mailer(settings.environment)
         app.state.case_key = settings.case_key
         app.state.document_key = settings.document_key
         app.state.cv_store = applications.cv_store()

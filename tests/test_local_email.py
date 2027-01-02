@@ -107,7 +107,7 @@ def test_smtp_transport(clean_env, monkeypatch):
     }
     assert message["To"] == recipient
     assert message["From"] == "no-reply@example.com"
-    assert message["Subject"] == "Verify your EaseHR email"
+    assert message["Subject"] == "Verify your EaseHive HR email"
     assert message["Message-ID"]
 
     parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
@@ -189,7 +189,7 @@ def test_mailpit_delivery(clean_env, monkeypatch):
         body = response.json()
         token_present = raw in body["Text"] and raw in body["HTML"]
 
-    assert captured["Subject"] == "Verify your EaseHR email"
+    assert captured["Subject"] == "Verify your EaseHive HR email"
     assert token_present
 
 
@@ -210,7 +210,7 @@ def test_candidate_mailpit_delivery(clean_env, monkeypatch):
             for item in client.get("/api/v1/messages").json()["messages"]
             if any(address["Address"] == recipient for address in item["To"])
         )
-        assert captured["Subject"] == "EaseHR application code"
+        assert captured["Subject"] == "EaseHive HR application code"
         body = client.get(f"/api/v1/message/{captured['ID']}").json()
         delivered = code.get_secret_value() in body["Text"]
         assert delivered
@@ -271,7 +271,7 @@ def test_interview_mailpit(clean_env, monkeypatch):
             if any(a["Address"] == recipient for a in item["To"])
         ]
         assert len(captured) == 1
-        assert captured[0]["Subject"] == "EaseHR practice interview invitation"
+        assert captured[0]["Subject"] == "EaseHive HR practice interview invitation"
         assert (
             api.get(f"/api/v1/message/{captured[0]['ID']}").json()["Text"].strip()
             == body
@@ -282,7 +282,8 @@ def test_employee_link_separates_invitation_secret(clean_env, monkeypatch):
     sender = LocalSmtpTransport(LocalEmailSettings())
     messages = []
 
-    async def capture(recipient, message):
+    async def capture(recipient, message, *, kind):
+        assert kind == "approve"
         messages.append(message)
 
     monkeypatch.setattr(sender, "_alert", capture)

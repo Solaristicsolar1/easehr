@@ -1,9 +1,12 @@
-# EaseHR
+# EaseHive HR
 
-EaseHR is an Agentic AI Workforce Operations Platform being built as a
+EaseHive HR is an Agentic AI Workforce Operations Platform being built as a
 multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
+
+- [Try real account email on WSL](docs/EASEHR_ENGINEERING_PROGRESS_87.md)
+- [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
 - [Onboarding agent, invitation links and policy evidence](docs/EASEHR_ENGINEERING_PROGRESS_86.md)
 
@@ -157,7 +160,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Local email testing
 
-Mailpit captures EaseHR's outgoing email during local development without
+By default, Mailpit captures EaseHive HR's outgoing email during local development without
 delivering it to real recipients.
 
 Start PostgreSQL and Mailpit:

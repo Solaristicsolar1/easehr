@@ -400,14 +400,14 @@ export default function Companies() {
         ? active
         : view.company.name
       : welcome
-        ? "Welcome to EaseHR"
+        ? "Welcome to EaseHive HR"
         : busy && kind === "picker"
           ? "Opening your workspace…"
           : titles[kind];
   return (
     <>
       <Head>
-        <title>{title + " · EaseHR"}</title>
+        <title>{title + " · EaseHive HR"}</title>
         <link rel="icon" href="/icon.svg" />
       </Head>
       <main
@@ -432,7 +432,7 @@ export default function Companies() {
             <button
               className="homeBrand"
               disabled={busy}
-              aria-label="EaseHR overview"
+              aria-label="EaseHive HR overview"
               onClick={() => {
                 history.replaceState(history.state, "", "/companies#overview");
                 void run(() => picker());
@@ -699,9 +699,8 @@ export default function Companies() {
                     : view.personal === false
                       ? "Ask your company’s email administrator for the code sent to the postmaster."
                       : "Enter the company code you received."}{" "}
-                  For local testing, open Mailpit. The code expires in 30
-                  minutes. Verification makes you the owner and signs out your
-                  other browsers.
+                  Check your inbox. The code expires in 30 minutes. Verification
+                  makes you the owner and signs out your other browsers.
                 </p>
                 <Submit
                   label="Verify and create company"
@@ -1112,7 +1111,10 @@ export default function Companies() {
                 lock={lock}
                 sent={() =>
                   void run(() =>
-                    manage(view.company, "Invitation sent to the local inbox."),
+                    manage(
+                      view.company,
+                      "Invitation sent. Ask the recipient to check their inbox.",
+                    ),
                   )
                 }
                 view={view}
@@ -1220,7 +1222,7 @@ function ManagementPanel({
                 change(
                   "approve",
                   { id: review.id },
-                  "Invitation sent to the local inbox.",
+                  "Invitation sent. Ask the recipient to check their inbox.",
                 )
               }
               sent={sent}
@@ -1236,7 +1238,7 @@ function ManagementPanel({
                 change(
                   "approve",
                   { id: review.id },
-                  "Invitation sent to the local inbox.",
+                  "Invitation sent. Ask the recipient to check their inbox.",
                 )
               }
             >

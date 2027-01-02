@@ -143,7 +143,8 @@ export function PrivateReports({
               >
                 <p>
                   This report is linked to your account. Only your selected
-                  reviewer can open the text in EaseHR. Use fictional details.
+                  reviewer can open the text in EaseHive HR. Use fictional
+                  details.
                 </p>
                 <label>
                   Independent reviewer

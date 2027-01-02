@@ -425,7 +425,7 @@ async def test_browser_enrol_and_join(flow):
             await page.goto(ORIGIN + "/onboarding")
             await page.fill("#email", email)
             await page.click("#request button")
-            await page.get_by_text("Check Mailpit", exact=False).wait_for()
+            await page.get_by_text("Check your inbox", exact=False).wait_for()
             await page.fill("#proof", inbox["signup"][1])
             await page.click("#setup button")
             await page.wait_for_selector("#seed")
@@ -831,7 +831,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await page.context.clear_cookies()
             seed = token
             await page.goto(ORIGIN + "/")
-            await page.get_by_text("Welcome to EaseHR", exact=True).wait_for()
+            await page.get_by_text("Welcome to EaseHive HR", exact=True).wait_for()
 
         await enter(weak if totp_only else owner)
         await page.get_by_role("button", name="Register a company").click()
@@ -991,7 +991,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await page.get_by_label("Onboarding mode").select_option("autonomous")
         await page.get_by_text("Save onboarding mode").click()
         await expect(page.get_by_text("Onboarding settings saved.")).to_be_visible()
-        await nav.get_by_role("button", name="EaseHR overview").click()
+        await nav.get_by_role("button", name="EaseHive HR overview").click()
         await expect(page.get_by_text("Company snapshot", exact=True)).to_be_visible()
         await nav.get_by_role("button", name="Onboarding", exact=True).click()
         await page.get_by_role("button", name="Manage invitations").click()
@@ -1321,3 +1321,23 @@ async def test_founder_limit_survives_transfer_and_concurrent_requests(flow, acc
             {"uid": uid},
         )
         await savepoint.rollback()
+
+
+async def test_signup_delivery_privacy(flow, account):
+    post, _, _ = flow
+    address = f"{uuid4()}@example.org"
+    calls = []
+
+    async def blocked(recipient, *args):
+        calls.append(recipient)
+        raise OSError("Blocked")
+
+    # The flow fixture restores the original Starlette state.
+    app.state.onboard = blocked
+    response = await post("signup", {"email": address}, "")
+    assert response.status_code == 200 and response.json() == {"requested": True}
+    assert calls == [address]
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT 1 FROM signups WHERE email=:email"), {"email": address}
+        )

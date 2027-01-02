@@ -1247,7 +1247,7 @@ async def test_interview_conflict(
                 ]
                 assert len(captured) == 4
                 assert {msg["Subject"] for msg in captured} == {
-                    "EaseHR practice interview " + label
+                    "EaseHive HR practice interview " + label
                     for label in (
                         "confirmed",
                         "reminder",

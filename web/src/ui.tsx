@@ -16,9 +16,9 @@ export function Brand() {
         fill="currentColor"
         aria-hidden="true"
       >
-        <path d="M3 12C3 6 7 3 13 3h21c0 6-4 9-10 9zm0 11c0-6 4-9 10-9h15c0 6-4 9-10 9zm0 2h29c0 5-4 9-10 9H12c-5 0-9-4-9-9Z" />
+        <path d="M18 1 25 5v8l-7 4-7-4V5ZM9 16l7 4v8l-7 4-7-4v-8Zm18 0 7 4v8l-7 4-7-4v-8Z" />
       </svg>
-      EaseHR
+      EaseHive HR
     </div>
   );
 }

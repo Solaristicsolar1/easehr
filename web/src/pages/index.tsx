@@ -85,7 +85,7 @@ export default function Home() {
     <>
       <Head>
         <link rel="icon" href="/icon.svg" />
-        <title>{titles[step] + " · EaseHR"}</title>
+        <title>{titles[step] + " · EaseHive HR"}</title>
       </Head>
       <main>
         <section>
@@ -111,7 +111,7 @@ export default function Home() {
               ) : step === "confirm" ? (
                 "Only confirm if you requested this link. If you didn’t, close this page."
               ) : (
-                "Your email address is confirmed. You can close this page and return to EaseHR."
+                "Your email address is confirmed. You can close this page and return to EaseHive HR."
               )}
             </p>
             {step !== "done" && (

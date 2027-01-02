@@ -276,14 +276,14 @@ export default function Preview() {
   return (
     <>
       <Head>
-        <title>{page + " · EaseHR demo"}</title>
+        <title>{page + " · EaseHive HR demo"}</title>
         <link rel="icon" href="/icon.svg" />
       </Head>
       <main className={"desk" + (collapsed ? " compact" : "")}>
         <aside className="rail">
           <button
             className="homeBrand"
-            aria-label="EaseHR overview"
+            aria-label="EaseHive HR overview"
             onClick={() => go("Overview")}
           >
             <Brand />

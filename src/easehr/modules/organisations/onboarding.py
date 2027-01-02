@@ -109,6 +109,10 @@ def fingerprint(purpose, secret):
     return sha256((purpose + ":" + secret.get_secret_value()).encode()).digest()
 
 
+class SignupDeliveryError(Exception):
+    """Roll back undelivered codes before returning a generic response."""
+
+
 async def signup(service, action, request, send):
     async with service.sessions.begin() as db:
         now = await db.scalar(text("SELECT clock_timestamp()"))
@@ -140,7 +144,10 @@ async def signup(service, action, request, send):
                 )
             )
             await db.flush()
-            await send(address, "signup", secret, {})
+            try:
+                await send(address, "signup", secret, {})
+            except OSError:
+                raise SignupDeliveryError from None
             return {"requested": True}
         proof = fingerprint(action, request.code)
         pending = await db.scalar(
@@ -208,7 +215,10 @@ async def operate(
         "setup",
         "complete",
     ):
-        return await signup(service, action, request, send)
+        try:
+            return await signup(service, action, request, send)
+        except SignupDeliveryError:
+            return {"requested": True}
     params = {
         "action": action,
         "org": getattr(request, "organisation_id", None),
