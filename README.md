@@ -5,6 +5,8 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Open one workspace and assign permissions](docs/EASEHR_ENGINEERING_PROGRESS_84.md)
+
 - [Sign in with an authenticator and register one company](docs/EASEHR_ENGINEERING_PROGRESS_83.md). This replaces the earlier passkey instructions.
 
 - [Find your way around the founder dashboard](docs/EASEHR_ENGINEERING_PROGRESS_82.md)

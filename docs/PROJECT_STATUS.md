@@ -4,6 +4,8 @@ Read this when resuming work. Update the checkpoint, open work and tests
 with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
 
+- **Workspace and permissions** — [Direct entry, separate founder sections and delegated tasks](EASEHR_ENGINEERING_PROGRESS_84.md). Apply 0069_company_access and rebuild web. Test with two accounts. Next, add directory paging and company-specific scoping before wider rollout.
+
 - **Current sign-in** — [Authenticator MFA and one company per founder](EASEHR_ENGINEERING_PROGRESS_83.md). Apply 0068_authenticator and rebuild web. This replaces earlier passkey guidance. Verify existing authenticator access and plan recovery for key-only accounts before rollout.
 
 - **Founder dashboard** — [Navigation, company totals and access checks](EASEHR_ENGINEERING_PROGRESS_82.md). Rebuild the frontend. Next, test the owner and HR handoff with a real reviewer.

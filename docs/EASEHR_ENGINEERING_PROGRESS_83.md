@@ -23,8 +23,7 @@ of an email does not create a new account. The server checks your ownership
 and the creation history, even if you transfer the first company. It checks
 again when you submit the company code. Existing companies are kept.
 Different addresses on the same email service can each create a company.
-Invitations to other companies still work. An invitation grants only its own
-role in that company.
+After migration 0069, a member cannot join another company. See the [workspace guide](EASEHR_ENGINEERING_PROGRESS_84.md).
 
 ## What the owner can do
 

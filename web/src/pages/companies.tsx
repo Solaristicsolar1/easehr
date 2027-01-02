@@ -1,3 +1,4 @@
+import { Permissions } from "../permissions";
 import { FounderShortcuts, Snapshot, useFounderNavigation } from "../founder";
 import Head from "next/head";
 import { useEffect, useState, useRef, type ReactNode } from "react";
@@ -271,7 +272,9 @@ export default function Companies() {
   async function picker(note = "", landing = false, destination?: string) {
     const result = await companyPost(session.current, "list");
     setCompanies(result.companies);
-    setInvited(result.invited);
+    setInvited(
+      result.invited && !result.companies.length && !result.already_founded,
+    );
     setPersonalEmail(result.personal_email);
     setAlreadyFounded(result.already_founded);
     setCanRegister(result.can_register);
@@ -281,9 +284,13 @@ export default function Companies() {
       await directory(joined, note);
       return;
     }
-    if (landing && result.companies.length === 1) {
+    if (result.companies.length === 1) {
       await directory(result.companies[0]);
       return;
+    }
+    if (landing && !result.companies.length && !result.already_founded) {
+      if (location.hash === "#register") return open({ kind: "register" });
+      if (location.hash === "#join") return open({ kind: "join" });
     }
     open({ kind: "picker" }, note);
   }
@@ -293,9 +300,7 @@ export default function Companies() {
       const current = (await post("sessions")).sessions.find((s) => s.current);
       if (!current?.id) throw new AccessError(401);
       session.current = current.id;
-      await picker("", location.hash === "#home");
-      if (location.hash === "#register") open({ kind: "register" });
-      if (location.hash === "#join") open({ kind: "join" });
+      await picker("", true);
     });
     function restore(e: PageTransitionEvent) {
       if (e.persisted) location.reload();
@@ -376,7 +381,7 @@ export default function Companies() {
     await manage(company, msg);
   }
   const founder = view.kind === "directory" && view.owner ? view.company : null;
-  const { nav, go } = useFounderNavigation(
+  const { nav, go, active } = useFounderNavigation(
     founder,
     view.kind === "directory" ? view.recordCheck : "expired",
     practice,
@@ -390,7 +395,9 @@ export default function Companies() {
     !!session.current;
   const title =
     "company" in view
-      ? view.company.name
+      ? founder && active !== "Overview"
+        ? active
+        : view.company.name
       : welcome
         ? "Welcome to EaseHR"
         : busy && kind === "picker"
@@ -399,7 +406,7 @@ export default function Companies() {
   return (
     <>
       <Head>
-        <title>Company access · EaseHR</title>
+        <title>{title + " · EaseHR"}</title>
         <link rel="icon" href="/icon.svg" />
       </Head>
       <main
@@ -409,7 +416,7 @@ export default function Companies() {
       >
         {nav}
         <div className="toolbar split">
-          {founder ? (
+          {kind === "directory" && companies.length > 1 ? (
             <button
               className="switchCompany"
               disabled={busy}
@@ -418,6 +425,8 @@ export default function Companies() {
               <ArrowLeft size={16} />
               All companies
             </button>
+          ) : founder ? (
+            <strong>{founder.name}</strong>
           ) : (
             <Brand />
           )}
@@ -431,15 +440,24 @@ export default function Companies() {
         </div>
         <div className="orgBody">
           <fieldset disabled={busy}>
-            {!founder && kind !== "picker" && kind !== "blocked" && (
-              <button className="link" onClick={() => void run(() => picker())}>
-                <ArrowLeft size={16} />
-                All companies
-              </button>
-            )}
+            {!founder &&
+              kind !== "directory" &&
+              kind !== "agreements" &&
+              kind !== "picker" &&
+              kind !== "blocked" && (
+                <button
+                  className="link"
+                  onClick={() => void run(() => picker())}
+                >
+                  <ArrowLeft size={16} />
+                  {companies.length === 1 ? "Company overview" : "Back"}
+                </button>
+              )}
             <div
               className="orgHeading"
-              data-founder={founder ? "Overview" : undefined}
+              data-founder={
+                founder && active === "Overview" ? active : undefined
+              }
               tabIndex={-1}
             >
               <h1 ref={heading} tabIndex={-1}>
@@ -447,7 +465,7 @@ export default function Companies() {
               </h1>
               {"company" in view && (
                 <p>
-                  {role(view.company.role)} · {titles[kind]}
+                  {role(view.company.role)} · {founder ? active : titles[kind]}
                 </p>
               )}
               {kind === "picker" && !busy && (
@@ -490,7 +508,12 @@ export default function Companies() {
                 <a href="/#security">Return to your account</a> to continue.
               </p>
             )}
-            {welcome && (
+            {welcome && alreadyFounded && (
+              <p>
+                Contact your company administrator to check your membership.
+              </p>
+            )}
+            {welcome && !alreadyFounded && (
               <div className="surface welcomePanel">
                 <div className="panorama" aria-hidden="true" />
                 <div className="welcomeChoices">
@@ -540,21 +563,6 @@ export default function Companies() {
                   {error && (
                     <button className="link" onClick={() => location.reload()}>
                       Refresh
-                    </button>
-                  )}
-                </div>
-                <div className="surface orgActions">
-                  <div className="panorama" />
-                  <button onClick={() => open({ kind: "join" })}>
-                    <MailPlus size={20} />
-                    Join with a code
-                    <ChevronRight size={16} />
-                  </button>
-                  {!alreadyFounded && (
-                    <button onClick={() => open({ kind: "register" })}>
-                      <Building2 size={20} />
-                      Register a company
-                      <ChevronRight size={16} />
                     </button>
                   )}
                 </div>
@@ -755,136 +763,159 @@ export default function Companies() {
                 </Button>
               </div>
             )}
-            {view.kind === "directory" && view.owner && (
-              <section
-                className="surface orgPanel ownerSummary"
-                aria-label="Company snapshot"
-              >
-                <Snapshot
-                  data={view.owner}
-                  go={go}
-                  refresh={() => void run(() => directory(view.company))}
-                />
-                <details data-founder="Onboarding" tabIndex={-1}>
-                  <summary>
-                    View and add positions <ChevronDown size={16} aria-hidden />
-                  </summary>
-                  {view.owner.positions === 0 ? (
-                    <p>
-                      Start with a job title and department. This won’t publish
-                      a vacancy or invite anyone.
-                    </p>
+            {view.kind === "directory" &&
+              view.owner &&
+              (active === "Onboarding" || active === "Overview") && (
+                <section
+                  className="surface orgPanel ownerSummary"
+                  aria-label={
+                    active === "Overview" ? "Company snapshot" : "Positions"
+                  }
+                >
+                  {active === "Overview" ? (
+                    <Snapshot
+                      data={view.owner}
+                      go={go}
+                      refresh={() => void run(() => directory(view.company))}
+                    />
                   ) : (
                     <>
-                      {view.owner.positions > 10 && (
-                        <p>Showing the first 10 positions by department.</p>
-                      )}
-                      <ul>
-                        {view.owner.roles.map((item) => (
-                          <li key={JSON.stringify(item)}>
-                            {item.title} · {item.department}
-                          </li>
-                        ))}
-                      </ul>
+                      {" "}
+                      <details open>
+                        <summary>
+                          View and add positions{" "}
+                          <ChevronDown size={16} aria-hidden />
+                        </summary>
+                        {view.owner.positions === 0 ? (
+                          <p>
+                            Start with a job title and department. This won’t
+                            publish a vacancy or invite anyone.
+                          </p>
+                        ) : (
+                          <>
+                            {view.owner.positions > 10 && (
+                              <p>
+                                Showing the first 10 positions by department.
+                              </p>
+                            )}
+                            <ul>
+                              {view.owner.roles.map((item) => (
+                                <li key={JSON.stringify(item)}>
+                                  {item.title} · {item.department}
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                        <Submit
+                          label="Create position"
+                          save={(f) =>
+                            void run(async () => {
+                              const updated = await companyPost(
+                                session.current,
+                                "add-position",
+                                {
+                                  organisation_id: view.company.id,
+                                  department: text(f, "department"),
+                                  title: text(f, "title"),
+                                },
+                              );
+                              open(
+                                { ...view, owner: updated },
+                                updated.added
+                                  ? "Position created."
+                                  : "That position already exists or was archived.",
+                              );
+                            })
+                          }
+                        >
+                          <label>
+                            Department
+                            <input
+                              required
+                              name="department"
+                              maxLength={80}
+                              placeholder="Operations"
+                            />
+                          </label>
+                          <label>
+                            Job title
+                            <input
+                              required
+                              name="title"
+                              maxLength={100}
+                              placeholder="Coordinator"
+                            />
+                          </label>
+                        </Submit>
+                      </details>
+                      <button
+                        className="founderInvites"
+                        onClick={() => go("Settings")}
+                      >
+                        Invitation access <ArrowRight size={16} />
+                      </button>
                     </>
                   )}
-                  <Submit
-                    label="Create position"
-                    save={(f) =>
-                      void run(async () => {
-                        const updated = await companyPost(
-                          session.current,
-                          "add-position",
-                          {
-                            organisation_id: view.company.id,
-                            department: text(f, "department"),
-                            title: text(f, "title"),
-                          },
-                        );
-                        open(
-                          { ...view, owner: updated },
-                          updated.added
-                            ? "Position created."
-                            : "That position already exists or was archived.",
-                        );
-                      })
-                    }
-                  >
-                    <label>
-                      Department
-                      <input
-                        required
-                        name="department"
-                        maxLength={80}
-                        placeholder="Operations"
-                      />
-                    </label>
-                    <label>
-                      Job title
-                      <input
-                        required
-                        name="title"
-                        maxLength={100}
-                        placeholder="Coordinator"
-                      />
-                    </label>
-                  </Submit>
-                </details>
-                <button
-                  className="founderInvites"
-                  onClick={() => go("Settings")}
-                >
-                  Invitation access <ArrowRight size={16} />
-                </button>
-              </section>
-            )}
+                </section>
+              )}
             {view.kind === "directory" && (
               <div className="orgGrid">
-                <div
-                  data-founder={founder ? "Employees" : undefined}
-                  tabIndex={-1}
-                  className="surface orgPanel founderPeople"
-                >
-                  <h2>People you can see</h2>
-                  {view.recordCheck !== "recent" && (
-                    <p className="orgNote">
-                      To open agreement history or private documents, sign in
-                      again and open the record within five minutes.{" "}
-                      <a href={practice ? "/" : "/#security"}>
-                        {practice ? "Switch role" : "Open account security"}
-                      </a>
-                    </p>
-                  )}
-                  {view.members.map((m) => (
-                    <Entry
-                      key={m.id}
-                      name={m.name}
-                      choose={
-                        view.recordCheck === "recent" &&
-                        (view.company.scope === "self" ||
-                          (view.company.role === "hr" &&
-                            view.company.scope === "directory") ||
-                          (view.company.role === "root_owner" &&
-                            (m.role === "employee" ||
-                              m.role === "root_owner")) ||
-                          (view.company.scope === "team" &&
-                            m.role === view.company.role))
-                          ? () => void run(() => agreements(view.company, m))
-                          : undefined
-                      }
-                      detail={
-                        (m.role ? role(m.role) : "Team member") +
-                        (["roles", "directory"].includes(view.company.scope)
-                          ? " · " + m.id
-                          : "")
-                      }
-                    />
-                  ))}
-                  {view.members.length === 100 && (
-                    <p>Showing the first 100 people.</p>
-                  )}
-                </div>
-                {founder && <FounderShortcuts go={go} />}
+                {(!founder || active === "Employees") && (
+                  <div tabIndex={-1} className="surface orgPanel founderPeople">
+                    <h2>People you can see</h2>
+                    {view.recordCheck !== "recent" && (
+                      <p className="orgNote">
+                        To open agreement history or private documents, sign in
+                        again and open the record within five minutes.{" "}
+                        <a href={practice ? "/" : "/#security"}>
+                          {practice ? "Switch role" : "Open account security"}
+                        </a>
+                      </p>
+                    )}
+                    {view.members.map((m) => (
+                      <Entry
+                        key={m.id}
+                        name={m.name}
+                        choose={
+                          view.recordCheck === "recent" &&
+                          (view.company.scope === "self" ||
+                            (view.company.role === "hr" &&
+                              view.company.scope === "directory") ||
+                            (view.company.role === "root_owner" &&
+                              (m.role === "employee" ||
+                                m.role === "root_owner")) ||
+                            (view.company.scope === "team" &&
+                              m.role === view.company.role))
+                            ? () => void run(() => agreements(view.company, m))
+                            : undefined
+                        }
+                        detail={
+                          (m.role ? role(m.role) : "Team member") +
+                          (["roles", "directory"].includes(view.company.scope)
+                            ? " · " + m.id
+                            : "")
+                        }
+                      />
+                    ))}
+                    {view.members.length === 100 && (
+                      <p>Showing the first 100 people.</p>
+                    )}
+                  </div>
+                )}
+                {founder && active === "Overview" && (
+                  <FounderShortcuts go={go} />
+                )}
+                {((founder && active === "Permissions") ||
+                  (!founder && view.recordCheck === "recent")) && (
+                  <Permissions
+                    key={view.company.id}
+                    company={view.company}
+                    members={view.members}
+                    session={session.current}
+                    lock={lock}
+                  />
+                )}
                 <div className="dashboardDetails">
                   {view.recordCheck === "recent" &&
                     (view.company.role === "employee" ||
@@ -936,6 +967,7 @@ export default function Companies() {
                       </section>
                     )}
                   <CompanyOverview
+                    section={founder ? active : undefined}
                     ownerCheck={founder ? view.recordCheck : undefined}
                     members={view.members}
                     review={(member) =>

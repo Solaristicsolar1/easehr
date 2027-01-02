@@ -16,6 +16,7 @@ import pytest
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from playwright.async_api import async_playwright, expect
 from sqlalchemy import text
+from workspace_ui import enter_company
 
 from easehr.modules.authentication import recovery
 from easehr.modules.authentication.login import ORIGIN
@@ -133,12 +134,12 @@ async def check_session(page, owner=False):
         await expect(
             page.get_by_role("button", name="Send company code")
         ).to_be_visible()
-        await page.get_by_text("All companies").click()
+        await page.get_by_text("Back").click()
     await expect(page.locator("h1")).to_have_text("Welcome to EaseHR")
     assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     await page.get_by_role("button", name="Join a company").click()
     await expect(page.get_by_text("Review invitation", exact=True)).to_be_visible()
-    await page.get_by_text("All companies").click()
+    await page.get_by_text("Back").click()
     await page.get_by_role("button", name="Register a company").click()
     await expect(page.locator("input[name=name]")).to_be_visible()
     await page.get_by_role("link", name="Account security").click()
@@ -383,7 +384,7 @@ async def test_contract_reminder_queue(
         )
         await screen.set_viewport_size({"width": 390, "height": 844})
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Attendance")
         reminder = screen.get_by_role("button", name="View agreement", exact=False)
         await expect(reminder).to_contain_text("Overdue")
         assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -418,21 +419,15 @@ async def test_workspace_landing(screen, workforce, companies):
         await screen.goto(ORIGIN + "/")
         if role == "hr":
             await expect(screen.locator("h1").first).to_have_text("Green Farm")
-            await screen.get_by_text("All companies").click()
+            await screen.wait_for_load_state("networkidle")
+            await expect(screen.get_by_text("Join with a code")).to_have_count(0)
+            continue
         else:
             await expect(
                 screen.get_by_role("button", name="Blue School")
             ).to_be_visible()
         await expect(screen.get_by_role("button", name="Green Farm")).to_be_visible()
-        if role == "hr":
-            assert not await screen.get_by_role("button", name="Red Club").count()
-        if role == "owner":
-            await expect(
-                screen.get_by_role("button", name="Register a company")
-            ).to_have_count(0)
-            continue
-        await screen.get_by_role("button", name="Register a company").click()
-        await expect(screen.get_by_text("Send company code")).to_be_visible()
+        await expect(screen.get_by_text("Register a company")).to_have_count(0)
 
 
 async def test_attendance_dashboard(screen, workforce, companies):
@@ -450,7 +445,7 @@ async def test_attendance_dashboard(screen, workforce, companies):
             ]
         )
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Attendance")
         await screen.get_by_role("button", name="View attendance setup").click()
 
     await screen.set_viewport_size({"width": 390, "height": 844})
@@ -499,7 +494,7 @@ async def test_location_group_dashboard(screen, workforce, locations):
     )
     await screen.set_viewport_size({"width": 390, "height": 844})
     await screen.goto(ORIGIN + "/companies")
-    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await enter_company(screen, "Attendance")
     await screen.get_by_label("Group code").fill("west")
     await screen.get_by_role("button", name="Open or start group").click()
     codes = screen.get_by_label("Site codes")
@@ -564,7 +559,7 @@ async def test_site_access_dashboard(screen, workforce, locations, companies, ac
             ]
         )
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Attendance")
         if role != "self":
             label = {
                 "owner": "Branch manager",
@@ -626,7 +621,7 @@ async def test_geofence_dashboard(screen, workforce, locations):
     )
     await screen.set_viewport_size({"width": 390, "height": 844})
     await screen.goto(ORIGIN + "/companies")
-    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await enter_company(screen, "Attendance")
     await screen.get_by_role("button", name="Load geofence settings").click()
     await screen.get_by_label("Company geofencing").select_option("yes")
     await screen.get_by_label("Radius in metres").fill("200")
@@ -675,7 +670,7 @@ async def test_schedule_dashboard(screen, workforce, companies, locations):
             ]
         )
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Attendance")
         if role == "hr":
             await screen.get_by_label("Employee schedule").select_option(
                 str(companies[-1])
@@ -717,7 +712,7 @@ async def test_recurring_dashboard(screen, workforce, companies, locations):
     )
     await screen.set_viewport_size({"width": 390, "height": 844})
     await screen.goto(ORIGIN + "/companies")
-    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await enter_company(screen, "Attendance")
     await screen.get_by_text("Company holidays", exact=True).click()
     await screen.get_by_label("Holiday date").fill(day(9))
     await screen.get_by_role("button", name="Check holiday").click()
@@ -763,7 +758,7 @@ async def test_official_duty_dashboard(screen, workforce, companies):
             ]
         )
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Attendance")
         if role == "hr":
             await screen.get_by_label("Duty employee").select_option(str(companies[-1]))
         await screen.get_by_role("button", name="View duties").click()
@@ -848,7 +843,7 @@ async def test_partial_leave_dashboard(
                 ]
             )
             await screen.goto(ORIGIN + "/companies")
-            await screen.get_by_role("button", name="Green Farm", exact=False).click()
+            await enter_company(screen, "Attendance")
             await screen.get_by_label("Year").select_option(str(year))
             await screen.get_by_text("Partial-day leave", exact=True).click()
             await screen.get_by_role("button", name="View partial leave").click()
@@ -1057,7 +1052,7 @@ async def test_remote_clock_dashboard(screen, clock_user, workforce):
     await screen.set_viewport_size({"width": 390, "height": 844})
     await screen.emulate_media(color_scheme="dark")
     await screen.goto(ORIGIN + "/companies")
-    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await enter_company(screen, "Attendance")
     await screen.get_by_role("button", name="View attendance setup").click()
     for action in ["in", "out"]:
         await screen.get_by_role("button", name="Check work clock").click()
@@ -1206,8 +1201,7 @@ async def test_vacancy_preview(
             ]
         )
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
-        await expect(screen.get_by_role("button", name="All companies")).to_be_visible()
+        await enter_company(screen, "Recruitment")
 
     panel = screen.get_by_role("region", name="Vacancy drafting")
     await open_company("self")
@@ -1552,9 +1546,8 @@ async def test_vacancy_preview(
     await queue.get_by_text("Hide applications").click()
     await expect(queue.get_by_text("Practice Ada")).to_have_count(0)
     assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    await screen.get_by_role("button", name="All companies").click()
-    await expect(panel).to_have_count(0)
-    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await screen.goto(ORIGIN + "/companies")
+    await enter_company(screen, "Recruitment")
     await expect(panel.get_by_label("Job brief")).to_have_value("")
     await expect(panel.get_by_role("article")).to_have_count(0)
     await finish(screen.context.browser)
@@ -1579,7 +1572,7 @@ async def test_file_access_dashboard(screen, workforce, account, companies):
 
     async def open_rules():
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Documents")
         await panel.get_by_role("button", name="Review file permissions").click()
 
     try:
@@ -1639,7 +1632,7 @@ async def mobile_library(screen, server, policy_library, workforce, monkeypatch)
             ]
         )
         await screen.goto(ORIGIN + "/companies")
-        await screen.get_by_role("button", name="Green Farm", exact=False).click()
+        await enter_company(screen, "Company policies")
         await panel.get_by_role("button", name="Open policy library").click()
 
     return panel, open_as
@@ -2021,7 +2014,7 @@ async def test_vacancy_manual_review(
         ]
     )
     await screen.goto(ORIGIN + "/companies")
-    await screen.get_by_role("button", name="Green Farm", exact=False).click()
+    await enter_company(screen, "Recruitment")
     queue = screen.get_by_role("region", name="Vacancy reviews")
     await queue.get_by_role("button", name="Write a vacancy").click()
     await queue.get_by_label("Job title").fill("Farm supervisor")
@@ -2109,3 +2102,41 @@ async def test_passkey_finish_rejects_missing_proof(server, mfa, route):
         reply = await api.post(BASE + route, json={}, headers={"origin": ORIGIN})
         assert reply.status_code == 403
         assert "set-cookie" not in reply.headers
+
+
+async def test_permissions_handoff(screen, workforce, companies):
+    async def sign_in(role):
+        await screen.context.add_cookies(
+            [
+                {
+                    "name": COOKIE,
+                    "value": workforce[-1][role],
+                    "url": "https://localhost/",
+                    "secure": True,
+                    "httpOnly": True,
+                    "sameSite": "Strict",
+                }
+            ]
+        )
+        await screen.goto(ORIGIN + "/companies")
+        await enter_company(screen, "Permissions")
+
+    await sign_in("owner")
+    panel = screen.get_by_role("region", name="Company permissions")
+    await panel.get_by_text("Create policy", exact=True).click()
+    await panel.get_by_label("Policy name").fill("Branch coordinator")
+    await panel.get_by_label("View active headcount").check()
+    await panel.get_by_label("Generate AI vacancy previews").check()
+    await panel.get_by_text("Save policy", exact=True).click()
+    await panel.get_by_label("Assign Branch coordinator to").select_option(
+        str(companies[3])
+    )
+    await panel.get_by_text("Assign policy", exact=True).click()
+    await expect(panel.get_by_text("Policy assigned.")).to_be_visible()
+    await sign_in("self")
+    assigned = screen.get_by_role("region", name="Assigned tasks")
+    await expect(assigned).to_contain_text("Active people")
+    await expect(assigned.get_by_label("Job brief")).to_be_visible()
+    await expect(assigned.get_by_text("Open reviews")).to_have_count(0)
+    await expect(panel).to_have_count(0)
+    await screen.unroute_all(behavior="wait")

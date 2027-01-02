@@ -1327,3 +1327,49 @@
     font-size: 13px;
   }
 }
+
+.founderDesk .orgGrid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.founderDesk .toolbar > strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.permissionPanel {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.permissionPanel fieldset,
+.permissionPanel form,
+.permissionPanel article {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.permissionPanel form,
+.permissionPanel article {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.permissionPanel .permissionChoice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.permissionPanel .permissionChoice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.permissionPanel .split {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.permissionPanel ul {
+  padding-left: 20px;
+  line-height: 1.8;
+  margin: 0;
+}

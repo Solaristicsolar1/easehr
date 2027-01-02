@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import text
+from workspace_ui import enter_company
 
 from easehr.core.config import MfaSettings
 from easehr.modules.authentication.account_app import app
@@ -454,7 +455,7 @@ async def test_company_document_flow(files, workforce, companies, mfa):
 
             async def open_company():
                 await page.goto(ORIGIN + "/companies")
-                await page.get_by_role("button", name="Green Farm", exact=False).click()
+                await enter_company(page, "Documents")
 
             await open_company()
             await page.get_by_role("combobox", name="Worker", exact=True).select_option(

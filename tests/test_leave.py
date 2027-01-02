@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+from workspace_ui import enter_company
 
 from easehr.modules.authentication.sessions import COOKIE
 
@@ -427,7 +428,7 @@ async def test_company_dashboard_respects_leave_permissions(
         try:
             await page.route("**/*", bridge)
             await page.goto(ORIGIN + "/companies")
-            await page.get_by_role("button", name="Green Farm", exact=False).click()
+            await enter_company(page, "Leave management")
             await page.get_by_label("Year").select_option(str(YEAR))
             await expect(
                 page.get_by_role("list", name="Leave requests")
@@ -444,7 +445,7 @@ async def test_company_dashboard_respects_leave_permissions(
             await page.get_by_role("button", name="Approve", exact=True).click()
             await expect(page.get_by_text("Decision saved.")).to_be_visible()
             await page.get_by_role("link", name="Back to companies").click()
-            await page.get_by_role("button", name="Green Farm", exact=False).click()
+            await enter_company(page, "Leave management")
             await expect(
                 page.get_by_role("link", name="Review team requests")
             ).to_be_visible()
@@ -457,7 +458,7 @@ async def test_company_dashboard_respects_leave_permissions(
                 0
             )
             await page.reload()
-            await page.get_by_role("button", name="Green Farm", exact=False).click()
+            await enter_company(page, "Leave management")
             await page.get_by_role("button", name="Ada", exact=False).click()
             await expect(
                 page.get_by_role("heading", name="Ada · Agreement history")

@@ -213,6 +213,10 @@ async def companies(account):
     finally:
         async with owner.begin() as db:
             ids = {"ids": [green, blue, red]}
+            for table in ("access_policies", "permission_log", "positions"):
+                await db.execute(
+                    text(f"DELETE FROM {table} WHERE organisation_id=ANY(:ids)"), ids
+                )
             await db.execute(
                 text("DELETE FROM clock_events WHERE organisation_id=ANY(:ids)"), ids
             )

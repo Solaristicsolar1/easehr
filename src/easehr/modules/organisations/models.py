@@ -1047,3 +1047,51 @@ class RecruitmentObservation(Base):
     detected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class AccessPolicy(Base):
+    __tablename__ = "access_policies"
+    __table_args__ = (UniqueConstraint("organisation_id", "label"),)
+    organisation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organisations.id"), primary_key=True
+    )
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    label: Mapped[str] = mapped_column(Text)
+    rights: Mapped[list[str]] = mapped_column(ARRAY(Text))
+
+
+class PolicyGrant(Base):
+    __tablename__ = "policy_grants"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organisation_id", "member_id"],
+            ["memberships.organisation_id", "memberships.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organisation_id", "policy_id"],
+            ["access_policies.organisation_id", "access_policies.id"],
+            ondelete="CASCADE",
+        ),
+    )
+    organisation_id: Mapped[UUID] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(primary_key=True)
+    policy_id: Mapped[UUID] = mapped_column(primary_key=True)
+
+
+class PermissionLog(Base):
+    rights: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    __tablename__ = "permission_log"
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    organisation_id: Mapped[UUID]
+    actor: Mapped[UUID]
+    operation: Mapped[str] = mapped_column(Text)
+    member_id: Mapped[UUID | None]
+    policy_id: Mapped[UUID | None]
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

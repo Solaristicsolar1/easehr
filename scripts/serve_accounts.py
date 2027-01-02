@@ -61,6 +61,7 @@ async def account_action(request: Request, operation: str):
 
 
 COMPANY_ACTIONS = {
+    "permissions": "/permissions",
     "add-position": "/onboarding/add-position",
     "list": "/companies",
     "directory": "/directory",

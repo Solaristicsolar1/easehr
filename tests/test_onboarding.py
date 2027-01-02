@@ -70,6 +70,8 @@ async def flow(account, mfa, monkeypatch):
                 )
                 if org:
                     for stmt in (
+                        "DELETE FROM access_policies WHERE organisation_id=:org",
+                        "DELETE FROM permission_log WHERE organisation_id=:org",
                         "DELETE FROM invitations WHERE organisation_id=:org",
                         "DELETE FROM memberships WHERE organisation_id=:org",
                         "DELETE FROM positions WHERE organisation_id=:org",
@@ -180,6 +182,30 @@ async def test_first_day(flow, account, caplog):
     }
     assert "signup" not in inbox
     cookie, uid = await signup(flow, email, "employee")
+    # Even a valid pending code must stop working if another company was joined.
+    other = {"org": uuid4(), "uid": uid}
+    async with account[1].begin() as db:
+        await db.execute(
+            text("INSERT INTO organisations(id,name) VALUES(:org,'Other')"), other
+        )
+        await db.execute(
+            text(
+                "INSERT INTO memberships(organisation_id,user_id,role,display_name) VALUES(:org,:uid,'employee','Ben')"
+            ),
+            other,
+        )
+    try:
+        for action in ("preview", "accept"):
+            assert (await post(action, {"code": code}, cookie)).status_code == 403
+        assert (
+            await post("register", {"name": "Another", "display_name": "Ben"}, cookie)
+        ).status_code == 403
+    finally:
+        async with account[1].begin() as db:
+            await db.execute(
+                text("DELETE FROM memberships WHERE organisation_id=:org"), other
+            )
+            await db.execute(text("DELETE FROM organisations WHERE id=:org"), other)
     assert (
         await post("join-policy", {**org, "required": True}, cookie)
     ).status_code == 403
@@ -848,6 +874,19 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await expect(
                 page.get_by_role("region", name="Vacancy drafting")
             ).to_be_visible()
+            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            await expect(
+                page.get_by_text("Company snapshot", exact=True)
+            ).to_have_count(0)
+            await expect(nav.locator("[aria-current=page]")).to_have_text("Recruitment")
+            await page.go_back()
+            await expect(
+                page.get_by_text("Company snapshot", exact=True)
+            ).to_be_visible()
+            await page.go_forward()
+            await expect(
+                page.get_by_role("region", name="Vacancy drafting")
+            ).to_be_visible()
             await page.set_viewport_size({"width": 375, "height": 812})
             await page.emulate_media(color_scheme="dark")
             assert await page.evaluate(
@@ -859,15 +898,46 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await page.get_by_label("Job title").fill("Designer")
             await page.get_by_role("button", name="Create position").click()
             await expect(page.get_by_text("Designer · Product")).to_be_visible()
+            await nav.locator(".founderToggle").click()
+            await (
+                nav.locator("#founderLinks")
+                .get_by_role("button", name="Permissions")
+                .click()
+            )
+            await page.get_by_text("Create policy", exact=True).click()
+            await page.get_by_label("Policy name").fill("Recruiter")
+            await page.get_by_label("Generate AI vacancy previews").check()
+            await page.get_by_text("Save policy", exact=True).click()
+            await expect(page.get_by_text("Recruiter", exact=True)).to_be_visible()
+            await nav.locator(".founderToggle").click()
+            await (
+                nav.locator("#founderLinks")
+                .get_by_role("button", name="Overview")
+                .click()
+            )
             await page.get_by_role("button", name="Refresh totals").click()
-            await expect(page.get_by_text("Designer · Product")).to_be_visible()
+            await expect(page.get_by_text("Designer · Product")).to_have_count(0)
         record = page.locator("button.orgEntry").filter(has_text="Ada")
         if totp_only:
+            if await nav.locator(".founderToggle").is_visible():
+                await nav.locator(".founderToggle").click()
+            await (
+                nav.locator("#founderLinks")
+                .get_by_role("button", name="Employees")
+                .click()
+            )
             await expect(record).to_be_visible()
+            if await nav.locator(".founderToggle").is_visible():
+                await nav.locator(".founderToggle").click()
+            await (
+                nav.locator("#founderLinks")
+                .get_by_role("button", name="Settings")
+                .click()
+            )
             await expect(
                 page.get_by_role("button", name="Manage invitations")
             ).to_be_visible()
-            await page.get_by_role("button", name="All companies").click()
+            await expect(page.get_by_text("All companies")).to_have_count(0)
             await expect(page.get_by_text("Register a company")).to_have_count(0)
             await browser.close()
             assert not errors
@@ -881,13 +951,15 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
                 "Leave management",
                 "Company policies",
                 "Settings",
-                "Employees",
                 "Overview",
+                "Employees",
             ):
                 await nav.get_by_role("button", name=label, exact=True).click()
                 await expect(
-                    page.locator(f'[data-founder="{label}"]')
-                ).to_be_in_viewport()
+                    nav.locator("#founderLinks [aria-current=page]").filter(
+                        has_text=label
+                    )
+                ).to_be_visible()
             await record.click()
             await expect(page.get_by_text("Ada · Agreement history")).to_be_visible()
             await page.get_by_role("button", name="Company overview").click()
@@ -906,7 +978,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
                     has_text="We couldn’t open agreement history"
                 )
             ).to_be_visible()
-            await page.goto(ORIGIN + "/companies#home")
+            await page.goto(ORIGIN + "/companies#employees")
             await page.reload()
             await expect(
                 page.get_by_text("open the record within five minutes", exact=False)
@@ -915,6 +987,11 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await browser.close()
             assert not errors
             return
+        if await nav.locator(".founderToggle").is_visible():
+            await nav.locator(".founderToggle").click()
+        await (
+            nav.locator("#founderLinks").get_by_role("button", name="Settings").click()
+        )
         await page.get_by_role("button", name="Manage invitations").click()
         async with account[1].begin() as db:
             org = str(
@@ -1002,11 +1079,9 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
                 base + "manage", json={"organisation_id": org}, headers=employee_headers
             )
         ).status_code == 403
-        await page.get_by_text("All companies").click()
-        await page.get_by_text("Join with a code").click()
-        await page.get_by_label("Invitation code").fill(code)
-        await page.get_by_text("Review invitation", exact=True).click()
-        await expect(page.locator("main [role=alert]")).to_contain_text("Access denied")
+        await page.goto(ORIGIN + "/companies#join")
+        await expect(page.locator("h1").first).to_have_text("Green Farm")
+        await expect(page.get_by_label("Invitation code")).to_have_count(0)
         assert not errors
         await browser.close()
 

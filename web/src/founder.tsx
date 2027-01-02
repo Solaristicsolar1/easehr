@@ -32,10 +32,12 @@ const sections = [
   ["Company policies", BookOpen],
   ["Documents", FolderLock],
   ["AI Agent Centre", Workflow],
+  ["Permissions", ShieldCheck],
   ["Settings", Settings],
 ] as const;
-type Section = (typeof sections)[number][0];
+export type Section = (typeof sections)[number][0];
 const restricted: Partial<Record<Section, string>> = {
+  Permissions: "Manage the tasks that other people can perform.",
   Recruitment: "Review vacancies submitted by HR before publication.",
   Attendance: "Set attendance rules, assign sites and manage geofences.",
   "Leave management": "Manage the company leave policy and holidays.",
@@ -60,25 +62,28 @@ export function useFounderNavigation(
     setLocked(null);
     setActive("Overview");
     if (!id) return;
-    const track = () => {
-      const targets = document.querySelectorAll<HTMLElement>("[data-founder]");
-      const focused = document.activeElement;
-      if (
-        focused instanceof HTMLElement &&
-        focused.dataset.founder &&
-        focused.getBoundingClientRect().bottom > 0 &&
-        focused.getBoundingClientRect().top < window.innerHeight
-      )
-        return;
-      let current: Section = "Overview";
-      for (const el of targets)
-        if (el.getBoundingClientRect().top <= 110)
-          current = el.dataset.founder as Section;
-      setActive(current);
+    const restore = () => {
+      const name =
+        sections.find(([label]) => slug(label) === location.hash)?.[0] ??
+        "Overview";
+      setActive(restricted[name] && check !== "recent" ? "Overview" : name);
+      setLocked(restricted[name] && check !== "recent" ? name : null);
+      setMenu(false);
     };
-    window.addEventListener("scroll", track, { passive: true });
-    return () => window.removeEventListener("scroll", track);
-  }, [id]);
+    restore();
+    window.addEventListener("hashchange", restore);
+    return () => window.removeEventListener("hashchange", restore);
+  }, [id, check]);
+  useEffect(() => {
+    if (!id) return;
+    document
+      .querySelector<HTMLElement>(".orgHeading h1")
+      ?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [id, active]);
+  function slug(name: Section) {
+    return "#" + name.toLowerCase().replaceAll(" ", "-");
+  }
   function needsKey(name: Section) {
     return !!restricted[name] && check !== "recent";
   }
@@ -90,15 +95,8 @@ export function useFounderNavigation(
       setLocked(name);
       return;
     }
-    const target = document.querySelector<HTMLElement>(
-      '[data-founder="' + name + '"]',
-    );
-    if (!target) return;
-    if (target instanceof HTMLDetailsElement) target.open = true;
+    if (location.hash !== slug(name)) history.pushState(null, "", slug(name));
     setActive(name);
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: "start" });
-    if (name === "Overview") window.scrollTo(0, 0);
   }
   const nav = company && (
     <nav
@@ -144,7 +142,7 @@ export function useFounderNavigation(
             disabled={busy}
             type="button"
             key={name}
-            aria-current={active === name ? "location" : undefined}
+            aria-current={active === name ? "page" : undefined}
             onClick={() => go(name)}
             className={name === "AI Agent Centre" ? "agentNav" : undefined}
           >
@@ -172,7 +170,7 @@ export function useFounderNavigation(
       )}
     </nav>
   );
-  return { nav, go };
+  return { nav, go, active };
 }
 
 export function Snapshot({

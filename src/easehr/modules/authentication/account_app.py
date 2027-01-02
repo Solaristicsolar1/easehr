@@ -37,6 +37,7 @@ from easehr.modules.authentication.sessions import (
 )
 from easehr.modules.authentication.verification_api import _csp_hash
 from easehr.modules.organisations import (
+    access,
     applications,
     attendance,
     complaints,
@@ -348,6 +349,7 @@ async def dispatch(
             "/partial-leave",
             "/duties",
             "/geofences",
+            "/permissions",
             "/file-access",
             "/companies",
             "/directory",
@@ -374,6 +376,9 @@ async def dispatch(
                         "decision": change.action,
                         "before": None,
                     }
+            elif path == "/permissions":
+                company, params = access.parameters(data)
+                query = text(access.QUERY)
             elif path == "/file-access":
                 company, params = file_access.parameters(data)
                 query = text(file_access.QUERY)

@@ -10,6 +10,7 @@ import pytest
 from playwright.async_api import async_playwright, expect
 from pydantic import SecretStr
 from sqlalchemy import text
+from workspace_ui import enter_company
 
 from easehr.modules.authentication.login import ORIGIN
 from easehr.modules.authentication.sessions import COOKIE
@@ -148,7 +149,7 @@ async def test_case_browser(reports, account):
 
             async def open_company():
                 await page.goto(ORIGIN + "/companies")
-                await page.get_by_role("button", name="Green Farm", exact=False).click()
+                await enter_company(page, "Settings")
 
             await open_company()
             await page.get_by_text("Report or check status").click()

@@ -46,10 +46,12 @@ function message(error: unknown) {
 }
 
 export function VacancyDraft({
+  previewOnly = false,
   company,
   session,
   lock,
 }: {
+  previewOnly?: boolean;
   company: Company;
   session: string;
   lock: () => void;
@@ -129,7 +131,9 @@ export function VacancyDraft({
   }
   return (
     <>
-      {(company.role === "hr" || company.role === "root_owner") && (
+      {(previewOnly ||
+        company.role === "hr" ||
+        company.role === "root_owner") && (
         <section
           className="surface orgPanel vacancy"
           aria-label="Vacancy drafting"
@@ -267,12 +271,14 @@ export function VacancyDraft({
           )}
         </section>
       )}
-      <Vacancies
-        company={company}
-        session={session}
-        lock={lock}
-        draft={draft}
-      />
+      {!previewOnly && (
+        <Vacancies
+          company={company}
+          session={session}
+          lock={lock}
+          draft={draft}
+        />
+      )}
     </>
   );
 }

@@ -295,6 +295,7 @@ export async function companyRequest(
     | "applications"
     | "vacancies"
     | "vacancy-draft"
+    | "permissions"
     | "file-access"
     | "policies"
     | "clock"
