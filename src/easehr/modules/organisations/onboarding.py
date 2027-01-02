@@ -1,21 +1,17 @@
 """Local onboarding. A mailbox proof can create a new identity, never replace one."""
 
-import json
 from datetime import timedelta
 from hashlib import sha256
-from secrets import token_bytes, token_hex
+from secrets import token_hex
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import pyotp
 import segno
-from cryptography.exceptions import InvalidTag
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from sqlalchemy import delete, select, text
 
 from easehr.database.models import MfaFactor, Signup
-from easehr.modules.authentication import passkeys
-from easehr.modules.authentication.models import Passkey, PasskeyChallenge
 from easehr.modules.authentication.passwords import hash_password
 from easehr.modules.authentication.sessions import SessionChanged, authenticate, record
 from easehr.modules.users.schemas import UserCreate
@@ -58,11 +54,6 @@ class Proof(Input):
     code: SecretStr = Field(min_length=64, max_length=64, repr=False)
 
 
-class KeySetup(Proof):
-    password: SecretStr = Field(min_length=15, max_length=128, repr=False)
-    method: Literal["passkey", "security-key"]
-
-
 class Complete(Proof):
     password: SecretStr = Field(min_length=15, max_length=128, repr=False)
     otp: SecretStr = Field(min_length=6, max_length=6, repr=False)
@@ -76,10 +67,6 @@ class Company(Input):
 
 class Scoped(Input):
     organisation_id: UUID
-
-
-class JoinPolicy(Scoped):
-    required: bool
 
 
 class Position(Scoped):
@@ -100,12 +87,9 @@ class Invite(UserCreate):
 
 
 MODELS = {
-    "key-setup": KeySetup,
-    "key-confirm": passkeys.Finish,
     "add-position": Position,
     "signup": UserCreate,
     "employee": UserCreate,
-    "join-policy": JoinPolicy,
     "setup": Proof,
     "complete": Complete,
     "register": Company,
@@ -123,106 +107,6 @@ MODELS = {
 
 def fingerprint(purpose, secret):
     return sha256((purpose + ":" + secret.get_secret_value()).encode()).digest()
-
-
-def signup_context(pending):
-    return (
-        b"signup-key:" + pending.id.bytes + pending.fingerprint + pending.email.encode()
-    )
-
-
-async def signup_key(service, db, pending, request, now):
-    """Reuse the locked, expiring signup row. Keep the secret ticket off disk."""
-    if isinstance(request, KeySetup):
-        try:
-            encoded = (await hash_password(request.password)).get_secret_value()
-        except ValueError:
-            return None
-        pending.challenge = uuid4()
-        pending.expires_at = now + timedelta(minutes=5)
-        state = {"password": encoded, "method": request.method, "stage": "create"}
-    else:
-        try:
-            state = json.loads(
-                service.cipher.decrypt(
-                    pending.seed[:12], pending.seed[12:], signup_context(pending)
-                )
-            )
-        except InvalidTag:
-            await db.delete(pending)
-            return None
-    flow = PasskeyChallenge(user_id=pending.id, action="add", stage=state["stage"])
-    if isinstance(request, passkeys.Finish):
-        proving = flow.stage == "prove"
-        flow.challenge = bytes.fromhex(state["challenge"])
-        try:
-            if flow.stage == "create":
-                passkeys._register(flow, request.credential)
-                state.update(
-                    stage="prove",
-                    credential=flow.credential_id.hex(),
-                    public_key=flow.public_key.hex(),
-                    counter=flow.counter,
-                    backup=flow.backup_eligible,
-                )
-                flow.stage = "prove"
-            else:
-                flow.credential_id = bytes.fromhex(state["credential"])
-                flow.public_key = bytes.fromhex(state["public_key"])
-                flow.counter = state["counter"]
-                flow.backup_eligible = state["backup"]
-                passkeys._verify(flow, [], request.credential)
-        except (
-            passkeys.WebAuthnException,
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            OverflowError,
-        ):
-            await db.delete(pending)
-            return None
-        if proving:
-            if not await db.scalar(
-                text("SELECT public.finish_signup(:id,:proof,:encoded)"),
-                {
-                    "id": pending.id,
-                    "proof": pending.fingerprint,
-                    "encoded": state["password"],
-                },
-            ):
-                return None
-            # A duplicate credential must roll the entire signup transaction back.
-            db.add(
-                Passkey(
-                    id=uuid4(),
-                    user_id=pending.id,
-                    credential_id=flow.credential_id,
-                    public_key=flow.public_key,
-                    counter=flow.counter,
-                    backup_eligible=flow.backup_eligible,
-                    name="Security key"
-                    if state["method"] == "security-key"
-                    else "Passkey",
-                )
-            )
-            await db.flush()
-            await record(db, pending.id, "signup_complete")
-            await record(db, pending.id, "passkey_added")
-            return {"created": True}
-    result = passkeys._options(flow, [])
-    if flow.stage == "create" and state["method"] == "security-key":
-        result["options"]["authenticatorSelection"]["authenticatorAttachment"] = (
-            "cross-platform"
-        )
-        result["options"]["hints"] = ["security-key"]
-    state["challenge"] = flow.challenge.hex()
-    pending.fingerprint = fingerprint("key-confirm", SecretStr(result["ticket"]))
-    nonce = token_bytes(12)
-    pending.seed = nonce + service.cipher.encrypt(
-        nonce, json.dumps(state).encode(), signup_context(pending)
-    )
-    return result
 
 
 async def signup(service, action, request, send):
@@ -258,19 +142,12 @@ async def signup(service, action, request, send):
             await db.flush()
             await send(address, "signup", secret, {})
             return {"requested": True}
-        if action == "key-confirm":
-            proof = fingerprint(action, request.ticket)
-        else:
-            proof = fingerprint(
-                "setup" if action == "key-setup" else action, request.code
-            )
+        proof = fingerprint(action, request.code)
         pending = await db.scalar(
             select(Signup).where(Signup.fingerprint == proof).with_for_update()
         )
         if not pending or pending.expires_at <= now or pending.attempts >= 5:
             return None
-        if action in ("key-setup", "key-confirm"):
-            return await signup_key(service, db, pending, request, now)
         factor = MfaFactor(user_id=pending.id, recovery_hashes=[])
         if action == "setup":
             enrollment = service._start(factor, now)
@@ -323,8 +200,6 @@ async def operate(
         "employee",
         "setup",
         "complete",
-        "key-setup",
-        "key-confirm",
     ):
         return await signup(service, action, request, send)
     params = {
@@ -341,8 +216,6 @@ async def operate(
     }
     if action == "register" and request.personal:
         params["role"] = "personal"
-    if action == "join-policy":
-        params["label"] = "required" if request.required else "standard"
     if action in ("register", "approve"):
         secret = SecretStr(token_hex(32))
         params["proof"] = fingerprint(

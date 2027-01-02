@@ -101,15 +101,9 @@ export function WorkClock({
       const start = await send("start", { direction });
       if (start.kind !== plan.kind || start.fence !== plan.fence)
         throw new Error();
-      const proof = await navigator.credentials.get({
-        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
-          start.options,
-        ),
-      });
-      if (!(proof instanceof PublicKeyCredential)) throw new Error();
       const row = await send("finish", {
         direction,
-        credential: proof.toJSON(),
+        ticket: start.ticket,
         simulation: plan.fence ? simulation : undefined,
       });
       if (row.recorded !== direction || typeof row.last !== "string")
@@ -123,7 +117,7 @@ export function WorkClock({
         setNotice(
           confirm
             ? "Could not confirm the result. Check recent records before retrying. If you need help, contact HR for a supervised record."
-            : "Clock unavailable. Check your shift and approved key, then sign in again. Contact HR if you need a supervised record.",
+            : "Clock unavailable. Check your shift and sign in again. Clock within five minutes of sign-in. Contact HR if you need a supervised record.",
         );
     } finally {
       setPoint({ latitude: "", longitude: "", error: "" });
@@ -176,7 +170,7 @@ export function WorkClock({
             className="solid"
             onClick={() => check(true)}
           >
-            Clock {plan.direction} with passkey
+            Clock {plan.direction}
           </Button>
         </>
       ) : (

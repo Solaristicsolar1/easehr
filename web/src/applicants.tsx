@@ -148,7 +148,7 @@ export function Applicants({
       if (error instanceof AccessError && error.status === 401) lock();
       else
         setNotice(
-          "Could not confirm the change. Reopen applications to check the latest version. Changes need a passkey sign-in within five minutes.",
+          "Could not confirm the change. Reopen applications to check the latest version. Changes need an authenticator sign-in within five minutes.",
         );
     } finally {
       setBusy(false);
@@ -195,7 +195,7 @@ export function Applicants({
       if (error instanceof AccessError && error.status === 401) lock();
       else
         setNotice(
-          "Unable to open applications. Check your passkey session, permissions and file scanner.",
+          "Unable to open applications. Check your session, permissions and file scanner.",
         );
     } finally {
       setReading(undefined);
@@ -206,8 +206,8 @@ export function Applicants({
     <section aria-label="Private applications" className="policyConfirm">
       <h4>Private applications</h4>
       <p>
-        Assigned to you · Last 90 days. Sign in with a passkey within five
-        minutes of saving a change.
+        Assigned to you · Last 90 days. Sign in with your authenticator within
+        five minutes of saving a change.
       </p>
       <div className="inline">
         <Button disabled={busy} onClick={() => load()}>

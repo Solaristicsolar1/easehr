@@ -32,8 +32,8 @@ export function RecoveryKit({
     <div className="kit">
       <p>
         <ShieldCheck size={18} /> Your authenticator is ready. Save these ten
-        one-use codes in case you lose your phone. They cannot replace a
-        passkey.
+        one-use codes in case you lose your phone. Keep them separate from your
+        password.
       </p>
       <div className="kitPanel">
         <button type="button" className="primary" onClick={download}>

@@ -431,7 +431,7 @@ export function Policies({
         setNotice(
           action === "workflow"
             ? "Finish or return all pending reviews before changing the route. Refresh to check the current settings."
-            : "Could not confirm changes. Check employee details, site and department spelling, policy access, dates and whether a newer version exists. Sign in again if your passkey session is over five minutes old.",
+            : "Could not confirm changes. Check employee details, site and department spelling, policy access, dates and whether a newer version exists. Sign in again if your session is over five minutes old.",
         );
     } finally {
       setBusy(false);

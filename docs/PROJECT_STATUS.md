@@ -4,9 +4,11 @@ Read this when resuming work. Update the checkpoint, open work and tests
 with each phase. Use the branch containing this file and check its latest
 commit and CI before continuing.
 
+- **Current sign-in** — [Authenticator MFA and one company per founder](EASEHR_ENGINEERING_PROGRESS_83.md). Apply 0068_authenticator and rebuild web. This replaces earlier passkey guidance. Verify existing authenticator access and plan recovery for key-only accounts before rollout.
+
 - **Founder dashboard** — [Navigation, company totals and access checks](EASEHR_ENGINEERING_PROGRESS_82.md). Rebuild the frontend. Next, test the owner and HR handoff with a real reviewer.
 
-- **Founder access** — [MFA choices and the owner dashboard](EASEHR_ENGINEERING_PROGRESS_81.md). Apply 0067_owner_workspace and rebuild web. Verify real devices before the demo.
+- **Founder access** — [MFA choices and the owner dashboard](EASEHR_ENGINEERING_PROGRESS_81.md). Historical sign-in choices have been retired.
 
 - **Location foundation** — [5.12A company locations](EASEHR_ENGINEERING_PROGRESS_19.md),
   commit `4ae2542`. A company can organise its sites.

@@ -10,7 +10,7 @@ from pydantic import SecretStr, ValidationError
 from sqlalchemy import text
 
 from easehr.core.config import MfaSettings
-from easehr.modules.authentication.passkey_app import app
+from easehr.modules.authentication.account_app import app
 from easehr.modules.authentication.sessions import COOKIE
 from easehr.modules.organisations import documents
 
@@ -255,7 +255,7 @@ async def test_document_browser(files, client, workforce, tmp_path, companies):
 
     from playwright.async_api import async_playwright
 
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.login import ORIGIN
 
     *_, tokens = workforce
     async with async_playwright() as runner:
@@ -319,10 +319,10 @@ async def test_fresh_document_session(files, workforce, account, companies, mfa)
 
     tokens = workforce[-1]
     async with mfa[0].sessions.begin() as db:
-        tokens["otp"] = (
-            await issue(db, account[0], "totp", "", "")
+        tokens["legacy"] = (
+            await issue(db, account[0], "passkey", "", "")
         ).secret.get_secret_value()
-    assert (await files("otp", "list")).status_code == 403
+    assert (await files("legacy", "list")).status_code == 403
     async with account[1].begin() as db:
         await db.execute(
             text(
@@ -371,7 +371,7 @@ async def test_company_document_flow(files, workforce, companies, mfa):
     import httpx
     from playwright.async_api import async_playwright, expect
 
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.login import ORIGIN
 
     if os.getenv("EASEHR_TEST_WEB") != "1":
         pytest.skip("requires npm run build")

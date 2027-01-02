@@ -1,5 +1,4 @@
 import { WorkClock } from "./work-clock";
-import { AttendanceKey } from "./attendance-key";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
 import { AccessError } from "./account";
@@ -184,16 +183,6 @@ export function Attendance({
                   ))}
                 </select>
               </label>
-            )}
-            {(company.role === "employee" ||
-              (company.role === "hr" && member)) && (
-              <AttendanceKey
-                key={member + "-" + setup.version + "-" + setup.revision}
-                member={member}
-                session={session}
-                company={company.id}
-                lock={lock}
-              />
             )}
             {setup.revision !== undefined && (
               <>

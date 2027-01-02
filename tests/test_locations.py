@@ -158,7 +158,7 @@ async def test_location_browser(locations, client, workforce, companies):
 
     from playwright.async_api import async_playwright
 
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.login import ORIGIN
 
     async with async_playwright() as runner:
         browser = await runner.chromium.launch(

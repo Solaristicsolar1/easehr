@@ -3,6 +3,7 @@ import secrets
 import time
 from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pyotp
@@ -21,7 +22,6 @@ from easehr.core.config import (
 )
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.modules.authentication.mfa import MfaService
-from easehr.modules.authentication.passkeys import Start
 from easehr.modules.authentication.passwords import hash_password
 
 
@@ -160,12 +160,10 @@ async def setup_key(mfa):
         uid, password, pending.challenge, SecretStr(otp.now())
     )
     assert activated
-    return Start(
+    return SimpleNamespace(
         uid=uid,
         password=password,
         code=SecretStr(otp.at(int(time.time()) + 30)),
-        action="add",
-        name="First key",
     ), activated.recovery_codes[0]
 
 
@@ -293,9 +291,7 @@ async def recovery_team(account, mfa, companies):
             )
     async with mfa[0].sessions.begin() as db:
         cookies = [
-            (
-                await issue(db, user, "passkey", "", "", bound_pair=True)
-            ).secret.get_secret_value()
+            (await issue(db, user, "totp", "", "")).secret.get_secret_value()
             for user in (hr, security)
         ]
     try:
@@ -320,8 +316,8 @@ async def recovery_team(account, mfa, companies):
 async def client(monkeypatch, mfa, account):
     import httpx
 
-    from easehr.modules.authentication.passkey_app import app
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.account_app import app
+    from easehr.modules.authentication.login import ORIGIN
 
     # All loopback tests share one source. Start an independent test window.
     async with account[1].begin() as db:
@@ -385,9 +381,7 @@ async def workforce(client, account, mfa, recovery_team, companies):
         ):
             strong = role != "weak"
             tokens[role] = (
-                await issue(
-                    db, user, "passkey" if strong else "totp", "", "", bound_pair=strong
-                )
+                await issue(db, user, "totp" if strong else "passkey", "", "")
             ).secret.get_secret_value()
 
     async def call(role, action="profile", **extra):
@@ -460,7 +454,7 @@ async def attendance_api(mfa):
 
     import httpx
 
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.login import ORIGIN
 
     app = runpy.run_path(
         str(Path(__file__).resolve().parents[1] / "scripts/serve_accounts.py")
@@ -494,36 +488,6 @@ async def schedule_api(client, attendance_api, workforce, companies):
         )
 
     return post
-
-
-@pytest.fixture
-async def attendance_keys(workforce, account, mfa):
-    from easehr.modules.authentication.sessions import issue
-
-    uid, owner, *_ = account
-    keys = [uuid4() for _ in range(3)]
-    async with owner.begin() as db:
-        await db.execute(
-            text("""INSERT INTO passkeys(id,user_id,credential_id,public_key,counter,backup_eligible,name)
-            VALUES(:id,:uid,:credential,:public,0,:sync,'Private key label')"""),
-            [
-                {
-                    "id": k,
-                    "uid": uid,
-                    "credential": uuid4().bytes,
-                    "public": uuid4().bytes,
-                    "sync": i == 2,
-                }
-                for i, k in enumerate(keys)
-            ],
-        )
-    async with mfa[0].sessions.begin() as db:
-        for name, key in zip(("self", "spare", "synced"), keys, strict=True):
-            grant = await issue(
-                db, uid, "passkey", "", "", bound_pair=name != "synced", signer_id=key
-            )
-            workforce[-1][name] = grant.secret.get_secret_value()
-    return keys
 
 
 @pytest.fixture

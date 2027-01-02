@@ -6,7 +6,7 @@ data. Once dependencies are installed, local development and ordinary
 testing do not require Codex credits, a Gemini key or an R2 account.
 
 **Fastest route:** complete steps 1–4 for the automated tests. You can
-do this without setting up a permanent database or buying security keys.
+do this without setting up a permanent database.
 Continue with step 5 to create accounts and click through the app yourself.
 
 For a [ten-step recruitment walkthrough](EASEHR_ENGINEERING_PROGRESS_72.md), run
@@ -151,7 +151,7 @@ These tests use temporary PostgreSQL and Mailpit containers on ports
 test passwords and removes its own containers at exit. Password prompts
 from psql are normal here. The script supplies the answers. The tests
 simulate privileged sessions, AI and storage. They do not create demo
-users in your permanent database or prove your own passkeys work.
+users in your permanent database or check your own authenticator.
 
 ## 5. Prepare the persistent practice database
 
@@ -254,24 +254,21 @@ can see sensitive setup and invitation codes.
 
 ## 8. Test a company and its policies
 
-1. Register with a password and a fresh authenticator code. If your
-   account already has a passkey, use it to sign in. Company verification
+1. Sign in with a password and a fresh authenticator code. Each account
+   can register one company. Company verification
    needs a sign-in less than five minutes old. Refreshing does not renew it.
 2. Use separate browser profiles for the owner, security reviewer,
    HR officer and employee. Give each a different fictional email.
 3. As owner, choose **Register a company**. Use Green Farm. Read the
    company code sent to postmaster@example.com in Mailpit and verify it
    within 30 minutes. Save the company ID and employee number.
-4. Before managing people, follow [passkey setup](EASEHR_ENGINEERING_PROGRESS_23.md).
-   Register two device-bound credentials with user verification and sign in
-   with one of them. Add a position and invite an employee as explained in the
+4. Sign in with your authenticator. Add a position and invite an employee as explained in the
    [company guide](EASEHR_ENGINEERING_PROGRESS_24.md). Accept in that
    employee's own account. Invite the future security reviewer as an
    ordinary employee first.
 5. The first security reviewer needs an independent database operator.
    Follow [the one-time reviewer procedure](EASEHR_ENGINEERING_PROGRESS_15.md).
-   The reviewer needs two registered device-bound keys and a fresh
-   passkey sign-in. The operator can open a private psql session with
+   The reviewer needs a fresh authenticator sign-in. The operator can open a private psql session with
    `docker compose exec postgres psql -X -U easehr_migrator -d easehr`.
    Run the guide's first_reviewer prompts with the checked IDs and email.
    Expect t. The reviewer must sign in again. Do not manually edit roles.

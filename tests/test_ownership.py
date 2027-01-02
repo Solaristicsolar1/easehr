@@ -5,8 +5,8 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from easehr.modules.authentication.passkey_app import app
-from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.account_app import app
+from easehr.modules.authentication.login import ORIGIN
 from easehr.modules.authentication.sessions import COOKIE, issue
 from easehr.modules.organisations.ownership import Decision, decide
 
@@ -53,7 +53,7 @@ async def team(account, mfa, recovery_team, companies):
             (
                 await issue(db, user, method, "", "", bound_pair=method == "passkey")
             ).secret.get_secret_value()
-            for user, method in ((boss, "passkey"), (uid, "passkey"), (boss, "totp"))
+            for user, method in ((boss, "totp"), (uid, "totp"), (boss, "passkey"))
         ]
     cookies = {
         "owner": issued[0],

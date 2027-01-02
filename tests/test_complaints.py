@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright, expect
 from pydantic import SecretStr
 from sqlalchemy import text
 
-from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.login import ORIGIN
 from easehr.modules.authentication.sessions import COOKIE
 from easehr.modules.organisations.supervisor import route_one
 

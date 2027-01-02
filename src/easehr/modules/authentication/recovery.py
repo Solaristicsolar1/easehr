@@ -1,28 +1,18 @@
 """Local supervised replacement. Recovery never issues a login session."""
 
 from datetime import timedelta
-from hashlib import sha256
 from secrets import compare_digest, token_hex
 from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import delete, select, text, update
-from webauthn.helpers.exceptions import WebAuthnException
 
 from easehr.modules.authentication.models import (
     LoginSession,
     MfaFactor,
-    Passkey,
     PasskeyChallenge,
     RecoveryCase,
-)
-from easehr.modules.authentication.passkeys import (
-    Finish,
-    _devices,
-    _options,
-    _register,
-    _verify,
 )
 from easehr.modules.authentication.passwords import verify_password
 from easehr.modules.authentication.sessions import authenticate, digest
@@ -112,7 +102,9 @@ async def review(service, cookie, request: Request | Review):
         if not identity:
             return None
         current, _, stamp = identity
-        if not current.bound_pair or stamp >= current.created_at + timedelta(minutes=5):
+        if current.method != "totp" or stamp >= current.created_at + timedelta(
+            minutes=5
+        ):
             return None
         actor = current.user_id
         org, member = request.organisation_id, request.member_id
@@ -241,33 +233,36 @@ async def claim(service, request: Dispute):
             return None
         case.token_hash = None
         case.state = "enrolling"
-        flow = PasskeyChallenge(
-            user_id=uid,
-            target=case.id,
-            action="recovery",
-            stage="create",
-            name="Replacement",
-            expires_at=case.deadline,
-        )
-        options = _options(flow, await _devices(db, uid))
-        db.add(flow)
+        row = await db.get(MfaFactor, uid)
+        if row is None:
+            row = MfaFactor(user_id=uid, recovery_hashes=[])
+            db.add(row)
+        enrollment = service._start(row, await now(db))
+        ticket = token_hex(32)
+        case.token_hash = digest(ticket)
         await event(db, case, uid, "enrolling")
-        return options
+        return {"ticket": ticket, "uri": enrollment.uri.get_secret_value()}
 
 
-async def finish_recovery(service, request: Finish):
-    fingerprint = sha256(request.ticket.get_secret_value().encode()).digest()
+class Confirm(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    case_id: UUID
+    ticket: SecretStr = Field(min_length=64, max_length=64)
+    code: SecretStr = Field(min_length=6, max_length=6)
+
+
+async def finish_recovery(service, request: Confirm):
+    """A single supervised attempt replaces the authenticator without signing in."""
     async with service.sessions.begin() as db:
-        cid = await db.scalar(
-            select(PasskeyChallenge.target).where(
-                PasskeyChallenge.action == "recovery",
-                PasskeyChallenge.ticket_hash == fingerprint,
+        case = await locked(db, request.case_id)
+        if (
+            not case
+            or case.state != "enrolling"
+            or not case.token_hash
+            or not compare_digest(
+                case.token_hash, digest(request.ticket.get_secret_value()) or b""
             )
-        )
-        if not cid:
-            return None
-        case = await locked(db, cid)
-        if not case or case.state != "enrolling":
+        ):
             return None
         uid = case.user_id
         if (
@@ -278,91 +273,23 @@ async def finish_recovery(service, request: Finish):
         ):
             return None
         address = await recipient(db, uid)
-        flow = await db.get(PasskeyChallenge, uid, with_for_update=True)
-        if (
-            not address
-            or not flow
-            or flow.target != cid
-            or flow.action != "recovery"
-            or flow.ticket_hash != fingerprint
-            or await now(db) >= min(flow.expires_at, case.deadline)
-        ):
+        row = await db.get(MfaFactor, uid)
+        stamp = await now(db)
+        if not address or stamp >= case.deadline or not row or not row.pending_id:
             return None
-        keys = await _devices(db, uid)
-        try:
-            if flow.stage == "create":
-                _register(flow, request.credential)
-                if (
-                    flow.backup_eligible
-                    or flow.credential_id == case.first_id
-                    or flow.public_key == case.first_key
-                    or any(
-                        k.credential_id == flow.credential_id
-                        or k.public_key == flow.public_key
-                        for k in keys
-                    )
-                ):
-                    raise ValueError
-                flow.stage = "prove"
-                return _options(flow, keys)
-            if flow.stage != "prove":
-                raise ValueError
-            _verify(flow, keys, request.credential)
-        except (
-            WebAuthnException,
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            OverflowError,
-        ):
+        activation = service._activate(
+            row, row.pending_id, request.code.get_secret_value(), stamp
+        )
+        if not activation:
             await stop(db, case, uid)
             return None
-        if case.first_id is None:
-            case.first_id, case.first_key, case.first_counter = (
-                flow.credential_id,
-                flow.public_key,
-                flow.counter,
-            )
-            flow.stage = "create"
-            await event(db, case, uid, "first_proved")
-            return _options(flow, [*keys, flow])
-        await db.delete(flow)
-        await db.flush()
-        await db.execute(delete(Passkey).where(Passkey.user_id == uid))
         await db.execute(delete(LoginSession).where(LoginSession.user_id == uid))
-        await db.execute(
-            update(MfaFactor)
-            .where(MfaFactor.user_id == uid)
-            .values(
-                active_id=None,
-                encrypted_seed=None,
-                last_step=None,
-                recovery_hashes=[],
-                pending_id=None,
-                pending_seed=None,
-                expires_at=None,
-                phone_blocked=True,
-            )
-        )
-        for name, cred, key, count in (
-            ("Replacement", case.first_id, case.first_key, case.first_counter),
-            ("Spare", flow.credential_id, flow.public_key, flow.counter),
-        ):
-            db.add(
-                Passkey(
-                    id=uuid4(),
-                    user_id=uid,
-                    credential_id=cred,
-                    public_key=key,
-                    counter=count,
-                    backup_eligible=False,
-                    name=name,
-                )
-            )
+        case.token_hash = None
         case.state = "complete"
-        case.first_id = case.first_key = case.first_counter = None
         await db.flush()
         await event(db, case, uid, "complete")
         await service.alert_recovery(address, "assisted_complete", case.id)
-        return {"state": "complete"}
+        return {
+            "state": "complete",
+            "backups": [code.get_secret_value() for code in activation.recovery_codes],
+        }

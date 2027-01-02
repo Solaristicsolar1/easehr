@@ -46,7 +46,7 @@ export function CompanyOverview({
   manage,
   review,
 }: {
-  ownerCheck?: "recent" | "expired" | "passkeys";
+  ownerCheck?: "recent" | "expired";
   company: Company;
   session: string;
   lock: () => void;
@@ -226,7 +226,7 @@ export function CompanyOverview({
         </div>
         {expired ? (
           <p>
-            Sign in again with a passkey to manage invitations.{" "}
+            Sign in again with your authenticator to manage invitations.{" "}
             <a href="/#security">Open account security</a>
           </p>
         ) : privileged && company.scope === "self" ? (
@@ -238,9 +238,7 @@ export function CompanyOverview({
             {company.role === "root_owner"
               ? "manage people and invitations"
               : "use your role’s protected actions"}
-            , open account security and choose <b>Add a passkey</b>. Once you
-            have two device-bound passkeys, sign in with one of them.{" "}
-            <a href="/#security">Open account security</a>
+            , sign in again. <a href="/#security">Open account security</a>
           </p>
         ) : canManage ? (
           <>
@@ -501,7 +499,7 @@ function ContractPanel({
         else
           setError(
             reason instanceof AccessError && reason.status === 403
-              ? "Sign in again with a registered security key to review contracts."
+              ? "Sign in again with your authenticator to review contracts."
               : "Couldn’t load reminders. Try refreshing.",
           );
       });

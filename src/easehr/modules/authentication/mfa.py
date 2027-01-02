@@ -162,13 +162,15 @@ class MfaService:
             if account is None or await quarantined(db, uid):
                 logger.info("mfa.unavailable_or_limited")
                 return None
-            strong = await db.scalar(
-                select(Passkey.id).where(Passkey.user_id == uid).limit(1)
-            )
-            if strong is None and await verify_password(
-                password, SecretStr(account.credential)
-            ):
+            if await verify_password(password, SecretStr(account.credential)):
                 row = await db.get(MfaFactor, uid)
+                # A legacy key-only account is not a first-time enrollment.
+                # Never let the operator CLI replace its MFA using just a password.
+                if (row is None or row.active_id is None) and await db.scalar(
+                    select(Passkey.id).where(Passkey.user_id == uid).limit(1)
+                ):
+                    await record(db, uid, "denied")
+                    return None
                 if row is None and action == "begin" and account.eligible:
                     row = MfaFactor(user_id=uid, recovery_hashes=[])
                     db.add(row)
@@ -211,9 +213,6 @@ class MfaService:
                 not row
                 or not row.active_id
                 or row.phone_blocked
-                or await db.scalar(
-                    select(Passkey.id).where(Passkey.user_id == uid).limit(1)
-                )
                 or not await verify_password(
                     request.password, SecretStr(account.credential)
                 )

@@ -151,7 +151,7 @@ export function useFounderNavigation(
             <Icon size={18} aria-hidden />
             {name}
             {needsKey(name) && (
-              <LockKeyhole aria-label="Passkey required" size={13} />
+              <LockKeyhole aria-label="Sign in again" size={13} />
             )}
           </button>
         ))}
@@ -161,8 +161,8 @@ export function useFounderNavigation(
           <p>{restricted[locked]}</p>
           <p>
             {check === "expired"
-              ? "Your five-minute security check expired. Sign in again with your passkey."
-              : "Your company needs a stronger sign-in for this task. Register two device-bound passkeys, then sign in with one."}
+              ? "Your five-minute security check expired. Sign in again with your authenticator."
+              : "Sign in again with your authenticator to continue."}
           </p>
           <a href={practice ? "/" : "/#security"}>
             {practice ? "Switch role" : "Open account security"}{" "}

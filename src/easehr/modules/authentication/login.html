@@ -21,11 +21,10 @@ li small{display:block}li button,#all{color:#92341a;background:#fff1eb}#status{f
 <form method="post">
 <label>Email address<input type="email" required id="email" autocomplete="username"></label>
 <label>Password<input type="password" required id="password" autocomplete="current-password"></label>
-<label>Authenticator code<input id="code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" aria-describedby="hint"></label>
-<p id="hint">Leave the code blank if you use a passkey.</p>
+<label>Authenticator code<input id="code" required type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" aria-describedby="hint"></label>
+<p id="hint">Enter the six digits shown by your authenticator app.</p>
 <button>Continue</button>
 </form>
-<button hidden id="prove">Use my passkey</button>
 </section>
 <section hidden id="account">
 <a href="/security">Security activity</a>
@@ -44,13 +43,11 @@ li small{display:block}li button,#all{color:#92341a;background:#fff1eb}#status{f
 <p><a href="/leave">Leave requests and balances</a></p>
 <p><a href="/workforce">Employee profiles and work history</a></p>
 <p><a href="/onboarding">Create an account, register a company or join a team</a></p>
-<a href="/">Manage passkeys</a> · <a href="/recovery">Lost all keys?</a>
 </main>
 <script>
 const el=id=>document.getElementById(id);
 const form=document.querySelector('form');
 const list=document.querySelector('ul');
-let challenge=null;
 let generation=0;
 function clearCompanies(){
   generation++;
@@ -59,8 +56,8 @@ function clearCompanies(){
 }
 function showEntry(message=''){
   clearCompanies();
-  list.replaceChildren(); challenge=null; form.hidden=false;
-  el('prove').hidden=true; el('entry').hidden=false; el('account').hidden=true;
+  list.replaceChildren(); form.hidden=false;
+  el('entry').hidden=false; el('account').hidden=true;
   el('status').textContent=message;
 }
 async function send(path,body={}){
@@ -132,7 +129,7 @@ async function refresh(initial=false){
       const title=document.createElement('strong');
       title.textContent=item.browser+(item.current?' · This browser':'');
       const info=document.createElement('small');
-      info.textContent=(item.method==='totp'?'Authenticator':'Passkey')+' · Last used '+new Date(item.last_seen).toLocaleString();
+      info.textContent='Authenticator'+' · Last used '+new Date(item.last_seen).toLocaleString();
       li.append(title,info);
       if(!item.current){
         const revoke=document.createElement('button');
@@ -151,20 +148,9 @@ form.onsubmit=async e=>{
   const input={email:el('email').value,password:el('password').value,code:el('code').value};
   form.hidden=true;form.reset();el('status').textContent='Checking your details…';
   try{
-    challenge=await send('/login',input);
-    if(challenge.signed_in){challenge=null;await refresh();return;}
-    el('status').textContent='Confirm with your registered passkey.';
-    el('prove').hidden=false;
+    if(!(await send('/login',input)).signed_in) throw new Error();
+    await refresh();
   }catch{showEntry('Sign-in failed. Check your details or try again later.')}
-};
-el('prove').onclick=async()=>{
-  el('prove').hidden=true;
-  try{
-    const publicKey=PublicKeyCredential.parseRequestOptionsFromJSON(challenge.options);
-    const key=await navigator.credentials.get({publicKey});
-    await send('/login/finish',{ticket:challenge.ticket,credential:key.toJSON()});
-    challenge=null;await refresh();
-  }catch{showEntry('Passkey verification failed. Start again.')}
 };
 el('logout').onclick=()=>change('/logout');
 el('all').onclick=()=>change('/logout-all');

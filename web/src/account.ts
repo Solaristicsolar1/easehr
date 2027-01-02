@@ -1,10 +1,3 @@
-export type Challenge = { ticket: string } & (
-  | { stage: "create"; options: PublicKeyCredentialCreationOptionsJSON }
-  | {
-      stage: "authorize" | "prove";
-      options: PublicKeyCredentialRequestOptionsJSON;
-    }
-);
 export type Session = {
   id: string;
   current: boolean;
@@ -13,25 +6,14 @@ export type Session = {
   expires: string;
 };
 type SessionList = { sessions: Session[] };
-type Finish =
-  "key-confirm" | "keys/finish" | "login/finish" | "recovery/finish";
 export type Setup = { ticket: string; key: string; qr: string[]; ttl: number };
 type Result = {
   register: { requested: true };
   employee: { requested: true };
   "codes/replace": { backups: string[] };
   setup: Setup;
-  "key-setup": Challenge;
-  "key-confirm": Challenge | { created: true };
   complete: { user_id: string; backups: string[] };
-  login: Challenge | { signed_in: true };
-  "keys/start": Challenge;
-  "login/finish": { signed_in: true };
-  "keys/finish":
-    | Challenge
-    | { event: "passkey_added"; devices: { backupEligible: boolean }[] };
-  "recovery/claim": Challenge;
-  "recovery/finish": Challenge | { state: "complete" };
+  login: { signed_in: true };
   "recovery/dispute": { state: "cancelled" | "disputed" };
   sessions: SessionList;
   logout: { signed_out: true };
@@ -48,12 +30,6 @@ function validResult(
   action: keyof Result,
   r: Record<string, unknown>,
 ): boolean {
-  const challenge =
-    typeof r.ticket === "string" &&
-    /^[a-f0-9]{64}$/.test(r.ticket) &&
-    !!r.options &&
-    typeof r.options === "object" &&
-    "challenge" in r.options;
   switch (action) {
     case "sessions":
       return (
@@ -105,32 +81,9 @@ function validResult(
         )
       );
     case "login":
-      return (challenge && r.stage === "authorize") || r.signed_in === true;
-    case "login/finish":
-      return r.signed_in === true;
-    case "key-setup":
-      return challenge && r.stage === "create";
-    case "key-confirm":
-      return (challenge && r.stage === "prove") || r.created === true;
-    case "keys/start":
-      return challenge && (r.stage === "create" || r.stage === "authorize");
-    case "keys/finish":
-      return (
-        (r.event === "passkey_added" &&
-          Array.isArray(r.devices) &&
-          r.devices.length > 0 &&
-          r.devices.every((d) => d && typeof d.backupEligible === "boolean")) ||
-        (challenge && (r.stage === "create" || r.stage === "prove"))
-      );
+      return r.signed_in === true && !("ticket" in r);
     case "recovery/dispute":
       return r.state === "cancelled" || r.state === "disputed";
-    case "recovery/claim":
-      return challenge && r.stage === "create";
-    case "recovery/finish":
-      return (
-        r.state === "complete" ||
-        (challenge && (r.stage === "create" || r.stage === "prove"))
-      );
   }
 }
 export async function post<K extends keyof Result>(
@@ -158,21 +111,4 @@ export async function post<K extends keyof Result>(
   )
     throw new AccessError(503);
   return result;
-}
-export async function prove(flow: Challenge, action: Finish) {
-  const credential =
-    flow.stage === "create"
-      ? await navigator.credentials.create({
-          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
-            flow.options,
-          ),
-        })
-      : await navigator.credentials.get({
-          publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
-            flow.options,
-          ),
-        });
-  if (!(credential instanceof PublicKeyCredential))
-    throw new Error("Cancelled");
-  return post(action, { ticket: flow.ticket, credential: credential.toJSON() });
 }

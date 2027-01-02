@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from easehr.modules.authentication.passkey_app import app
-from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.account_app import app
+from easehr.modules.authentication.login import ORIGIN
 from easehr.modules.authentication.sessions import COOKIE, issue
 
 pytestmark = pytest.mark.anyio
@@ -31,9 +31,7 @@ async def flow(account, mfa, monkeypatch):
             )
         )
     async with mfa[0].sessions.begin() as db:
-        token = (
-            await issue(db, uid, "passkey", "", "", bound_pair=True)
-        ).secret.get_secret_value()
+        token = (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
         weak = (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
     inbox = {}
 
@@ -185,15 +183,7 @@ async def test_first_day(flow, account, caplog):
     assert (
         await post("join-policy", {**org, "required": True}, cookie)
     ).status_code == 403
-    assert (await post("join-policy", {**org, "required": True})).json() == {
-        "required": True
-    }
-    assert (await post("list", org)).json()["require_join_keys"]
-    for action in ("preview", "accept"):
-        assert (await post(action, {"code": code}, cookie)).status_code == 403
-    assert (await post("join-policy", {**org, "required": False})).json() == {
-        "required": False
-    }
+    assert (await post("join-policy", {**org, "required": True})).status_code == 403
     assert (await post("preview", {"code": code}, cookie)).status_code == 200
 
     async def invited(user):
@@ -267,6 +257,11 @@ async def test_invitation_stops(flow, account, stop, mfa):
         item = (await post("invite", details)).json()
     assert (await post("approve", {**org, **item})).status_code == 200
     cookie, _ = await signup(flow, email)
+    if stop == "privileged":
+        # A fresh TOTP is sufficient after separate proposal and owner approval.
+        accepted = await post("accept", {"code": inbox["approve"][1]}, cookie)
+        assert accepted.status_code == 200 and accepted.json()["role"] == "admin"
+        return
     if stop == "cancel":
         assert (await post("cancel", {**org, **item})).status_code == 200
     elif stop == "archive":
@@ -477,9 +472,7 @@ async def test_hr_requires_owner_approval(flow, account, mfa):
     address = f"{uuid4()}@example.org"
     _, uid = await signup(flow, address)
     async with mfa[0].sessions.begin() as db:
-        hr = (
-            await issue(db, uid, "passkey", "", "", bound_pair=True)
-        ).secret.get_secret_value()
+        hr = (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
     details = {
         **org,
         "display_name": "HR lead",
@@ -552,9 +545,7 @@ async def test_signup_mailpit(flow, account):
 
 async def strong_session(mfa, uid):
     async with mfa[0].sessions.begin() as db:
-        return (
-            await issue(db, uid, "passkey", "", "", bound_pair=True)
-        ).secret.get_secret_value()
+        return (await issue(db, uid, "totp", "", "")).secret.get_secret_value()
 
 
 async def first_reviewer(flow, account, mfa, org, position):
@@ -576,6 +567,12 @@ async def first_reviewer(flow, account, mfa, org, position):
     appoint = text("SELECT first_reviewer(:organisation_id,:uid,:email)")
     params = {**org, "uid": uid, "email": email}
     async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=:uid"
+            ),
+            {"uid": uid},
+        )
         assert not await db.scalar(appoint, params)
     old = await strong_session(mfa, uid)
     async with account[1].begin() as db:
@@ -676,7 +673,7 @@ async def test_reviewer_revocation(flow, account, mfa):
         )
     assert (await post("accept", code, cookie)).status_code == 403
     assert (await post("list", org, reviewer)).status_code == 403
-    # A fresh employee with two registered keys cannot reopen first-time setup.
+    # A fresh employee with authenticator MFA cannot reopen first-time setup.
     request = (await post("invite", {**proposal, "role": "employee"})).json()
     assert (await post("approve", {**org, **request})).status_code == 200
     assert (
@@ -726,9 +723,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
     async with mfa[0].sessions.begin() as db:
         if automatic:
             weak = (await issue(db, mfa[1], "totp", "", "")).secret.get_secret_value()
-        owner = (
-            await issue(db, mfa[1], "passkey", "", "", bound_pair=True)
-        ).secret.get_secret_value()
+        owner = (await issue(db, mfa[1], "totp", "", "")).secret.get_secret_value()
     headers = {"origin": ORIGIN, "cookie": f"{COOKIE}={owner}"}
     base = "/api/v1/companies/"
     async with (
@@ -847,16 +842,18 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await expect(nav).to_be_visible()
         if delivery == "gmail.com":
             await nav.get_by_role("button", name="Recruitment").click()
-            await expect(page.get_by_role("dialog")).to_contain_text(
-                "two device-bound passkeys"
-            )
-            await page.keyboard.press("Escape")
+            await expect(
+                page.locator('[data-founder="Recruitment"]')
+            ).to_be_in_viewport()
+            await expect(
+                page.get_by_role("region", name="Vacancy drafting")
+            ).to_be_visible()
             await page.set_viewport_size({"width": 375, "height": 812})
             await page.emulate_media(color_scheme="dark")
             assert await page.evaluate(
                 "document.documentElement.scrollWidth <= innerWidth"
             )
-            await nav.get_by_role("button", name="Overview").click()
+            await nav.locator(".founderToggle").click()
             await nav.get_by_role("button", name="Onboarding").click()
             await page.get_by_label("Department").fill("Product")
             await page.get_by_label("Job title").fill("Designer")
@@ -866,20 +863,12 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await expect(page.get_by_text("Designer · Product")).to_be_visible()
         record = page.locator("button.orgEntry").filter(has_text="Ada")
         if totp_only:
-            await expect(record).to_have_count(0)
-            await expect(
-                page.get_by_text("You’re the Root Owner of Green Farm.", exact=False)
-            ).to_be_visible()
-            await expect(page.get_by_text("Ada", exact=True)).to_be_visible()
-            await expect(
-                page.get_by_text("To open agreement history", exact=False)
-            ).to_be_visible()
-            await expect(
-                page.get_by_text("This session shows your own record", exact=False)
-            ).to_be_visible()
+            await expect(record).to_be_visible()
             await expect(
                 page.get_by_role("button", name="Manage invitations")
-            ).to_have_count(0)
+            ).to_be_visible()
+            await page.get_by_role("button", name="All companies").click()
+            await expect(page.get_by_text("Register a company")).to_have_count(0)
             await browser.close()
             assert not errors
             return
@@ -903,7 +892,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
             await expect(page.get_by_text("Ada · Agreement history")).to_be_visible()
             await page.get_by_role("button", name="Company overview").click()
             await expect(record).to_be_visible()
-            # The passkey check can age out while the company is already open.
+            # The MFA check can age out while the company is already open.
             async with account[1].begin() as db:
                 await db.execute(
                     text(
@@ -995,7 +984,7 @@ async def test_versioned_company_workspace(flow, mfa, account, delivery):
         await expect(nav).to_have_count(0)
         await expect(
             page.get_by_role("button", name="View my documents")
-        ).to_have_count(0)
+        ).to_be_visible()
         assert await page.get_by_role("button", name="Manage invitations").count() == 0
         assert await page.get_by_text("Ada", exact=True).count() == 0
         assert await page.evaluate(
@@ -1041,12 +1030,13 @@ async def test_owner_registration_with_totp(flow, account):
     snapshot = (await post("add-position", position, token)).json()
     assert snapshot["positions"] == 1 and snapshot["added"] and snapshot["people"] == 1
     assert not (await post("add-position", position, token)).json()["added"]
-    for action, body in [
-        ("list", org),
-        ("position", {**org, "department": "HR", "title": "Manager"}),
-        ("join-policy", {**org, "required": True}),
-    ]:
-        assert (await post(action, body, token)).status_code == 403
+    assert (await post("list", org, token)).status_code == 200
+    assert (
+        await post("register", {**company, "personal": True}, token)
+    ).status_code == 403
+    assert (
+        await post("join-policy", {**org, "required": True}, token)
+    ).status_code == 403
     async with account[1].begin() as db:
         assert not await db.scalar(
             text("SELECT bound_pair FROM login_sessions WHERE user_id=:uid"),
@@ -1160,22 +1150,14 @@ async def test_key_signup_rejects_replay_and_invalid_proof(flow, account):
         "code": inbox["signup"][1],
         "password": secrets.token_urlsafe(30),
     }
-    setup = (await post("key-setup", request, "")).json()
-    assert (
-        setup["options"]["authenticatorSelection"]["authenticatorAttachment"]
-        == "cross-platform"
-    )
-    assert setup["options"]["authenticatorSelection"]["userVerification"] == "required"
-    assert (await post("key-setup", request, "")).status_code == 403
-    assert (await post("setup", {"code": request["code"]}, "")).status_code == 403
-    response = {"ticket": setup["ticket"], "credential": {}}
-    assert (await post("key-confirm", response, "")).status_code == 403
+    for route in ("key-setup", "key-confirm"):
+        assert (await post(route, request, "")).status_code == 403
+    # The email ticket can still be used for the regular authenticator setup.
+    assert (await post("setup", {"code": request["code"]}, "")).status_code == 200
     async with account[1].begin() as db:
-        for query in (
-            "SELECT id FROM signups WHERE email=:email",
-            "SELECT id FROM users WHERE email=:email",
-        ):
-            assert not await db.scalar(text(query), {"email": email})
+        await db.execute(
+            text("DELETE FROM signups WHERE email=:email"), {"email": email}
+        )
 
 
 async def test_owner_snapshot_is_scoped(flow, account):
@@ -1208,3 +1190,46 @@ async def test_owner_snapshot_is_scoped(flow, account):
             await db.execute(
                 text("DELETE FROM organisations WHERE id=:other"), {"other": other}
             )
+
+
+async def test_founder_limit_survives_transfer_and_concurrent_requests(flow, account):
+    post, inbox, token = flow
+    body = {"name": "Only Company", "display_name": "Ada", "personal": True}
+    assert (await post("register", body, token)).status_code == 200
+    proof = {"code": inbox["register"][1]}
+    responses = await asyncio.gather(*(post("verify", proof, token) for _ in range(2)))
+    assert sorted(r.status_code for r in responses) == [200, 403]
+    uid = account[0]
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM verification_limits WHERE bucket=sha256(convert_to('workspace:'||CAST(:uid AS text),'UTF8'))"
+            ),
+            {"uid": str(uid)},
+        )
+    assert (await post("register", body, token)).status_code == 403
+    # Exercise the historical check independently of active ownership.
+    async with account[1].begin() as db, db.begin_nested() as savepoint:
+        await db.execute(
+            text("UPDATE memberships SET role='employee' WHERE user_id=:uid"),
+            {"uid": uid},
+        )
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM company_events WHERE actor=:uid AND action='company_created' AND allowed"
+                ),
+                {"uid": uid},
+            )
+            == 1
+        )
+        from easehr.modules.authentication.sessions import issue
+
+        await issue(db, uid, "totp", "", "")
+        assert await db.scalar(
+            text(
+                "SELECT bool_and(NOT public.can_found(id)) FROM login_sessions WHERE user_id=:uid"
+            ),
+            {"uid": uid},
+        )
+        await savepoint.rollback()

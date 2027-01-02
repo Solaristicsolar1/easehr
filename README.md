@@ -5,9 +5,11 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 
 ## Documentation
 
+- [Sign in with an authenticator and register one company](docs/EASEHR_ENGINEERING_PROGRESS_83.md). This replaces the earlier passkey instructions.
+
 - [Find your way around the founder dashboard](docs/EASEHR_ENGINEERING_PROGRESS_82.md)
 
-- [Choose founder MFA and try the company dashboard](docs/EASEHR_ENGINEERING_PROGRESS_81.md)
+- [Earlier founder dashboard design](docs/EASEHR_ENGINEERING_PROGRESS_81.md)
 
 - [Register with a personal email or reset the local database](docs/EASEHR_ENGINEERING_PROGRESS_80.md)
 
@@ -53,7 +55,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Launch live recruitment in WSL with your own entries](docs/WSL_LIVE_RECRUITMENT.md)
 - [Link your authenticator for the first time](docs/EASEHR_ENGINEERING_PROGRESS_73.md)
 - [Register or join a company after signing in](docs/EASEHR_ENGINEERING_PROGRESS_74.md)
-- [Owner and employee setup, passkeys and recovery kits](docs/EASEHR_ENGINEERING_PROGRESS_75.md)
+- [Earlier account setup and recovery kits](docs/EASEHR_ENGINEERING_PROGRESS_75.md)
 - [Create an account and sign in](docs/EASEHR_ENGINEERING_PROGRESS_23.md)
 - [Choose a company and invite people](docs/EASEHR_ENGINEERING_PROGRESS_24.md)
 - [Record a worker agreement](docs/EASEHR_ENGINEERING_PROGRESS_26.md)
@@ -84,7 +86,7 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - [Manage company locations](docs/EASEHR_ENGINEERING_PROGRESS_19.md)
 - Attendance planning — [architecture](docs/EASEHR_ATTENDANCE_ARCHITECTURE.md), [scenarios](docs/EASEHR_ATTENDANCE_SCENARIOS.md) and [security](docs/EASEHR_ATTENDANCE_SECURITY_MODEL.md)
 
-- [Passkeys and security keys](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
+- [Retired passkey implementation](docs/EASEHR_ENGINEERING_PROGRESS_07.md)
 - [Sign in and manage browsers](docs/EASEHR_ENGINEERING_PROGRESS_08.md)
 - [Lost device scenarios and safeguards](docs/EASEHR_ENGINEERING_PROGRESS_09.md)
 - [Company roles and directory access](docs/EASEHR_ENGINEERING_PROGRESS_10.md)
@@ -134,11 +136,9 @@ multi-tenant modular monolith with Python, FastAPI and PostgreSQL.
 - A PostgreSQL outbox supports retries and crash recovery for queued requests.
 - Email verification routes share PostgreSQL rate limits and require an explicit confirmation.
 - Local MFA supports authenticator setup, password-plus-code checks and
-  device replacement. A separate local WebAuthn app supports up to ten
-  credentials and blocks code-based fallback after the first key is added.
-  The local sign-in page issues revocable sessions after password and MFA checks.
-  Sessions protect browser management and a company-specific read-only directory.
-- Local employee recovery requires separate HR and security checks, a 24-hour hold and two replacement passkeys.
+  authenticator replacement. Sign-in requires a password and an app code.
+  A founder can register one company. Sensitive actions require recent MFA.
+- Employee recovery uses separate HR and security checks and a 24-hour hold.
 - Root Owners can nominate successors and suspend departing admins in the local test app.
 - The local security page separates private login warnings from company incidents. The mail worker delivers queued notices to Mailpit.
 - The local onboarding page supports MFA signup, postmaster confirmation, positions, owner approval and single-use invitations.

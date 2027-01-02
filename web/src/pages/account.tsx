@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   Hash,
   ArrowRight,
-  Fingerprint,
   UserRound,
   Monitor,
   Eye,
@@ -20,14 +19,7 @@ import {
 } from "lucide-react";
 import { RecoveryKit } from "../recovery-kit";
 import { Brand, ThemeButton } from "../ui";
-import {
-  post,
-  prove,
-  AccessError,
-  type Session,
-  type Setup,
-  type Challenge,
-} from "../account";
+import { post, AccessError, type Session, type Setup } from "../account";
 
 const headings = {
   loading: "Checking your session…",
@@ -37,29 +29,17 @@ const headings = {
   complete: "Set up your authenticator",
   saved: "Save your recovery kit",
   rotate: "Replace recovery codes",
-  keys: "Add a passkey",
-  challenge: "Use your passkey",
-  claim: "Recover your account",
   dispute: "Stop a recovery",
   sessions: "Account security",
 };
 type Screen = keyof typeof headings;
 type View =
   | {
-      page: Exclude<
-        Screen,
-        "complete" | "saved" | "challenge" | "sessions" | "rotate"
-      >;
+      page: Exclude<Screen, "complete" | "saved" | "sessions" | "rotate">;
     }
   | ({ page: "complete"; deadline: number } & Setup)
   | { page: "saved"; backups: string[]; replaced?: boolean }
   | { page: "rotate"; session: string }
-  | {
-      page: "challenge";
-      flow: Challenge;
-      action:
-        "key-confirm" | "login/finish" | "keys/finish" | "recovery/finish";
-    }
   | { page: "sessions"; sessions: Session[] };
 
 function Field({
@@ -239,9 +219,6 @@ export default function Account() {
   const [journey, setJourney] = useState<"owner" | "employee" | "home">("home");
   const [addressHint, setAddressHint] = useState("");
   const [fromSecurity, setFromSecurity] = useState(false);
-  const [spare, setSpare] = useState(false);
-  const [factor, setFactor] = useState("totp");
-  const [keyLogin, setKeyLogin] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const page = view.page;
   const step =
@@ -283,10 +260,7 @@ export default function Account() {
     try {
       const list = await post("sessions");
       if (!list.sessions.some((s) => s.current)) throw new AccessError(503);
-      if (
-        afterLogin ||
-        !["#security", "#owner-keys", "#join-keys"].includes(location.hash)
-      ) {
+      if (afterLogin || location.hash !== "#security") {
         location.replace(
           "/companies#" +
             (journey === "owner"
@@ -298,14 +272,6 @@ export default function Account() {
         return;
       }
       setFromSecurity(true);
-      if (location.hash === "#owner-keys" || location.hash === "#join-keys") {
-        setJourney(location.hash === "#owner-keys" ? "owner" : "employee");
-        setSpare(
-          list.sessions.some((s) => s.current && s.method === "passkey"),
-        );
-        open({ page: "keys" });
-        return;
-      }
       open({ page: "sessions", sessions: list.sessions });
     } catch (e) {
       if (e instanceof AccessError && e.status === 401) login();
@@ -341,20 +307,6 @@ export default function Account() {
       await task();
     } catch (e) {
       const status = e instanceof AccessError ? e.status : 0;
-      if (
-        view.page === "challenge" &&
-        view.action === "key-confirm" &&
-        !(e instanceof AccessError)
-      ) {
-        setError(
-          "Key setup was interrupted. Try again with the same device before the five-minute window closes.",
-        );
-        return;
-      }
-      if (page === "challenge") {
-        setFromSecurity(false);
-        login();
-      }
       if (page === "sessions" && status === 401) {
         login("Your session ended.");
         return;
@@ -364,17 +316,15 @@ export default function Account() {
           ? "Too many attempts. Wait before trying again."
           : page === "sessions"
             ? "Sign-out wasn’t confirmed. Check your connection and retry."
-            : page === "challenge"
-              ? "Passkey verification didn’t finish. Restart the step or contact security for recovery."
-              : status === 503 || !status
-                ? "We couldn’t confirm the result. Check your connection before trying again."
-                : page === "login"
-                  ? "Sign-in failed. Check your details and sign-in method."
-                  : page === "claim" || page === "dispute"
-                    ? "We couldn’t confirm this case. Contact your security team."
-                    : page === "rotate"
-                      ? "Check your password and use a new six-digit code. If your session expired, sign in again."
-                      : "Check the details and use a fresh code. If it expired, restart setup.",
+            : status === 503 || !status
+              ? "We couldn’t confirm the result. Check your connection before trying again."
+              : page === "login"
+                ? "Sign-in failed. Check your details and sign-in method."
+                : page === "dispute"
+                  ? "We couldn’t confirm this case. Contact your security team."
+                  : page === "rotate"
+                    ? "Check your password and use a new six-digit code. If your session expired, sign in again."
+                    : "Check the details and use a fresh code. If it expired, restart setup.",
       );
     } finally {
       setBusy(false);
@@ -392,10 +342,8 @@ export default function Account() {
     void run(async () => {
       switch (view.page) {
         case "login": {
-          const result = await post("login", { email, password, code });
-          if ("ticket" in result)
-            open({ page: "challenge", flow: result, action: "login/finish" });
-          else await refresh(true);
+          await post("login", { email, password, code });
+          await refresh(true);
           break;
         }
         case "register":
@@ -406,15 +354,6 @@ export default function Account() {
           open({ page: "setup" });
           break;
         case "setup": {
-          if (journey === "owner" && factor !== "totp") {
-            const flow = await post("key-setup", {
-              code,
-              password,
-              method: factor,
-            });
-            open({ page: "challenge", flow, action: "key-confirm" });
-            break;
-          }
           const started = Date.now();
           const result = await post("setup", { code });
           setSeconds(result.ttl);
@@ -452,64 +391,6 @@ export default function Account() {
           );
           break;
         }
-        case "keys":
-          setAddressHint(email);
-          open({
-            page: "challenge",
-            flow: await post("keys/start", {
-              email,
-              action: "add",
-              password,
-              code,
-              name: field("name").trim(),
-            }),
-            action: "keys/finish",
-          });
-          break;
-        case "challenge": {
-          const result = await prove(view.flow, view.action);
-          if ("ticket" in result) open({ ...view, flow: result });
-          else if ("created" in result) {
-            setKeyLogin(true);
-            login(
-              "Account created. Sign in with your password and the key you just verified.",
-            );
-          } else if ("signed_in" in result) await refresh(true);
-          else if (
-            ("event" in result && result.event === "passkey_added") ||
-            ("state" in result && result.state === "complete")
-          ) {
-            if (
-              "devices" in result &&
-              journey === "employee" &&
-              result.devices.filter((d) => !d.backupEligible).length < 2
-            ) {
-              setFromSecurity(false);
-              setSpare(true);
-              open(
-                { page: "keys" },
-                "Passkey saved. Use the existing passkey to approve a separate device-bound key. Synced keys don’t count toward the two required here.",
-              );
-              return;
-            }
-            setFromSecurity(false);
-            setSpare(false);
-            setKeyLogin(true);
-            login("Passkey setup complete. Sign in with your key.");
-          } else throw new AccessError(503);
-          break;
-        }
-        case "claim":
-          open({
-            page: "challenge",
-            flow: await post("recovery/claim", {
-              password,
-              code,
-              case_id: field("case_id").trim(),
-            }),
-            action: "recovery/finish",
-          });
-          break;
         case "dispute": {
           const result = await post("recovery/dispute", {
             password,
@@ -559,18 +440,12 @@ export default function Account() {
   );
   const action = {
     loading: "",
-    login: keyLogin ? "Continue with passkey" : "Sign in",
+    login: "Sign in",
     register: "Send setup code",
     setup: "Verify setup code",
     complete: "Create account",
     saved: "",
     rotate: "Replace my codes",
-    keys: "Start passkey setup",
-    challenge:
-      view.page === "challenge" && view.flow.stage === "create"
-        ? "Register key"
-        : "Verify key",
-    claim: "Start supervised recovery",
     dispute: "Stop recovery",
     sessions: "",
   }[page];
@@ -579,11 +454,7 @@ export default function Account() {
       ? journey === "employee"
         ? "Join your employer"
         : "Create a company account"
-      : page === "keys" && spare
-        ? "Add a spare passkey"
-        : view.page === "challenge" && view.flow.stage === "create"
-          ? "Register a new key"
-          : headings[page];
+      : headings[page];
   return (
     <>
       <Head>
@@ -622,44 +493,24 @@ export default function Account() {
             {page === "login" && (
               <>
                 <p>
-                  {keyLogin
-                    ? "Use your password and a passkey or physical security key."
-                    : "Use your password and a six-digit authenticator code."}
+                  Use your password and a six-digit code from Google
+                  Authenticator, Microsoft Authenticator or another
+                  authenticator app.
                 </p>
-                <div className="methods">
-                  {[false, true].map((key) => (
-                    <button
-                      key={String(key)}
-                      aria-pressed={keyLogin === key}
-                      disabled={busy}
-                      onClick={() => {
-                        setKeyLogin(key);
-                        setError("");
-                      }}
-                    >
-                      {key ? (
-                        <Fingerprint size={18} />
-                      ) : (
-                        <ShieldCheck size={18} />
-                      )}
-                      {key ? "Passkey" : "Authenticator"}
-                    </button>
-                  ))}
-                </div>
               </>
             )}
             {page === "register" && (
               <p>
                 {journey === "employee"
                   ? "Use the address that received your invitation. We’ll send a separate email setup code. Keep your invitation code for after sign-in."
-                  : "Verify your email, then choose how to confirm each sign-in. A password and a second factor are required."}
+                  : "Verify your email, then set up an authenticator app. Each account can register one company."}
               </p>
             )}
             {page === "setup" && (
               <p>
                 If your email is eligible, a 64-character code will arrive in
-                Mailpit. Enter it within 15 minutes. Already registered? Sign in
-                with your existing account.
+                your inbox. Enter it within 15 minutes. Already registered? Sign
+                in with your existing account.
               </p>
             )}
             {view.page === "complete" && seconds > 0 && (
@@ -669,7 +520,6 @@ export default function Account() {
               <RecoveryKit
                 codes={view.backups}
                 done={() => {
-                  setKeyLogin(false);
                   login(
                     journey === "owner" && !view.replaced
                       ? "Sign in with your password and a fresh six-digit authenticator code to register your company."
@@ -685,34 +535,6 @@ export default function Account() {
                 browser.
               </p>
             )}
-            {page === "keys" && (
-              <p>
-                {spare
-                  ? "Have both keys ready. Use a different device for the new key."
-                  : "For your first passkey, wait for a new six-digit code. For another passkey, leave the code blank and approve with an existing key."}{" "}
-                After enrollment you’ll sign in with a passkey. Authenticator
-                and backup codes cannot bypass it.
-              </p>
-            )}
-            {view.page === "challenge" && (
-              <p>
-                {view.action === "recovery/finish"
-                  ? "Use two different non-syncable keys. Register and verify each in turn. "
-                  : ""}
-                {view.flow.stage === "create"
-                  ? "Choose a new key when prompted."
-                  : view.flow.stage === "prove"
-                    ? "Use the key you just registered to prove it works."
-                    : "Confirm with an existing passkey."}
-              </p>
-            )}
-            {page === "claim" && (
-              <p>
-                Lost all your keys? Contact HR and security first. After
-                identity checks and the waiting period, use the case ID and
-                private handoff code they give you.
-              </p>
-            )}
             {page === "dispute" && (
               <p>
                 If you didn’t request recovery, stop it here and contact
@@ -726,34 +548,7 @@ export default function Account() {
                   {page === "setup" && (
                     <Field name="code" kind="secret" label="Email setup code" />
                   )}
-                  {page === "setup" && journey === "owner" && (
-                    <div className="factorChoice">
-                      <label htmlFor="factor">Second factor</label>
-                      <select
-                        id="factor"
-                        value={factor}
-                        onChange={(e) => setFactor(e.target.value)}
-                      >
-                        <option value="totp">Authenticator app</option>
-                        <option value="passkey">Passkey</option>
-                        <option value="security-key">
-                          Physical security key
-                        </option>
-                      </select>
-                      <p>
-                        {factor === "totp"
-                          ? "Scan a QR code with Google Authenticator or another authenticator app."
-                          : (factor === "security-key"
-                              ? "Use a FIDO2 key that supports a PIN or biometric check."
-                              : "Use a passkey on your computer or phone.") +
-                            " You’ll register and verify it within five minutes. Add a spare key after signing in. Authenticator codes won’t unlock this account."}
-                      </p>
-                    </div>
-                  )}
-                  {(page === "complete" ||
-                    (page === "setup" &&
-                      journey === "owner" &&
-                      factor !== "totp")) && (
+                  {page === "complete" && (
                     <Field
                       name="password"
                       kind="new"
@@ -761,33 +556,14 @@ export default function Account() {
                       hint="15 to 128 characters"
                     />
                   )}
-                  {page === "keys" && (
-                    <>
-                      {address}
-                      <Field name="name" label="Key name" hint="Office key" />
-                    </>
-                  )}
-                  {(page === "claim" || page === "dispute") && (
+                  {page === "dispute" && (
                     <Field name="case_id" label="Case ID" />
                   )}
-                  {["login", "keys", "claim", "dispute", "rotate"].includes(
-                    page,
-                  ) && pass}
-                  {page === "claim" && (
-                    <Field name="code" label="Handoff code" kind="secret" />
-                  )}
-                  {((page === "login" && !keyLogin) ||
+                  {["login", "dispute", "rotate"].includes(page) && pass}
+                  {(page === "login" ||
                     page === "complete" ||
                     page === "rotate") &&
                     otp}
-                  {page === "keys" && !spare && (
-                    <Field
-                      name="code"
-                      label="Authenticator code for first key"
-                      kind="otp"
-                      required={false}
-                    />
-                  )}
                   <button className="primary" type="submit">
                     {busy ? "Please wait…" : action}
                     <ArrowRight size={18} />
@@ -805,21 +581,6 @@ export default function Account() {
                   Changing a security method ends all sessions.
                 </p>
                 <div className="paths">
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      setSpare(
-                        view.sessions.some(
-                          (s) => s.current && s.method === "passkey",
-                        ),
-                      );
-                      open({ page: "keys" });
-                    }}
-                  >
-                    <Fingerprint size={19} />
-                    Add a passkey
-                    <ArrowRight size={16} />
-                  </button>
                   {view.sessions
                     .filter((s) => s.current && s.method === "totp")
                     .map((s) => (
@@ -843,8 +604,8 @@ export default function Account() {
                         {s.current ? " · This browser" : ""}
                       </b>
                       <small>
-                        {s.method === "totp" ? "Authenticator" : "Passkey"} ·
-                        Expires {new Date(s.expires).toLocaleString()}
+                        Authenticator · Expires{" "}
+                        {new Date(s.expires).toLocaleString()}
                       </small>
                     </div>
                   </div>
@@ -887,7 +648,6 @@ export default function Account() {
                       disabled={busy}
                       onClick={() => {
                         setJourney("owner");
-                        setSpare(false);
                         open({ page: "register" });
                       }}
                     >
@@ -906,10 +666,6 @@ export default function Account() {
                       Join with an invitation
                       <ArrowRight size={16} />
                     </button>
-                  </div>
-                  <div>
-                    {link("Add a passkey", { page: "keys" })} ·{" "}
-                    {link("Lost your keys?", { page: "claim" })}
                   </div>
                 </>
               ) : null}
@@ -930,22 +686,21 @@ export default function Account() {
                   {link("I have an email setup code", { page: "setup" })}
                 </>
               )}
-              {page === "claim" &&
+              {page === "login" &&
                 link("I didn’t request recovery", { page: "dispute" })}
-              {fromSecurity &&
-                ["keys", "rotate", "challenge"].includes(page) && (
-                  <a
-                    className="back"
-                    href="/#security"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      location.replace("/#security");
-                      location.reload();
-                    }}
-                  >
-                    Back to account security
-                  </a>
-                )}
+              {fromSecurity && page === "rotate" && (
+                <a
+                  className="back"
+                  href="/#security"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    location.replace("/#security");
+                    location.reload();
+                  }}
+                >
+                  Back to account security
+                </a>
+              )}
               {!fromSecurity &&
                 !["sessions", "saved", "loading", "login"].includes(page) && (
                   <button
@@ -953,7 +708,6 @@ export default function Account() {
                     onClick={() => {
                       setAddressHint("");
                       setJourney("home");
-                      setSpare(false);
                       login();
                     }}
                   >

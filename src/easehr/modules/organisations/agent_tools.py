@@ -40,7 +40,7 @@ def enabled(settings: AISettings, company: UUID) -> bool:
 
 
 class RecruitmentRun[T]:
-    """Construct only after vacancy_draft_gate reserves one HR attempt.
+    """Construct only after vacancy_draft_gate reserves one approved preview attempt.
 
     Bind the validated input in the server's callback. A dispatch cannot
     supply a new brief, company, handler, credentials or approval flag.

@@ -170,6 +170,7 @@ export default function Companies() {
   const [practice, setPractice] = useState(false);
   const [invited, setInvited] = useState(false);
   const [personalEmail, setPersonalEmail] = useState(false);
+  const [alreadyFounded, setAlreadyFounded] = useState(false);
   const [canRegister, setCanRegister] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -238,7 +239,7 @@ export default function Companies() {
                 : e.action === "document-list"
                   ? "private documents"
                   : "agreement history") +
-              ". Check your role and sign in again with a passkey. This action requires two device-bound passkeys and a sign-in within five minutes.",
+              ". Check your role and sign in again with your authenticator within five minutes.",
           );
         }
         return;
@@ -272,6 +273,7 @@ export default function Companies() {
     setCompanies(result.companies);
     setInvited(result.invited);
     setPersonalEmail(result.personal_email);
+    setAlreadyFounded(result.already_founded);
     setCanRegister(result.can_register);
     const joined = result.companies.find((c) => c.id === destination);
     if (joined) {
@@ -363,8 +365,7 @@ export default function Companies() {
   }
   async function mutate(
     company: Company,
-    action:
-      "join-policy" | "position" | "archive" | "invite" | "approve" | "cancel",
+    action: "position" | "archive" | "invite" | "approve" | "cancel",
     fields: object,
     msg: string,
   ) {
@@ -377,7 +378,7 @@ export default function Companies() {
   const founder = view.kind === "directory" && view.owner ? view.company : null;
   const { nav, go } = useFounderNavigation(
     founder,
-    view.kind === "directory" ? view.recordCheck : "passkeys",
+    view.kind === "directory" ? view.recordCheck : "expired",
     practice,
     busy,
   );
@@ -493,14 +494,16 @@ export default function Companies() {
               <div className="surface welcomePanel">
                 <div className="panorama" aria-hidden="true" />
                 <div className="welcomeChoices">
-                  <button onClick={() => open({ kind: "register" })}>
-                    <Building2 size={24} />
-                    <span>
-                      <strong>Register a company</strong>Set up your
-                      organisation as its owner.
-                    </span>
-                    <ArrowRight size={18} />
-                  </button>
+                  {!alreadyFounded && (
+                    <button onClick={() => open({ kind: "register" })}>
+                      <Building2 size={24} />
+                      <span>
+                        <strong>Register a company</strong>Set up your
+                        organisation as its owner.
+                      </span>
+                      <ArrowRight size={18} />
+                    </button>
+                  )}
                   <button onClick={() => open({ kind: "join" })}>
                     <MailPlus size={24} />
                     <span>
@@ -547,26 +550,35 @@ export default function Companies() {
                     Join with a code
                     <ChevronRight size={16} />
                   </button>
-                  <button onClick={() => open({ kind: "register" })}>
-                    <Building2 size={20} />
-                    Register a company
-                    <ChevronRight size={16} />
-                  </button>
+                  {!alreadyFounded && (
+                    <button onClick={() => open({ kind: "register" })}>
+                      <Building2 size={20} />
+                      Register a company
+                      <ChevronRight size={16} />
+                    </button>
+                  )}
                 </div>
               </div>
             )}
             {kind === "register" && (
               <div className="surface orgPanel narrow">
-                {!canRegister && (
-                  <div className="orgNote">
-                    <h2>Sign in again to register</h2>
-                    <p>
-                      For security, registration needs a sign-in from the last
-                      five minutes. Open account security, sign out and sign in
-                      again.
-                    </p>
-                    <a href="/#security">Open account security</a>
-                  </div>
+                {alreadyFounded ? (
+                  <p>
+                    This account has already registered or owns a company. Each
+                    account can register one company.
+                  </p>
+                ) : (
+                  !canRegister && (
+                    <div className="orgNote">
+                      <h2>Sign in again to register</h2>
+                      <p>
+                        For security, registration needs a sign-in from the last
+                        five minutes. Open account security, sign out and sign
+                        in again.
+                      </p>
+                      <a href="/#security">Open account security</a>
+                    </div>
+                  )
                 )}
                 {canRegister && (
                   <>
@@ -684,12 +696,7 @@ export default function Companies() {
                   the company and role before joining. Enter the invitation code
                   from your employer, not the email setup code.
                 </p>
-                <p>
-                  Some companies and all privileged roles require two
-                  device-bound passkeys. If required,{" "}
-                  <a href="/#join-keys">set up your passkeys</a>, sign in again
-                  and accept within five minutes.
-                </p>
+                <p>Accept within five minutes of signing in.</p>
                 <Submit
                   label="Review invitation"
                   save={(f) =>
@@ -841,9 +848,8 @@ export default function Companies() {
                   <h2>People you can see</h2>
                   {view.recordCheck !== "recent" && (
                     <p className="orgNote">
-                      {view.recordCheck === "expired"
-                        ? "To open agreement history or private documents, sign in again with a passkey and open the record within five minutes."
-                        : "To open agreement history or private documents, sign in with a passkey after registering two device-bound passkeys."}{" "}
+                      To open agreement history or private documents, sign in
+                      again and open the record within five minutes.{" "}
                       <a href={practice ? "/" : "/#security"}>
                         {practice ? "Switch role" : "Open account security"}
                       </a>
@@ -1059,8 +1065,7 @@ function ManagementPanel({
   view: Extract<Screen, { kind: "manage" }>;
   open: (v: Screen) => void;
   change: (
-    action:
-      "join-policy" | "position" | "archive" | "invite" | "approve" | "cancel",
+    action: "position" | "archive" | "invite" | "approve" | "cancel",
     fields: object,
     msg: string,
   ) => void;
@@ -1230,35 +1235,6 @@ function ManagementPanel({
         )}
         {owner && (
           <>
-            <h2>Security for employee invitations</h2>
-            <p>
-              {data.require_join_keys
-                ? "Employees must sign in with one of two device-bound passkeys."
-                : "Employees can join with an authenticator or a passkey."}{" "}
-              Accepting a privileged invitation requires two device-bound
-              passkeys. Changes apply to outstanding and future invitations.
-            </p>
-            <button
-              className="link"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    data.require_join_keys
-                      ? "Allow employees to accept invitations using authenticator MFA?"
-                      : "Require two device-bound passkeys for all pending and future employee invitations?",
-                  )
-                )
-                  change(
-                    "join-policy",
-                    { required: !data.require_join_keys },
-                    "Invitation security updated.",
-                  );
-              }}
-            >
-              {data.require_join_keys
-                ? "Allow authenticator MFA for employees"
-                : "Require two device-bound passkeys"}
-            </button>
             <h2>Job positions</h2>
             {data.positions.map((p) => (
               <div className="split job" key={p.id}>

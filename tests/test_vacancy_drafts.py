@@ -35,7 +35,7 @@ def draft(schedule_api):
 async def test_draft_access(
     draft, draft_provider, companies, monkeypatch, account, mfa
 ):
-    for role in ("manager", "security", "self", "owner", "weak"):
+    for role in ("manager", "security", "self", "weak"):
         assert (await draft(role)).status_code == 403
     assert (await draft(organisation_id=str(companies[1]))).status_code == 403
     assert (await draft(organisation_id=str(companies[2]))).status_code == 403
@@ -249,7 +249,7 @@ async def test_groq_hr_draft(draft, draft_provider, monkeypatch, companies):
 
     monkeypatch.setattr(groq, "post_json", fake)
     assert (await draft()).status_code == 403
-    assert (await draft("owner", provider="groq")).status_code == 403
+    assert (await draft("manager", provider="groq")).status_code == 403
     assert (
         await draft(provider="groq", organisation_id=str(companies[2]))
     ).status_code == 403
@@ -259,11 +259,16 @@ async def test_groq_hr_draft(draft, draft_provider, monkeypatch, companies):
     assert response.json()["title"] == "Developer"
     assert len(calls) == 1 and not draft_provider
     assert str(companies[0]) not in json.dumps(calls)
+    assert (await draft("owner", provider="groq")).status_code == 200
+    assert (
+        await draft("owner", provider="groq", organisation_id=str(companies[2]))
+    ).status_code == 403
+    assert len(calls) == 2
 
 
 async def test_vacancy_stream(draft, draft_provider, attendance_api, monkeypatch):
     attendance_api.headers["accept"] = "application/x-ndjson"
-    assert (await draft("owner")).status_code == 403
+    assert (await draft("security")).status_code == 403
     assert not draft_provider
     response = await draft()
     assert response.headers["cache-control"] == "no-store"

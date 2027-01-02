@@ -32,11 +32,8 @@ a message just because you selected it.
 
 ## What a lock means
 
-Your account still owns the company. Some tasks need a recent sign-in
-with one of two registered device-bound passkeys. Select the locked link
-for an explanation. Open **Account security** to manage keys. If you have
-both keys already, sign out and sign in again with one. Open the protected
-tool within five minutes. The server checks access again on each request.
+Sign out and sign in again using your authenticator. Open the protected
+tool within five minutes. See [current sign-in rules](EASEHR_ENGINEERING_PROGRESS_83.md).
 
 The founder menu appears only when the server returns the owner snapshot.
 Employees, managers and HR keep their existing role-specific workspaces.

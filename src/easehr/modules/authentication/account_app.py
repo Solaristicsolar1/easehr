@@ -1,4 +1,4 @@
-"""Separate, development-only WebAuthn browser app. Never mount on the public API."""
+"""Separate, development-only account browser app. Never mount on the public API."""
 
 import asyncio
 import json
@@ -20,16 +20,12 @@ from easehr.database.session import create_database_engine, create_session_facto
 from easehr.integrations import r2
 from easehr.integrations.email.config import LocalEmailSettings
 from easehr.integrations.email.smtp import LocalSmtpTransport
-from easehr.modules.authentication import clock, passkeys, recovery
-from easehr.modules.authentication.mfa import MfaService, ReplaceCodes
-from easehr.modules.authentication.passkeys import (
+from easehr.modules.authentication import clock, recovery
+from easehr.modules.authentication.login import (
     ORIGIN,
-    AddByEmail,
-    Finish,
-    Start,
-    begin,
     start_login,
 )
+from easehr.modules.authentication.mfa import MfaService, ReplaceCodes
 from easehr.modules.authentication.sessions import (
     COOKIE,
     LIFETIME,
@@ -43,7 +39,6 @@ from easehr.modules.authentication.verification_api import _csp_hash
 from easehr.modules.organisations import (
     applications,
     attendance,
-    attendance_keys,
     complaints,
     documents,
     duties,
@@ -67,7 +62,6 @@ from easehr.modules.organisations import (
 )
 from easehr.modules.organisations.ownership import Decision, decide
 
-PAGE = Path(__file__).with_name("passkeys.html").read_text(encoding="utf8")
 LOCATIONS_PAGE = Path(__file__).with_name("locations.html").read_text(encoding="utf8")
 LEAVE_PAGE = Path(__file__).with_name("leave.html").read_text(encoding="utf8")
 WORKFORCE_PAGE = Path(__file__).with_name("workforce.html").read_text(encoding="utf8")
@@ -75,13 +69,12 @@ ONBOARDING_PAGE = Path(__file__).with_name("onboarding.html").read_text(encoding
 LOGIN_PAGE = Path(__file__).with_name("login.html").read_text(encoding="utf8")
 SECURITY_PAGE = Path(__file__).with_name("security.html").read_text(encoding="utf8")
 OWNERSHIP_PAGE = Path(__file__).with_name("ownership.html").read_text(encoding="utf8")
-RECOVERY_PAGE = Path(__file__).with_name("recovery.html").read_text(encoding="utf8")
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Permissions-Policy": "publickey-credentials-create=(self), publickey-credentials-get=(self)",
+    "Permissions-Policy": "publickey-credentials-create=(), publickey-credentials-get=()",
 }
 
 
@@ -100,7 +93,7 @@ def render(html: str) -> HTMLResponse:
 async def lifespan(app: FastAPI):
     settings = MfaSettings()
     if settings.environment not in {"development", "testing"}:
-        raise RuntimeError("Local passkey setup only")
+        raise RuntimeError("Local account service only")
     engine = create_database_engine(settings.database_url)
     try:
         mailer = LocalSmtpTransport(LocalEmailSettings())
@@ -172,11 +165,6 @@ async def local_only(request: Request, call_next):
     return await call_next(request)
 
 
-@app.get("/")
-async def page():
-    return render(PAGE)
-
-
 @app.get("/security")
 async def security_page():
     return render(SECURITY_PAGE)
@@ -185,11 +173,6 @@ async def security_page():
 @app.get("/ownership")
 async def ownership_page():
     return render(OWNERSHIP_PAGE)
-
-
-@app.get("/recovery")
-async def recovery_page():
-    return render(RECOVERY_PAGE)
 
 
 @app.get("/locations")
@@ -251,13 +234,8 @@ def session_response(result: dict | None):
 @app.post("/security/triage")
 @app.post("/onboarding/{operation_name}")
 @app.post("/ownership")
-@app.post("/recovery/request")
-@app.post("/recovery/review")
 @app.post("/recovery/dispute")
-@app.post("/recovery/claim")
-@app.post("/recovery/finish")
 @app.post("/login")
-@app.post("/login/finish")
 @app.post("/documents/{operation_name}")
 @app.post("/locations")
 @app.post("/leave")
@@ -269,8 +247,6 @@ def session_response(result: dict | None):
 @app.post("/revoke")
 @app.post("/logout")
 @app.post("/logout-all")
-@app.post("/start")
-@app.post("/finish")
 async def operation(request: Request):
     if request.url.path == "/agreements":
         try:
@@ -364,7 +340,6 @@ async def dispatch(
             "/contract-queue",
             "/agent-activity",
             "/attendance",
-            "/attendance-keys",
             "/clock",
             "/location-groups",
             "/site-access",
@@ -425,9 +400,6 @@ async def dispatch(
                 query = text(location_groups.QUERY)
             elif path == "/clock":
                 operation = clock.INPUT.validate_json(data)
-            elif path == "/attendance-keys":
-                company, params = attendance_keys.parameters(data)
-                query = text(attendance_keys.QUERY)
             elif path == "/attendance":
                 company, params = attendance.parameters(data)
                 query = text(attendance.QUERY)
@@ -530,9 +502,7 @@ async def dispatch(
                         {"sid": current.id, "company": company},
                     )
                     # UI hint only. Each record operation rechecks access in PostgreSQL.
-                    if not current.bound_pair:
-                        result["record_check"] = "passkeys"
-                    elif now >= current.created_at + timedelta(minutes=5):
+                    if now >= current.created_at + timedelta(minutes=5):
                         result["record_check"] = "expired"
                     else:
                         result["record_check"] = "recent"
@@ -551,8 +521,14 @@ async def dispatch(
                     ).one()
                     result["invited"] = invited
                     result["personal_email"] = personal
-                    result["can_register"] = current.method in {"totp", "passkey"} and (
-                        now < current.created_at + timedelta(minutes=5)
+                    eligible = await db.scalar(
+                        text("SELECT public.can_found(:sid)"), {"sid": current.id}
+                    )
+                    result["already_founded"] = not eligible
+                    result["can_register"] = (
+                        eligible
+                        and current.method == "totp"
+                        and (now < current.created_at + timedelta(minutes=5))
                     )
                 current.last_seen = max(now, current.last_seen)
                 if path == "/agent-activity":
@@ -677,34 +653,13 @@ async def dispatch(
             result = await recovery.claim(
                 service, recovery.Dispute.model_validate_json(data)
             )
-        elif path == "/recovery/claim":
-            result = await recovery.claim(
-                service, recovery.Redeem.model_validate_json(data)
-            )
-        elif path == "/recovery/finish":
-            result = await recovery.finish_recovery(
-                service, Finish.model_validate_json(data)
-            )
         elif path == "/login":
             result = await start_login(
                 service, Login.model_validate_json(data), agent, previous
             )
-        elif path == "/keys/add":
-            result = await begin(service, AddByEmail.model_validate_json(data))
         elif path == "/codes/replace":
             result = await service.replace_codes(
                 previous, ReplaceCodes.model_validate_json(data)
-            )
-        elif path == "/start":
-            result = await begin(service, Start.model_validate_json(data))
-        elif path in {"/finish", "/login/finish", "/keys/add/finish"}:
-            result = await passkeys.finish(
-                service,
-                Finish.model_validate_json(data),
-                login=path == "/login/finish",
-                enrollment_only=path == "/keys/add/finish",
-                agent=agent,
-                previous=previous,
             )
         else:
             target = Revoke.model_validate_json(data).id if path == "/revoke" else None

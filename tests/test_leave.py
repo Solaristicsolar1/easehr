@@ -211,7 +211,7 @@ async def test_leave_browser(leave, client, workforce, companies):
 
     from playwright.async_api import async_playwright
 
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.login import ORIGIN
 
     tokens = workforce[-1]
     async with async_playwright() as runner:
@@ -310,10 +310,10 @@ async def test_leave_stale_or_weak_manager(leave, workforce, companies, account,
             {"uid": uid},
         )
     async with mfa[0].sessions.begin() as db:
-        workforce[-1]["totp"] = (
-            await issue(db, uid, "totp", "", "")
+        workforce[-1]["legacy"] = (
+            await issue(db, uid, "passkey", "", "")
         ).secret.get_secret_value()
-    for token in ("manager", "totp"):
+    for token in ("manager", "legacy"):
         assert (await leave(token)).status_code == 403
         assert (await leave(token, "approve", request_id=ticket)).status_code == 403
     assert (await leave("self")).json()["requests"][0]["state"] == "pending"
@@ -330,7 +330,7 @@ async def test_company_dashboard_respects_leave_permissions(
     import httpx
     from playwright.async_api import async_playwright, expect
 
-    from easehr.modules.authentication.passkeys import ORIGIN
+    from easehr.modules.authentication.login import ORIGIN
 
     if os.getenv("EASEHR_TEST_WEB") != "1":
         pytest.skip("requires npm run build")

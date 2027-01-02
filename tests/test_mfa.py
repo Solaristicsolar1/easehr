@@ -231,7 +231,6 @@ async def test_mfa_settings_do_not_export_secrets(clean_env, monkeypatch):
 
 
 async def test_lost_phone_stays_blocked_after_timeout(mfa, account, setup_key):
-    from easehr.modules.authentication.passkeys import begin
 
     service, uid, password, _ = mfa
     start, backup = setup_key
@@ -242,21 +241,6 @@ async def test_lost_phone_stays_blocked_after_timeout(mfa, account, setup_key):
             {"uid": uid},
         )
     assert not await service.verify(uid, password, start.code)
-    assert not await begin(service, start)
-
-
-async def test_recovery_cancels_key_setup(mfa, account, setup_key):
-    from easehr.modules.authentication.passkeys import begin
-
-    service, uid, password, _ = mfa
-    start, backup = setup_key
-    assert await begin(service, start)
-    assert await service.begin(uid, password, backup)
-    async with account[1].begin() as db:
-        assert not await db.scalar(
-            text("SELECT count(*) FROM passkey_challenges WHERE user_id=:uid"),
-            {"uid": uid},
-        )
 
 
 async def test_restart_after_lost_phone(mfa, account):
@@ -277,3 +261,14 @@ async def test_restart_after_lost_phone(mfa, account):
             )
             is False
         )
+
+
+async def test_key_only_account_needs_verified_reenrollment(mfa, account):
+    service, uid, password, _ = mfa
+    async with account[1].begin() as db:
+        await db.execute(
+            text("""INSERT INTO passkeys(id,user_id,credential_id,public_key,counter,backup_eligible,name)
+             VALUES(gen_random_uuid(),:uid,uuid_send(gen_random_uuid()),uuid_send(gen_random_uuid()),0,false,'Retired')"""),
+            {"uid": uid},
+        )
+    assert not await service.begin(uid, password)

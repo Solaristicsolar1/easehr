@@ -275,7 +275,7 @@ export function AgentActivity({
       {error && (
         <p role="alert">
           Could not load this briefing. Check your access and sign in again with
-          a passkey.
+          your authenticator.
         </p>
       )}
       <div aria-live="polite">{data && <Summary data={data} />}</div>

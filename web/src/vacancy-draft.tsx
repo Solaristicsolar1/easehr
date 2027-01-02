@@ -35,7 +35,7 @@ function message(error: unknown) {
       case 400:
         return "Use fictional job details only. Remove contact details, links and markup.";
       case 403:
-        return "Check the selected provider, make sure this company is enabled for drafting and sign in again with your HR passkey.";
+        return "Check the selected provider, make sure this company is enabled for drafting and sign in again with your authenticator.";
       case 429:
         return "Draft limit reached. Wait a minute before retrying. The company also has a daily limit.";
       case 503:
@@ -129,7 +129,7 @@ export function VacancyDraft({
   }
   return (
     <>
-      {company.role === "hr" && (
+      {(company.role === "hr" || company.role === "root_owner") && (
         <section
           className="surface orgPanel vacancy"
           aria-label="Vacancy drafting"
@@ -143,6 +143,11 @@ export function VacancyDraft({
             selected AI provider. Check what you enter. Leave out real names,
             CVs and internal details.
           </p>
+          {company.role === "root_owner" && (
+            <p>
+              Preview the draft here. HR submits vacancies for your approval.
+            </p>
+          )}
           <fieldset disabled={busy}>
             <label>
               AI provider configured by your administrator

@@ -1,6 +1,6 @@
 import { AccessError } from "./account";
 export type Company = { id: string; name: string; role: string; scope: string };
-export type RecordCheck = "passkeys" | "expired" | "recent";
+export type RecordCheck = "expired" | "recent";
 export type Member = { id: string; name: string; role?: string };
 export type Position = { id: string; department: string; title: string };
 export type Invitation = {
@@ -103,6 +103,7 @@ type Result = {
     companies: Company[];
     invited: boolean;
     can_register: boolean;
+    already_founded: boolean;
     personal_email: boolean;
   };
   directory: {
@@ -111,7 +112,7 @@ type Result = {
     record_check: RecordCheck;
   };
   manage: Management;
-  "join-policy": { required: boolean };
+
   register: { sent: true };
   verify: {
     organisation_id: string;
@@ -179,6 +180,7 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
       return (
         typeof r.invited === "boolean" &&
         typeof r.can_register === "boolean" &&
+        typeof r.already_founded === "boolean" &&
         typeof r.personal_email === "boolean" &&
         Array.isArray(r.companies) &&
         r.companies.every((c) => fields(c, "id", "name", "scope", "role"))
@@ -202,9 +204,7 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
     case "directory":
       return (
         (r.owner === null || ownerSummary(r.owner)) &&
-        (r.record_check === "passkeys" ||
-          r.record_check === "expired" ||
-          r.record_check === "recent") &&
+        (r.record_check === "expired" || r.record_check === "recent") &&
         Array.isArray(r.members) &&
         r.members.every(
           (m) =>
@@ -212,8 +212,7 @@ function valid(action: keyof Result, r: Record<string, unknown>) {
             (m.role === undefined || typeof m.role === "string"),
         )
       );
-    case "join-policy":
-      return typeof r.required === "boolean";
+
     case "manage":
       return (
         typeof r.require_join_keys === "boolean" &&
@@ -293,7 +292,6 @@ export async function companyRequest(
     | "agent-activity"
     | "cases"
     | "attendance"
-    | "attendance-keys"
     | "applications"
     | "vacancies"
     | "vacancy-draft"

@@ -1299,7 +1299,7 @@ async def test_interview_conflict(
             sid = await db.scalar(
                 text("""
                 SELECT s.id FROM login_sessions s JOIN vacancy_versions v ON v.author=s.user_id
-                WHERE v.receipt=:receipt AND s.bound_pair AND s.method='passkey'
+                WHERE v.receipt=:receipt AND s.method='totp'
                 ORDER BY s.created_at DESC LIMIT 1
             """),
                 {"receipt": ref["receipt"]},

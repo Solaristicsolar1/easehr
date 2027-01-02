@@ -123,7 +123,7 @@ export function PolicySearch({
       if (error instanceof AccessError && error.status === 401) lock();
       else
         setNotice(
-          "Search or source unavailable. Refresh the library to check access and current versions. Sign in again if your passkey session is over five minutes old.",
+          "Search or source unavailable. Refresh the library to check access and current versions. Sign in again if your session is over five minutes old.",
         );
     } finally {
       setBusy(false);

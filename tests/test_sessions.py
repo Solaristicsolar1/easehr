@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.login import ORIGIN
 from easehr.modules.authentication.sessions import COOKIE, issue
 
 pytestmark = pytest.mark.anyio
@@ -229,13 +229,16 @@ async def test_company_scope_and_revocation(client, setup_key, companies, accoun
     listing = (await client.post("/companies", json={})).json()["companies"]
     assert [(c["name"], c["scope"]) for c in listing] == [
         ("Blue School", "self"),
-        ("Green Farm", "self"),
+        ("Green Farm", "team"),
     ]
     assert (await directory(green, role="root_owner")).status_code == 400
     assert (await directory(green, user_id=str(uuid4()))).status_code == 400
     assert (await directory(red)).status_code == 403
     assert (await directory(red)).json() == (await directory(uuid4())).json()
-    assert [m["name"] for m in (await directory(green)).json()["members"]] == ["Ada"]
+    assert [m["name"] for m in (await directory(green)).json()["members"]] == [
+        "Ada",
+        "Ben",
+    ]
     async with account[1].begin() as db:
         assert (
             await db.scalar(
@@ -263,7 +266,7 @@ async def test_directory_role_changes(client, companies, mfa, account):
     service, uid, *_ = mfa
     async with service.sessions.begin() as db:
         await db.execute(text("SELECT public.lock_passkey_user(:uid)"), {"uid": uid})
-        grant = await issue(db, uid, "passkey", "", "", bound_pair=True)
+        grant = await issue(db, uid, "totp", "", "")
     client.cookies.set(COOKIE, grant.secret.get_secret_value())
 
     async def directory(org):

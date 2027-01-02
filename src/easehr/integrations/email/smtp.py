@@ -70,15 +70,12 @@ class LocalSmtpTransport:
             "assisted_requested": "HR recorded an in-person identity check for your device recovery.",
             "assisted_waiting": "Security confirmed a callback. Sign-in is blocked. Contact security immediately to dispute this during the 24-hour hold.",
             "assisted_release": "HR is supervising your replacement key setup. Never give anyone your password.",
-            "assisted_complete": "Two replacement keys have been registered. Previous devices are revoked. Sign in again.",
+            "assisted_complete": "Your replacement authenticator is ready. Sign in again.",
             "enrollment_started": "Authenticator setup started.",
             "replacement_started": "Authenticator replacement started.",
             "recovery_started": "A recovery code was used. The old authenticator was blocked and all browsers signed out.",
             "codes_replaced": "Your recovery codes were replaced. Contact security immediately if you did not do this.",
             "activated": "A new authenticator was activated.",
-            "passkey_added": "A passkey was added.",
-            "passkey_revoked": "A passkey was revoked.",
-            "passkey_renamed": "A passkey was renamed.",
         }[event]
         if case_id:
             action += f"\nRecovery case ID: {case_id}\nUse the local recovery page to stop an unexpected request. Never send anyone your password."

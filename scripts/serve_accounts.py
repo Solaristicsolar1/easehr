@@ -1,4 +1,4 @@
-"""Local account and company access. Requires the MFA role and the exact WebAuthn origin."""
+"""Local account and company access. Requires the MFA role and the exact local origin."""
 
 from uuid import UUID
 
@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from easehr.modules.authentication.passkey_app import (
+from easehr.modules.authentication.account_app import (
     denied,
     dispatch,
     leave_page,
@@ -21,23 +21,16 @@ app.mount("/_next/static", StaticFiles(directory=OUTPUT / "_next/static"))
 
 # Never forward arbitrary paths to the practice application.
 OPERATIONS = {
-    "key-setup": "/onboarding/key-setup",
-    "key-confirm": "/onboarding/key-confirm",
     "register": "/onboarding/signup",
     "employee": "/onboarding/employee",
     "codes/replace": "/codes/replace",
     "setup": "/onboarding/setup",
     "complete": "/onboarding/complete",
     "login": "/login",
-    "login/finish": "/login/finish",
-    "keys/start": "/keys/add",
-    "keys/finish": "/keys/add/finish",
     "sessions": "/sessions",
     "logout": "/logout",
     "logout-all": "/logout-all",
     "recovery/dispute": "/recovery/dispute",
-    "recovery/claim": "/recovery/claim",
-    "recovery/finish": "/recovery/finish",
 }
 
 
@@ -46,7 +39,7 @@ async def account():
     response = browser_page("account.html")
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] += (
-        ", publickey-credentials-create=(self), publickey-credentials-get=(self)"
+        ", publickey-credentials-create=(), publickey-credentials-get=()"
     )
     return response
 
@@ -81,14 +74,13 @@ COMPANY_ACTIONS = {
     "agreement-history": "/agreement-history",
     "agent-activity": "/agent-activity",
     "contract-queue": "/contract-queue",
+    "clock": "/clock",
     "attendance": "/attendance",
-    "attendance-keys": "/attendance-keys",
     "applications": "/applications",
     "vacancies": "/vacancies",
     "vacancy-draft": "/vacancy-draft",
     "file-access": "/file-access",
     "policies": "/policies",
-    "clock": "/clock",
     "location-groups": "/location-groups",
     "site-access": "/site-access",
     "team-calendar": "/team-calendar",
@@ -101,7 +93,6 @@ COMPANY_ACTIONS = {
     "preview": "/onboarding/preview",
     "accept": "/onboarding/accept",
     "manage": "/onboarding/list",
-    "join-policy": "/onboarding/join-policy",
     "position": "/onboarding/position",
     "archive": "/onboarding/archive",
     "invite": "/onboarding/invite",

@@ -76,7 +76,7 @@ export function FileAccess({
       if (error instanceof AccessError && error.status === 401) lock();
       else
         setNotice(
-          "Could not confirm permissions. Reload to check for changes or sign in again with your passkey.",
+          "Could not confirm permissions. Reload to check for changes or sign in again with your authenticator.",
         );
     } finally {
       setBusy(false);

@@ -1,4 +1,4 @@
-"""Exercise the exported account screen and local WebAuthn boundary."""
+"""Exercise the exported account screen and local MFA boundary."""
 
 import base64
 import json
@@ -18,7 +18,7 @@ from playwright.async_api import async_playwright, expect
 from sqlalchemy import text
 
 from easehr.modules.authentication import recovery
-from easehr.modules.authentication.passkeys import ORIGIN
+from easehr.modules.authentication.login import ORIGIN
 from easehr.modules.authentication.sessions import COOKIE
 
 pytestmark = [
@@ -48,9 +48,7 @@ async def test_accounts_boundary(server):
         response = await api.get("/")
         assert response.headers["cache-control"] == "no-store"
         assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
-        assert (
-            "publickey-credentials-get=(self)" in response.headers["permissions-policy"]
-        )
+        assert "publickey-credentials-get=()" in response.headers["permissions-policy"]
         for path in (
             "/login",
             "/preview",
@@ -252,87 +250,12 @@ async def test_signup_and_totp(screen, server, account, expire):
             )
 
 
-async def test_enroll_and_sign_in_with_key(screen, setup_key, mfa):
-    page = screen
-    dev = await page.context.new_cdp_session(page)
-    await dev.send("WebAuthn.enable")
-    await add_key(dev)
-    _, uid, password, _ = mfa
-    await page.get_by_text("Add a passkey").click()
-    await page.fill("#email", f"{uid}@example.com")
-    await page.fill("#name", "Office")
-    await page.fill("#password", password.get_secret_value())
-    await page.fill("#code", setup_key[0].code.get_secret_value())
-    await page.click("form .primary")
-    await page.get_by_text("Register key", exact=True).click()
-    await page.get_by_text("Verify key", exact=True).click()
-    await page.wait_for_selector("#email")
-    await page.get_by_role("button", name="Authenticator", exact=True).click()
-    await page.fill("#email", f"{uid}@example.com")
-    await page.fill("#password", password.get_secret_value())
-    await page.fill("#code", "000000")
-    await page.click("form .primary")
-    await page.wait_for_selector("h1:text('Use your passkey')")
-    assert not await page.context.cookies()
-    await page.get_by_text("Verify key", exact=True).click()
-    await check_session(page)
-
-
-async def add_key(dev):
-    return await dev.send(
-        "WebAuthn.addVirtualAuthenticator",
-        {
-            "options": {
-                "protocol": "ctap2",
-                "transport": "usb",
-                "hasResidentKey": True,
-                "hasUserVerification": True,
-                "isUserVerified": True,
-                "automaticPresenceSimulation": True,
-            }
-        },
-    )
-
-
-async def test_recover_with_two_keys(screen, mfa, recovery_team, account):
-    service, uid, password, _ = mfa
-    target, hr, security = recovery_team
-    case = await recovery.review(
-        service, hr, recovery.Request(**target, evidence="in_person")
-    )
-    args = {**target, "case_id": case["case_id"]}
-    callback = recovery.Review(**args, evidence="verified_callback")
-    assert await recovery.review(service, security, callback)
-    release = recovery.Review(**args, evidence="supervised_handoff")
-    assert not await recovery.review(service, hr, release)
-    # Only advance the disposable test case after verifying the real hold.
-    async with account[1].begin() as db:
-        await db.execute(
-            text(
-                "UPDATE recovery_cases SET ready_at=now()-interval '1 minute' WHERE user_id=:uid"
-            ),
-            {"uid": uid},
-        )
-    handoff = await recovery.review(service, hr, release)
-    await screen.get_by_text("Lost your keys?").click()
-    await screen.fill("#case_id", case["case_id"])
-    await screen.fill("#password", password.get_secret_value())
-    await screen.fill("#code", handoff["code"])
-    await screen.click("form .primary")
-    dev = await screen.context.new_cdp_session(screen)
-    await dev.send("WebAuthn.enable")
-    for _ in range(2):
-        device = await add_key(dev)
-        await screen.get_by_text("Register key", exact=True).click()
-        await screen.get_by_text("Verify key", exact=True).click()
-        await (
-            screen.locator("h1")
-            .filter(has_text="Use your passkey")
-            .wait_for(state="hidden")
-        )
-        await dev.send("WebAuthn.removeVirtualAuthenticator", device)
-    await expect(screen.get_by_role("status")).to_contain_text("Passkey setup complete")
-    assert not await screen.context.cookies()
+async def test_authenticator_only(screen):
+    await expect(screen.get_by_label("Authenticator code")).to_be_visible()
+    await expect(screen.get_by_text("Passkey", exact=False)).to_have_count(0)
+    await expect(
+        screen.get_by_text("Google Authenticator", exact=False)
+    ).to_be_visible()
 
 
 async def test_dispute_before_handoff(screen, mfa, recovery_team):
@@ -341,7 +264,6 @@ async def test_dispute_before_handoff(screen, mfa, recovery_team):
     case = await recovery.review(
         service, hr, recovery.Request(**target, evidence="in_person")
     )
-    await screen.get_by_text("Lost your keys?").click()
     await screen.get_by_text("I didn’t request recovery").click()
     await screen.fill("#case_id", case["case_id"])
     await screen.fill("#password", password.get_secret_value())
@@ -504,11 +426,16 @@ async def test_workspace_landing(screen, workforce, companies):
         await expect(screen.get_by_role("button", name="Green Farm")).to_be_visible()
         if role == "hr":
             assert not await screen.get_by_role("button", name="Red Club").count()
+        if role == "owner":
+            await expect(
+                screen.get_by_role("button", name="Register a company")
+            ).to_have_count(0)
+            continue
         await screen.get_by_role("button", name="Register a company").click()
         await expect(screen.get_by_text("Send company code")).to_be_visible()
 
 
-async def test_attendance_dashboard(screen, workforce, companies, attendance_keys):
+async def test_attendance_dashboard(screen, workforce, companies):
     async def open_setup(role):
         await screen.context.add_cookies(
             [
@@ -543,37 +470,7 @@ async def test_attendance_dashboard(screen, workforce, companies, attendance_key
     await expect(screen.get_by_text("Current arrangement · Remote")).to_be_visible()
     await expect(screen.get_by_label("Work arrangement")).to_have_count(0)
 
-    async def check_key():
-        await screen.get_by_text("Attendance key", exact=True).click()
-        await screen.get_by_role("button", name="Check key status").click()
-
-    await check_key()
-    await screen.get_by_role(
-        "button", name="Request approval for this sign-in key"
-    ).click()
-    reference = (
-        await screen.get_by_text("Show HR this reference")
-        .locator("strong")
-        .inner_text()
-    )
-    await open_setup("hr")
-    await screen.get_by_label("Employee record", exact=False).select_option(
-        str(companies[-1])
-    )
-    await expect(screen.get_by_text("Current arrangement · Remote")).to_be_visible()
-    await check_key()
-    await screen.get_by_label("Employee’s 12-character reference").fill(reference)
-    await screen.get_by_role("button", name="Approve attendance key").click()
-    await expect(screen.get_by_text("Attendance key · Approved")).to_be_visible()
-    await open_setup("spare")
-    await check_key()
-    await expect(
-        screen.get_by_text("You signed in with a different key.")
-    ).to_be_visible()
-    await screen.get_by_role("button", name="Revoke attendance key").click()
-    await screen.get_by_role("button", name="Confirm revocation").click()
-    await expect(screen.get_by_text("Attendance key · Revoked")).to_be_visible()
-    assert await screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await expect(screen.get_by_text("Check work clock")).to_be_visible()
 
 
 async def test_location_group_dashboard(screen, workforce, locations):
@@ -996,47 +893,12 @@ async def test_partial_leave_dashboard(
 
 
 @pytest.fixture
-async def clock_user(
-    screen, attendance_keys, companies, account, schedule_api, locations, request
-):
-    import json
+async def clock_user(screen, companies, account, schedule_api, locations, request):
     from datetime import UTC, datetime, timedelta
 
-    from webauthn import (
-        generate_registration_options,
-        options_to_json,
-        verify_registration_response,
-    )
-
     post = schedule_api
-    uid, owner, *_ = account
+    _, owner, *_ = account
     member = companies[-1]
-    dev = await screen.context.new_cdp_session(screen)
-    await dev.send("WebAuthn.enable")
-    await add_key(dev)
-    opts = generate_registration_options(
-        rp_id="localhost", rp_name="EaseHR", user_name="Ada", user_id=uid.bytes
-    )
-    credential = await screen.evaluate(
-        """async options=>(await navigator.credentials.create({
-        publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(options)})).toJSON()""",
-        json.loads(options_to_json(opts)),
-    )
-    verified = verify_registration_response(
-        credential=credential,
-        expected_challenge=opts.challenge,
-        expected_rp_id="localhost",
-        expected_origin=ORIGIN,
-    )
-    async with owner.begin() as db:
-        await db.execute(
-            text("UPDATE passkeys SET credential_id=:id,public_key=:pk WHERE id=:k"),
-            {
-                "id": verified.credential_id,
-                "pk": verified.credential_public_key,
-                "k": attendance_keys[0],
-            },
-        )
     assert (
         await post("owner", "policy", "attendance", version=0, choice="required")
     ).status_code == 200
@@ -1104,17 +966,6 @@ async def clock_user(
             **site,
         )
     ).status_code == 200
-    pending = (await post("self", "request", "attendance-keys", version=0)).json()
-    assert (
-        await post(
-            "hr",
-            "approve",
-            "attendance-keys",
-            member_id=str(member),
-            version=1,
-            reference=pending["reference"],
-        )
-    ).status_code == 200
     assert (await post("self", "view", "clock")).status_code == 403
     async with owner.begin() as db:
         await db.execute(
@@ -1141,14 +992,8 @@ async def test_clock_proof(screen, clock_user, account, companies):
     async def signed(direction="in"):
         response = await call("start", direction=direction)
         assert response.status_code == 200, response.text
-        credential = await screen.evaluate(
-            """async options=>(await navigator.credentials.get({
-            publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)})).toJSON()""",
-            response.json()["options"],
-        )
-        return {"direction": direction, "credential": credential}
+        return {"direction": direction, "ticket": response.json()["ticket"]}
 
-    assert (await clock_user("spare", "view", "clock")).status_code == 403
     assert (await call(organisation_id=str(companies[1]))).status_code == 403
     assert (await call(member_id=str(companies[-1]))).status_code == 400
     assert (await call()).json() == {
@@ -1216,7 +1061,7 @@ async def test_remote_clock_dashboard(screen, clock_user, workforce):
     await screen.get_by_role("button", name="View attendance setup").click()
     for action in ["in", "out"]:
         await screen.get_by_role("button", name="Check work clock").click()
-        await screen.get_by_role("button", name=f"Clock {action} with passkey").click()
+        await screen.get_by_role("button", name=f"Clock {action}").click()
         await expect(
             screen.get_by_text(f"Clocked {action} at ", exact=False)
         ).to_be_visible()
@@ -1234,16 +1079,10 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
 
     async def start():
         data = (await clock_user("self", "start", "clock", direction="in")).json()
-        return await screen.evaluate(
-            """async options=>(await navigator.credentials.get({
-            publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)})).toJSON()""",
-            data["options"],
-        )
+        return data["ticket"]
 
     async def submit(proof):
-        return await clock_user(
-            "self", "finish", "clock", direction="in", credential=proof
-        )
+        return await clock_user("self", "finish", "clock", direction="in", ticket=proof)
 
     proof = await start()
     async with account[1].begin() as db:
@@ -1255,7 +1094,7 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
         )
     assert (await submit(proof)).status_code == 403
     proof = await start()
-    assert (await submit({})).status_code == 403
+    assert (await submit("0" * 64)).status_code == 403
     assert (await submit(proof)).status_code == 403
     proof = await start()
     async with account[1].begin() as db:
@@ -1273,11 +1112,13 @@ async def test_clock_rechecks(screen, clock_user, account, companies, mfa):
         "last": None,
     }
     proof = await start()
-    assert (
-        await clock_user(
-            "hr", "revoke", "attendance-keys", member_id=str(member), version=2
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE login_sessions SET created_at=now()-interval '6 minutes' WHERE user_id=:uid"
+            ),
+            {"uid": account[0]},
         )
-    ).status_code == 200
     assert (await submit(proof)).status_code == 403
     async with account[1].begin() as db:
         assert not await db.scalar(
@@ -2247,68 +2088,24 @@ async def test_replace_codes(server, mfa, setup_key, account):
         assert await service.begin(uid, password, setup_key[1]) is None
 
 
-@pytest.mark.parametrize("route", ["keys/finish", "login/finish"])
+@pytest.mark.parametrize(
+    "route",
+    [
+        "keys/start",
+        "keys/finish",
+        "login/finish",
+        "key-setup",
+        "key-confirm",
+        "recovery/claim",
+        "recovery/finish",
+    ],
+)
 async def test_passkey_finish_rejects_missing_proof(server, mfa, route):
-    """Both account routes must reach passkey verification without a vacancy request."""
+    """Retired routes cannot start or finish authentication."""
     server.state.service = mfa[0]
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=server), base_url=ORIGIN
     ) as api:
         reply = await api.post(BASE + route, json={}, headers={"origin": ORIGIN})
-        assert reply.status_code == 400
+        assert reply.status_code == 403
         assert "set-cookie" not in reply.headers
-
-
-@pytest.mark.parametrize("method", ["security-key", "passkey"])
-async def test_founder_key_signup(screen, server, account, method):
-    page = screen
-    dev = await page.context.new_cdp_session(page)
-    await dev.send("WebAuthn.enable")
-    await add_key(dev)
-    email = f"{uuid4()}@gmail.com"
-    password = secrets.token_urlsafe(24)
-    inbox = []
-
-    async def send(address, action, code, details):
-        assert address == email and action == "signup"
-        inbox.append(code)
-
-    server.state.onboard = send
-    try:
-        await page.get_by_text("Create a company account", exact=True).click()
-        await page.fill("#email", email)
-        await page.click("form .primary")
-        await page.select_option("#factor", method)
-        await page.fill("#code", inbox[0].get_secret_value())
-        await page.fill("#password", password)
-        await page.click("form .primary")
-        await page.get_by_text("Register key", exact=True).click()
-        await page.get_by_text("Verify key", exact=True).wait_for()
-        async with account[1].begin() as db:
-            assert not await db.scalar(
-                text("SELECT id FROM users WHERE email=:email"), {"email": email}
-            )
-        await page.get_by_text("Verify key", exact=True).click()
-        await page.wait_for_selector("#email")
-        assert not await page.context.cookies()
-        await page.fill("#email", email)
-        await page.fill("#password", password)
-        await page.click("form .primary")
-        await page.get_by_text("Verify key", exact=True).wait_for()
-        assert not await page.context.cookies()
-        await page.get_by_text("Verify key", exact=True).click()
-        await check_session(page, owner=True)
-    finally:
-        async with account[1].begin() as db:
-            await db.execute(
-                text("DELETE FROM signups WHERE email=:email"), {"email": email}
-            )
-            await db.execute(
-                text(
-                    "DELETE FROM password_credentials WHERE user_id IN (SELECT id FROM users WHERE email=:email)"
-                ),
-                {"email": email},
-            )
-            await db.execute(
-                text("DELETE FROM users WHERE email=:email"), {"email": email}
-            )

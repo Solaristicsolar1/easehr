@@ -1,18 +1,13 @@
-"""One outstanding WebAuthn clock operation per authenticated session."""
+"""One outstanding single-use clock operation per authenticated session."""
 
 import json
 from datetime import datetime, timedelta
-from secrets import token_bytes
+from secrets import compare_digest, token_bytes
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import text
-from webauthn import generate_authentication_options, options_to_json
-from webauthn.helpers.exceptions import WebAuthnException
-from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
-from easehr.modules.authentication.models import Passkey, PasskeyChallenge
-from easehr.modules.authentication.passkeys import RP, UV, _verify
 from easehr.modules.organisations.workforce import Company
 
 
@@ -35,7 +30,7 @@ class FictionalPoint(BaseModel):
 class Finish(Company):
     action: Literal["finish"]
     direction: Literal["in", "out"]
-    credential: dict
+    ticket: str = Field(repr=False, pattern=r"^[a-f0-9]{64}$")
     simulation: FictionalPoint | None = None
 
 
@@ -60,10 +55,7 @@ async def operate(db, session, now, request):
         "point": None,
         "deadline": None,
     }
-    if not session.signer_id or not session.bound_pair:
-        return None
-    key = await db.get(Passkey, session.signer_id)
-    if key is None or key.user_id != session.user_id or key.backup_eligible:
+    if session.method != "totp":
         return None
     if isinstance(request, Finish):
         pending = session.clock_proof
@@ -77,22 +69,7 @@ async def operate(db, session, now, request):
         deadline = datetime.fromisoformat(pending["expires"])
         if deadline <= now:
             return None
-        flow = PasskeyChallenge(
-            user_id=session.user_id,
-            challenge=bytes.fromhex(pending["challenge"]),
-            action="clock",
-            stage="authorize",
-        )
-        try:
-            _verify(flow, [key], request.credential)
-        except (
-            WebAuthnException,
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            OverflowError,
-        ):
+        if not compare_digest(pending["challenge"], request.ticket):
             return None
         params.update(
             plan=json.dumps(pending["plan"]),
@@ -120,15 +97,4 @@ async def operate(db, session, now, request):
         "plan": plan,
         "expires": (now + timedelta(seconds=60)).isoformat(),
     }
-    options = generate_authentication_options(
-        rp_id=RP,
-        challenge=challenge,
-        timeout=60000,
-        allow_credentials=[PublicKeyCredentialDescriptor(id=key.credential_id)],
-        user_verification=UV,
-    )
-    return {
-        "options": json.loads(options_to_json(options)),
-        "fence": plan["fence"],
-        "kind": plan["kind"],
-    }
+    return {"ticket": challenge.hex(), "fence": plan["fence"], "kind": plan["kind"]}

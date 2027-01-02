@@ -122,7 +122,7 @@ async def test_graph_does_not_reset_deadline(companies):
 async def test_live_draft_progress_before_model_reply(companies):
     import json
 
-    from easehr.modules.authentication.passkey_app import draft_events
+    from easehr.modules.authentication.account_app import draft_events
 
     settings, company, _ = companies
     release = asyncio.Event()

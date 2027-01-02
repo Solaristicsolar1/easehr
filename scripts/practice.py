@@ -19,7 +19,7 @@ from sqlalchemy import text
 from easehr.core.config import MfaSettings, MigrationSettings, Settings
 from easehr.database.session import create_database_engine, create_session_factory
 from easehr.integrations.email.config import LocalEmailSettings
-from easehr.modules.authentication.passkey_app import dispatch, lifespan
+from easehr.modules.authentication.account_app import dispatch, lifespan
 from easehr.modules.authentication.passwords import hash_password
 from easehr.modules.authentication.sessions import COOKIE, issue, manage
 from easehr.web_assets import OUTPUT
@@ -181,10 +181,9 @@ def practice_app():
             grant = await issue(
                 db,
                 app.state.people[role],
-                "passkey",
+                "totp",
                 "Practice",
                 "",
-                bound_pair=True,
             )
         response = RedirectResponse(
             "/companies#home", status_code=303, headers={"Cache-Control": "no-store"}

@@ -160,7 +160,7 @@ export function Vacancies({
       setNotice(
         error instanceof AccessError && error.status === 400
           ? "Check the fields. Use plain text without links, contact details or markup."
-          : "Could not confirm this request. Check access, dates and the latest version. Intake needs an application key and CV uploads need file permission. A fresh passkey sign-in may be needed.",
+          : "Could not confirm this request. Check access, dates and the latest version. Intake needs an application key and CV uploads need file permission. A fresh sign-in may be needed.",
       );
     } finally {
       setBusy(false);

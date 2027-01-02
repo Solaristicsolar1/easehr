@@ -47,15 +47,15 @@ pre{background:#eff5f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;
 </form>
 <div id="saved" hidden>
 <h2>Save these details privately</h2>
-<p>Keep the account ID for key setup. Save the backup codes in a password manager. They are shown once and stop working after you register a passkey.</p>
+<p>Save your one-use recovery codes in a password manager.</p>
 <pre id="backups"></pre>
-<p>Wait for a new authenticator code. To register a company or take a privileged role, <a href="/">add two non-syncable passkeys</a> and sign in with one of them.</p>
+<p>Sign in with your password and a fresh authenticator code within five minutes of this action.</p>
 <button id="done">I saved my details · Sign in</button>
 </div>
 </section>
 <section id="company" hidden>
 <h2>Register a company</h2>
-<p>Sign in with one of two non-syncable keys. Your email domain identifies the company. Ask the postmaster to check your authority before sharing the company code.</p>
+<p>Sign in with your password and a fresh authenticator code within five minutes of this action.</p>
 <form id="register" method="post">
 <label>Company name<input id="companyName" required maxlength="100"></label>
 <label>Your display name<input id="owner" required maxlength="100"></label>
@@ -68,7 +68,7 @@ pre{background:#eff5f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;
 </section>
 <section id="staff" hidden>
 <h2>Departments and positions</h2>
-<p>Sign in within five minutes with a registered pair of non-syncable keys. HR and the owner can propose employees. Only a security reviewer can propose higher access. The owner checks each proposal and approves or cancels it.</p>
+<p>Sign in with your password and a fresh authenticator code within five minutes of this action.</p>
 <label>Company<select id="org"></select></label>
 <div id="management" hidden>
 <form id="position" method="post">
@@ -92,7 +92,7 @@ pre{background:#eff5f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;
 </section>
 <section id="join" hidden>
 <h2>Join a company</h2>
-<p>Sign in with the invited address within five minutes of joining. Roles above employee need two registered non-syncable keys. Check the domain independently.</p>
+<p>Sign in with your password and a fresh authenticator code within five minutes of this action.</p>
 <form id="preview" method="post">
 <label>Invitation code<input id="inviteCode" type="password" autocomplete="off" minlength="64" maxlength="64" required></label>
 <button>Review invitation</button>

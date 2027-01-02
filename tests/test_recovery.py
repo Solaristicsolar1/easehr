@@ -6,7 +6,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from easehr.modules.authentication import recovery as rec
-from easehr.modules.authentication.passkeys import start_login
+from easehr.modules.authentication.login import start_login
 from easehr.modules.authentication.sessions import Login, issue
 
 pytestmark = pytest.mark.anyio
@@ -86,7 +86,7 @@ async def test_deny_unsafe_recovery(mfa, recovery_team, account, companies, chan
                 ),
                 {"org": companies[0]},
             )
-            hr = (await issue(db, actor, "totp", "", "")).secret.get_secret_value()
+            hr = (await issue(db, actor, "passkey", "", "")).secret.get_secret_value()
         else:
             sql = {
                 "suspend": "UPDATE memberships SET suspended=true WHERE user_id=:uid",
@@ -194,3 +194,43 @@ async def test_expired_handoff_needs_new_review(mfa, recovery_team, account, set
         security,
         rec.Review(**target, case_id=new["case_id"], evidence="verified_callback"),
     )
+
+
+async def test_supervised_authenticator_replacement(
+    mfa, recovery_team, account, setup_key
+):
+    import pyotp
+
+    service, uid, password, _ = mfa
+    _, hr, security = recovery_team
+    args = await open_case(service, recovery_team)
+    assert await rec.review(
+        service, security, rec.Review(**args, evidence="verified_callback")
+    )
+    async with account[1].begin() as db:
+        await db.execute(
+            text(
+                "UPDATE recovery_cases SET ready_at=now()-interval '1 minute' WHERE user_id=:uid"
+            ),
+            {"uid": uid},
+        )
+    handoff = await rec.review(
+        service, hr, rec.Review(**args, evidence="supervised_handoff")
+    )
+    request = rec.Redeem(
+        case_id=args["case_id"], password=password, code=handoff["code"]
+    )
+    setup = await rec.claim(service, request)
+    assert not await rec.claim(service, request)
+    confirm = rec.Confirm(
+        case_id=args["case_id"],
+        ticket=setup["ticket"],
+        code=pyotp.parse_uri(setup["uri"]).now(),
+    )
+    result = await rec.finish_recovery(service, confirm)
+    assert result["state"] == "complete" and len(result["backups"]) == 10
+    assert not await rec.finish_recovery(service, confirm)
+    async with account[1].begin() as db:
+        assert not await db.scalar(
+            text("SELECT count(*) FROM login_sessions WHERE user_id=:uid"), {"uid": uid}
+        )
